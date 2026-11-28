@@ -46,7 +46,7 @@ export function registerTerminalMethods(deps: TerminalMethodsDeps): void {
   });
 
   // Same pane-control bridge as terminals.list — plain-text (ANSI-stripped)
-  // tail of one pane's recent output, per paneControlServer.ts's GET
+  // tail of one pane's recent output, per paneControl/paneRoutes.ts's GET
   // /panes/:id/read (main/terminals.ts's readTerminalOutput). A redrawing
   // TUI (claude's own interactive UI) will look repetitive/noisy here rather
   // than resolving to its final state — accepted tradeoff, same one
@@ -76,7 +76,7 @@ export function registerTerminalMethods(deps: TerminalMethodsDeps): void {
   });
 
   // Same pane-control bridge as terminals.read, but structured instead of
-  // raw text — proxies paneControlServer.ts's GET /panes/:id/transcript,
+  // raw text — proxies paneControl/paneRoutes.ts's GET /panes/:id/transcript,
   // which parses Claude Code's own JSONL transcript (main/claudeTranscript.ts)
   // for a `claude` pane spawned with a minted --session-id. `available: false`
   // means either this isn't a `claude` pane or its transcript path couldn't
@@ -206,7 +206,7 @@ export function registerTerminalMethods(deps: TerminalMethodsDeps): void {
   });
 
   // Sends input into one pane — same write+delayed-Enter mechanism as the
-  // desktop's own Delegate/write_pane flows (paneControlServer.ts's POST
+  // desktop's own Delegate/write_pane flows (paneControl/paneRoutes.ts's POST
   // /panes/:id/write), so a burst of text reads as a genuine submit, not a
   // paste, to whatever's running in that pane.
   register("terminals.write", async (params) => {

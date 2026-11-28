@@ -4,7 +4,7 @@
  * looked at. See notes/features/attention-inbox.md.
  *
  * Signals come from Claude Code hooks the app injects into every `claude` pane
- * (claudePaneSettings.ts → attentionBridge.ts → paneControlServer.ts's
+ * (claudePaneSettings.ts → attentionBridge.ts → paneControl/paneRoutes.ts's
  * POST /attention), plus "input" (anything typed into the pane: the user, the
  * phone, an orchestrator's write_pane) and "seen" (the pane got focus).
  * Pure: no electron imports, so the rules are unit-testable.

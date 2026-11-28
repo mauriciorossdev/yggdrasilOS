@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useRef, useState } from "react";
 import { usePaneBranch } from "./paneBranchContext.js";
 import { PaneBranchChip } from "./PaneBranchChip.js";
 import { AttentionBadge } from "./AttentionBadge.js";
@@ -7,98 +7,34 @@ import { QueueChip } from "./QueueChip.js";
 import { usePaneAttention } from "./attentionStore.js";
 import { createPortal } from "react-dom";
 import {
-  ArrowRightIcon,
-  ArrowsPointingInIcon,
-  ArrowsPointingOutIcon,
-  MicrophoneIcon,
-  MinusIcon,
-  PlayIcon,
-  SpeakerWaveIcon,
-  StopIcon,
   EllipsisHorizontalIcon,
-  InformationCircleIcon,
-  ViewColumnsIcon,
-  XMarkIcon,
 } from "@heroicons/react/20/solid";
-import { Terminal } from "@xterm/xterm";
-import { FitAddon } from "@xterm/addon-fit";
-import { WebLinksAddon } from "@xterm/addon-web-links";
 import "@xterm/xterm/css/xterm.css";
 import { useGateway } from "@yggdrasil/client-web";
-import { t as tStandalone, useI18n } from "../i18n/index.js";
+import { useI18n } from "../i18n/index.js";
 import type { LeafPane, PaneAction } from "./paneTree.js";
 import type { TerminalRegistry } from "./terminalRegistry.js";
 import { getFlowLink } from "./flowLinks.js";
 import { captureVisibleText } from "./captureBuffer.js";
-import { formatElapsed, useDictation } from "./useDictation.js";
+import { useDictation } from "./useDictation.js";
 import { useSpeakLastResponse } from "./useSpeakLastResponse.js";
 import { SpeakModeMenu } from "./SpeakModeMenu.js";
 import { SplitMenu } from "./SplitMenu.js";
 import { markRestarted } from "../scripts/scriptRuns.js";
-import { PathLinkProvider, type ResolvedTerminalPath } from "./pathLinkProvider.js";
-import { folderTabKey } from "../files/folderTabs.js";
-import { requestOpenInFiles } from "../files/filesBridge.js";
 import type { SessionRecord } from "../types.js";
 import { FILE_DRAG_MIME, type FileDragPayload } from "../files/dragMimeType.js";
 import { requestOpenDocument } from "../chat/documentsBridge.js";
 import { requestTab } from "../chat/mainTabsBridge.js";
 import { usePaneSpec } from "./usePaneSpec.js";
-import { IconButton, Menu, MenuItem, MenuSeparator } from "../ui/index.js";
+import { IconButton } from "../ui/index.js";
 import { useElementWidth } from "@yggdrasil/ui-kit";
-import { getThemeColors, onThemeApplied } from "@yggdrasil/ui-kit";
-import { terminalColors } from "@yggdrasil/ui-kit";
-
-// Path links resolve through main (stat only). Cached briefly so hovering
-// over the same output doesn't stat the disk again and again; a path that
-// didn't exist is retried soon, since an agent may be about to create it.
-const pathCache = new Map<string, { at: number; result: Promise<ResolvedTerminalPath | null> }>();
-const HIT_TTL_MS = 30_000;
-const MISS_TTL_MS = 3_000;
-
-function resolveTerminalPathCached(path: string, cwd: string | null): Promise<ResolvedTerminalPath | null> {
-  const key = `${cwd ?? ""}\0${path}`;
-  const now = Date.now();
-  const cached = pathCache.get(key);
-  if (cached && now - cached.at < HIT_TTL_MS) return cached.result;
-  const result = window.yggdrasil.ide.resolveTerminalPath(path, cwd).catch(() => null);
-  pathCache.set(key, { at: now, result });
-  void result.then((r) => {
-    if (!r) pathCache.set(key, { at: now - HIT_TTL_MS + MISS_TTL_MS, result });
-  });
-  if (pathCache.size > 500) pathCache.delete(pathCache.keys().next().value!);
-  return result;
-}
-
-/**
- * Where a clicked path goes: notes/ in Documents, the rest of the project in
- * Files (file tab, or a folder tab listing its contents), and anything
- * outside the project is shown selected in Finder/Explorer — never opened,
- * since terminal output is untrusted and opening could run a script or app.
- */
-function openTerminalPath(target: ResolvedTerminalPath, line: number | undefined): void {
-  const rel = target.insideProject ? target.relativePath : undefined;
-  if (rel === undefined) {
-    void window.yggdrasil.ide.revealAbsolutePath(target.abs).then((r) => {
-      if (!r.opened && r.error) window.alert(r.error);
-    });
-    return;
-  }
-  const key = target.kind === "directory" ? folderTabKey(rel) : rel;
-  if (rel === "notes" || rel.startsWith("notes/")) {
-    requestOpenDocument(key, line);
-    requestTab("documents");
-  } else {
-    requestOpenInFiles(key, line);
-    requestTab("files");
-  }
-}
-
-// Same convention as a real terminal's drag-and-drop-a-file behavior
-// (iTerm2, Terminal.app): wrap in single quotes so spaces/special
-// characters in the path paste safely, escaping any embedded quote.
-function shellQuote(path: string): string {
-  return `'${path.replace(/'/g, "'\\''")}'`;
-}
+import { DelegateModal } from "./DelegateModal.js";
+import { PaneActionsMenu } from "./PaneActionsMenu.js";
+import { PaneHeaderActions } from "./PaneHeaderActions.js";
+import { PaneMemoryTooltip } from "./PaneMemory.js";
+import { PaneStatusBars } from "./PaneStatusBars.js";
+import { shellQuote } from "./terminalPaths.js";
+import { useXtermPane } from "./useXtermPane.js";
 
 type Props = {
   leaf: LeafPane;
@@ -112,13 +48,13 @@ type Props = {
   onMinimize: () => void;
   onDelegated?: (targetLeafId: string) => void;
   dispatch: React.Dispatch<PaneAction>;
-  /** A phone is currently viewing/controlling this pane (main/terminals.ts's expandTerminalForMobile) — see the "Focus on mobile" overlay below. */
+  /** A phone is currently viewing/controlling this pane (main/terminals.ts's expandTerminalForMobile) — see the "Focus on mobile" overlay in PaneStatusBars.tsx. */
   mobileFocused?: boolean;
   /**
    * Rendered inside a TerminalCanvasView node (react-flow) rather than the
    * grid's flex tree — react-flow applies an inline pan/zoom `transform` to
    * its viewport element every frame, which makes `position: fixed`
-   * (used by the expand overlay and the Delegate modal below) contained by
+   * (used by the expand overlay below and DelegateModal.tsx) contained by
    * that transformed ancestor instead of the real window (CSS containment
    * rule), so both overlays are portaled to document.body when this is
    * true. Also disables the header's native-HTML5 pane-swap drag: in
@@ -178,146 +114,7 @@ export function TerminalPane({
   // (openDelegate below) never clobbers an in-progress hand edit.
   const delegateDraftTouchedRef = useRef(false);
 
-  useEffect(() => {
-    const container = containerRef.current;
-    if (!container) return;
-    let cancelled = false;
-
-    let entry = registry.get(leaf.id);
-    if (!entry) {
-      const term = new Terminal({
-        fontFamily: 'ui-monospace, "SF Mono", Consolas, monospace',
-        fontSize: 13,
-        theme: terminalColors(getThemeColors()),
-        // Without this, ConPTY's line-wrap padding makes xterm.js misplace or
-        // drop characters (spaces included) when a redrawing TUI like the
-        // `claude` CLI repaints a line — see preload's windowsBuildNumber.
-        windowsPty:
-          window.yggdrasil.platform === "win32"
-            ? { backend: "conpty", buildNumber: window.yggdrasil.windowsBuildNumber ?? 0 }
-            : undefined,
-      });
-      const fitAddon = new FitAddon();
-      term.loadAddon(fitAddon);
-
-      // URLs open in the OS browser; file/folder paths go through
-      // openTerminalPath above. Default WebLinksAddon behavior (`window.open()`
-      // with no args, then set `.location.href`) opens "about:blank" in the OS
-      // browser under Electron's own setWindowOpenHandler instead of the real
-      // URL — passing the uri to `window.open` directly up front sidesteps that.
-      term.loadAddon(new WebLinksAddon((_event, uri) => window.open(uri, "_blank", "noopener")));
-      // Relative paths resolve against the folder the pane started in (a
-      // worktree pane's own checkout), then the project root; a later `cd`
-      // inside the pane isn't tracked.
-      const paneCwd = leaf.cwd ?? projectPath;
-      term.registerLinkProvider(
-        new PathLinkProvider(term, (path) => resolveTerminalPathCached(path, paneCwd), openTerminalPath),
-      );
-
-      entry = { term, fitAddon, opened: false, exited: false, exitCode: null, taskSent: false };
-      // Re-tone live when the user changes the theme (the terminal cannot read CSS variables).
-      entry.unsubTheme = onThemeApplied((core) => {
-        term.options.theme = terminalColors(core);
-      });
-      registry.set(leaf.id, entry);
-
-      const spawn = () =>
-        void window.yggdrasil.terminals
-          .create({
-          id: leaf.id,
-          cwd: leaf.cwd,
-          cols: 80,
-          rows: 24,
-          command: leaf.command,
-          args: leaf.args,
-          env: leaf.env,
-          yggdrasilAgentId: leaf.yggdrasilAgentId,
-          sessionKey: leaf.sessionKey,
-          readOnly: leaf.readOnly,
-          flowNodeId: leaf.flowNodeId,
-          initialPrompt: leaf.initialPrompt,
-          initialPromptFlag: leaf.initialPromptFlag,
-          claudeUserMcp: leaf.claudeUserMcp,
-        })
-          .then(checkCwdFallback);
-
-      if (leaf.attach) {
-        // A create_pane MCP call already spawned this pty in the main
-        // process — attach to it instead of respawning (which would kill
-        // whatever the agent has running). The only exception is a restored
-        // leaf whose pty didn't survive an app restart: terminals.read
-        // resolves undefined for an unknown id, same fallback as a plain pane.
-        void window.yggdrasil.terminals.read(leaf.id).then((backlog) => {
-          if (cancelled) return;
-          if (backlog === undefined) spawn();
-          else {
-            if (backlog) term.write(backlog);
-            checkCwdFallback();
-          }
-        });
-      } else {
-        spawn();
-      }
-
-      term.onData((data) => void window.yggdrasil.terminals.write(leaf.id, data));
-
-      entry.unsubData = window.yggdrasil.terminals.onData((id, chunk) => {
-        if (id === leaf.id) term.write(chunk);
-      });
-      entry.unsubExit = window.yggdrasil.terminals.onExit((id, exitCode) => {
-        if (id !== leaf.id) return;
-        const e = registry.get(leaf.id);
-        if (!e) return;
-        e.exited = true;
-        e.exitCode = exitCode;
-        const exitedText =
-          exitCode != null ? tStandalone("term.pane.processExitedCode", { code: exitCode }) : tStandalone("term.pane.processExited");
-        term.write(`\r\n\x1b[90m${exitedText}\x1b[0m\r\n`);
-        e.onExitedChange?.();
-      });
-    }
-
-    // Re-parent the persistent xterm DOM into *this* mount's container — a
-    // split/close elsewhere in the pane tree changes this leaf's own
-    // position in the JSX tree (see TerminalContainer's module comment),
-    // which forces React to unmount+remount whatever renders here even
-    // though the leaf itself never went away. `term`/the live pty survive
-    // in `registry`, keyed by leaf.id, untouched by that churn — only the
-    // DOM attachment point moves.
-    if (!entry.opened) {
-      entry.term.open(container);
-      entry.opened = true;
-    } else {
-      container.appendChild(entry.term.element!);
-    }
-    entry.fitAddon.fit();
-    setExited(entry.exited);
-    setTaskSent(entry.taskSent);
-    entry.onExitedChange = () => setExited(entry!.exited);
-
-    const resizeObserver = new ResizeObserver(() => {
-      entry!.fitAddon.fit();
-      void window.yggdrasil.terminals.resize(leaf.id, entry!.term.cols, entry!.term.rows);
-    });
-    resizeObserver.observe(container);
-
-    return () => {
-      cancelled = true;
-      resizeObserver.disconnect();
-      entry!.onExitedChange = undefined;
-      // Deliberately no term.dispose()/terminals.dispose() here — this
-      // cleanup fires on every remount the tree causes, not just a real
-      // close. Actual teardown happens in TerminalContainer's prune effect,
-      // once the leaf is genuinely gone from the pane tree.
-    };
-    // isExpanded is a dep too: toggling it swaps this whole pane between
-    // rendering inline and rendering through a document.body portal (see
-    // the return statement below) — a different container DOM node either
-    // way, same "leaf moved position in the tree" case this effect already
-    // exists to handle, so re-running it re-parents entry.term.element into
-    // whichever container is current instead of leaving it attached to a
-    // now-detached one.
-  }, [leaf.id, registry, isExpanded]);
+  useXtermPane({ leaf, registry, projectPath, isExpanded, containerRef, checkCwdFallback, setExited, setTaskSent });
 
   const restart = () => {
     const entry = registry.get(leaf.id);
@@ -424,7 +221,7 @@ export function TerminalPane({
   // it keeps its fixed-viewport box while `.closing` runs the reverse keyframe.
   const collapseExpanded = () => setIsClosingExpanded(true);
 
-  // Both this pane's expand overlay and its Delegate modal below use
+  // Both this pane's expand overlay below and its DelegateModal use
   // `position: fixed` to cover the real window — but react-flow applies an
   // inline pan/zoom `transform` to its viewport ancestor every frame when
   // this pane is rendered inside a TerminalCanvasView node (canvasMode),
@@ -567,137 +364,35 @@ export function TerminalPane({
               </IconButton>
             </div>
           ) : (
-          <div className="terminal-pane-actions">
-            {leaf.initialPrompt && !taskSent && (
-              <button
-                type="button"
-                className="send-task-btn"
-                title={leaf.initialPrompt}
-                onClick={sendInitialTask}
-              >
-                {t("term.pane.startTask")} <PlayIcon className="hero-icon" />
-              </button>
-            )}
-            {flowLink && flowLink.targets.length > 0 && (
-              <button type="button" className="delegate-btn" title={t("term.pane.delegateTitle")} onClick={openDelegate}>
-                {t("term.pane.delegate")} <ArrowRightIcon className="hero-icon" />
-              </button>
-            )}
-            <button
-              type="button"
-              className={`terminal-mic-button${dictation.phase === "recording" ? " recording" : ""}`}
-              title={dictation.phase === "recording" ? t("term.pane.stopDictation") : t("term.pane.dictateTitle")}
-              disabled={exited || dictation.phase === "transcribing"}
-              onClick={dictation.toggle}
-            >
-              <MicrophoneIcon className="hero-icon" />
-            </button>
-            <button
-              type="button"
-              className={`terminal-speak-button${speakLastResponse.phase !== "idle" ? " loading" : ""}`}
-              title={t("term.pane.speakLast")}
-              disabled={exited || speakLastResponse.phase !== "idle"}
-              onClick={(e) => {
-                const rect = e.currentTarget.getBoundingClientRect();
-                setSpeakMenu({ x: rect.left, y: rect.bottom + 4 });
-              }}
-            >
-              <SpeakerWaveIcon className="hero-icon" />
-            </button>
-            <PaneMemoryInfo paneId={leaf.id} />
-            <button
-              type="button"
-              title={isExpanded ? t("term.pane.collapse") : t("term.pane.expand")}
-              onClick={() => {
-                if (isExpanded) collapseExpanded();
-                else setIsExpanded(true);
-                onFocus();
-              }}
-            >
-              {isExpanded ? (
-                <ArrowsPointingInIcon className="hero-icon" />
-              ) : (
-                <ArrowsPointingOutIcon className="hero-icon" />
-              )}
-            </button>
-            {!docked && (
-              <>
-                <button
-                  type="button"
-                  title={t("term.pane.split")}
-                  onClick={(e) => {
-                    const rect = e.currentTarget.getBoundingClientRect();
-                    setSplitMenu({ x: rect.left, y: rect.bottom + 4 });
-                  }}
-                >
-                  <ViewColumnsIcon className="hero-icon" />
-                </button>
-                <button
-                  type="button"
-                  title={t("term.pane.minimize")}
-                  onClick={() => {
-                    setIsExpanded(false);
-                    onMinimize();
-                  }}
-                >
-                  <MinusIcon className="hero-icon" />
-                </button>
-              </>
-            )}
-            {!isExpanded && (
-              <button type="button" title={t("term.pane.close")} onClick={onClose}>
-                <XMarkIcon className="hero-icon" />
-              </button>
-            )}
-          </div>
+          <PaneHeaderActions
+            leaf={leaf}
+            taskSent={taskSent}
+            flowLink={flowLink}
+            dictation={dictation}
+            speakLastResponse={speakLastResponse}
+            exited={exited}
+            isExpanded={isExpanded}
+            docked={docked}
+            sendInitialTask={sendInitialTask}
+            openDelegate={openDelegate}
+            setSplitMenu={setSplitMenu}
+            setIsExpanded={setIsExpanded}
+            onMinimize={onMinimize}
+            onClose={onClose}
+            toggleExpanded={toggleExpanded}
+            setSpeakMenu={setSpeakMenu}
+          />
           )}
         </div>
         <div className="terminal-pane-body-wrapper">
           <div className={`terminal-pane-body${exited ? " terminal-pane-exited" : ""}`} ref={containerRef} />
-          {cwdFallback && (
-            <div className="terminal-voice-bar warning" title={cwdFallback.missing}>
-              <span>{t("term.pane.cwdMissing", { missing: cwdFallback.missing, cwd: cwdFallback.cwd })}</span>
-              <button type="button" className="terminal-voice-stop" onClick={() => setCwdFallback(undefined)}>
-                {t("term.pane.dismiss")}
-              </button>
-            </div>
-          )}
-          {dictation.phase !== "idle" && (
-            <div className="terminal-voice-bar">
-              <span className={`terminal-voice-dot${dictation.phase === "recording" ? "" : " idle"}`} />
-              <span>{dictation.phase === "recording" ? t("term.pane.listening") : t("term.pane.transcribing")}</span>
-              {dictation.phase === "recording" && (
-                <>
-                  <span className="terminal-voice-time">{formatElapsed(dictation.elapsedMs)}</span>
-                  <button type="button" className="terminal-voice-stop" onClick={dictation.toggle}>
-                    <StopIcon className="hero-icon" />
-                    {t("term.pane.stop")}
-                  </button>
-                </>
-              )}
-            </div>
-          )}
-          {dictation.error && (
-            <div className="terminal-voice-bar error">
-              <span>{dictation.error}</span>
-              <button type="button" className="terminal-voice-stop" onClick={dictation.dismissError}>
-                {t("term.pane.dismiss")}
-              </button>
-            </div>
-          )}
-          {speakLastResponse.error && (
-            <div className="terminal-voice-bar error">
-              <span>{speakLastResponse.error}</span>
-              <button type="button" className="terminal-voice-stop" onClick={speakLastResponse.dismissError}>
-                {t("term.pane.dismiss")}
-              </button>
-            </div>
-          )}
-          {mobileFocused && (
-            <div className="terminal-pane-mobile-focus-overlay">
-              <span>{t("term.pane.focusOnMobile")}</span>
-            </div>
-          )}
+          <PaneStatusBars
+            cwdFallback={cwdFallback}
+            onDismissCwdFallback={() => setCwdFallback(undefined)}
+            dictation={dictation}
+            speakLastResponse={speakLastResponse}
+            mobileFocused={mobileFocused}
+          />
         </div>
         {exited && (
           <button type="button" className="terminal-pane-restart" onClick={restart}>
@@ -712,111 +407,33 @@ export function TerminalPane({
     <>
       {isExpanded ? createPortal(paneContent, document.body) : paneContent}
       {actionsMenu && menuMemTip && <PaneMemoryTooltip paneId={leaf.id} pos={menuMemTip} />}
-      {actionsMenu &&
-        createPortal(
-          <Menu
-            x={actionsMenu.x}
-            y={actionsMenu.y}
-            onClose={() => {
-              setMenuMemTip(null);
-              setActionsMenu(null);
-            }}
-          >
-            {leaf.initialPrompt && !taskSent && (
-              <MenuItem
-                onClick={() => {
-                  setActionsMenu(null);
-                  sendInitialTask();
-                }}
-              >
-                <PlayIcon className="hero-icon" /> {t("term.pane.startTask")}
-              </MenuItem>
-            )}
-            {flowLink && flowLink.targets.length > 0 && (
-              <MenuItem
-                onClick={() => {
-                  setActionsMenu(null);
-                  openDelegate();
-                }}
-              >
-                <ArrowRightIcon className="hero-icon" /> {t("term.pane.delegate")}
-              </MenuItem>
-            )}
-            <MenuItem
-              onMouseEnter={(e) => {
-                const r = e.currentTarget.getBoundingClientRect();
-                const left = r.left - 268;
-                setMenuMemTip({ x: left >= 8 ? left : r.right + 8, y: r.top });
-              }}
-              onMouseLeave={() => setMenuMemTip(null)}
-            >
-              <InformationCircleIcon className="hero-icon" /> {t("term.pane.memInfo")}
-            </MenuItem>
-            <MenuItem
-              disabled={exited || dictation.phase === "transcribing"}
-              onClick={() => {
-                setActionsMenu(null);
-                dictation.toggle();
-              }}
-            >
-              <MicrophoneIcon className="hero-icon" /> {dictation.phase === "recording" ? t("term.pane.stopDictation") : t("term.pane.dictate")}
-            </MenuItem>
-            <MenuItem
-              disabled={exited || speakLastResponse.phase !== "idle"}
-              onClick={() => {
-                setSpeakMenu({ x: actionsMenu.x, y: actionsMenu.y });
-                setActionsMenu(null);
-              }}
-            >
-              <SpeakerWaveIcon className="hero-icon" /> {t("term.pane.speakLast")}
-            </MenuItem>
-            <MenuItem
-              onClick={() => {
-                setActionsMenu(null);
-                toggleExpanded();
-              }}
-            >
-              {isExpanded ? <ArrowsPointingInIcon className="hero-icon" /> : <ArrowsPointingOutIcon className="hero-icon" />}{" "}
-              {isExpanded ? t("term.pane.collapse") : t("term.pane.expand")}
-            </MenuItem>
-            {!docked && (
-              <>
-                <MenuItem
-                  onClick={() => {
-                    setSplitMenu({ x: actionsMenu.x, y: actionsMenu.y });
-                    setActionsMenu(null);
-                  }}
-                >
-                  <ViewColumnsIcon className="hero-icon" /> {t("term.pane.splitMore")}
-                </MenuItem>
-                <MenuItem
-                  onClick={() => {
-                    setActionsMenu(null);
-                    setIsExpanded(false);
-                    onMinimize();
-                  }}
-                >
-                  <MinusIcon className="hero-icon" /> {t("term.pane.minimize")}
-                </MenuItem>
-              </>
-            )}
-            {!isExpanded && (
-              <>
-                <MenuSeparator />
-                <MenuItem
-                  danger
-                  onClick={() => {
-                    setActionsMenu(null);
-                    onClose();
-                  }}
-                >
-                  <XMarkIcon className="hero-icon" /> {t("term.pane.close")}
-                </MenuItem>
-              </>
-            )}
-          </Menu>,
-          document.body,
-        )}
+      {actionsMenu && (
+        <PaneActionsMenu
+          leaf={leaf}
+          taskSent={taskSent}
+          flowLink={flowLink}
+          dictation={dictation}
+          speakLastResponse={speakLastResponse}
+          exited={exited}
+          isExpanded={isExpanded}
+          docked={docked}
+          sendInitialTask={sendInitialTask}
+          openDelegate={openDelegate}
+          setSplitMenu={setSplitMenu}
+          setIsExpanded={setIsExpanded}
+          onMinimize={onMinimize}
+          onClose={onClose}
+          toggleExpanded={toggleExpanded}
+          setSpeakMenu={setSpeakMenu}
+          at={actionsMenu}
+          closeMenu={() => setActionsMenu(null)}
+          onDismiss={() => {
+            setMenuMemTip(null);
+            setActionsMenu(null);
+          }}
+          setMemTip={setMenuMemTip}
+        />
+      )}
       {splitMenu &&
         createPortal(
           <SplitMenu
@@ -840,126 +457,22 @@ export function TerminalPane({
           />,
           document.body,
         )}
-      {delegateOpen &&
-        flowLink &&
-        createPortal(
-          <div className="modal-overlay" onClick={() => setDelegateOpen(false)}>
-            <div className="modal delegate-modal" onClick={(e) => e.stopPropagation()}>
-              <div className="modal-header">
-                <h2>{t("term.pane.delegateFrom", { title: leaf.title })}</h2>
-                <button type="button" className="icon-btn" onClick={() => setDelegateOpen(false)}>
-                  <XMarkIcon className="hero-icon" />
-                </button>
-              </div>
-              {flowLink.targets.length > 1 && (
-                <label>
-                  {t("term.pane.sendTo")}
-                  <select value={delegateTargetId} onChange={(e) => setDelegateTargetId(e.target.value)}>
-                    {flowLink.targets.map((target) => (
-                      <option key={target.leafId} value={target.leafId}>
-                        {target.name}
-                      </option>
-                    ))}
-                  </select>
-                </label>
-              )}
-              {flowLink.targets.length === 1 && <p className="muted">{t("term.pane.sendToName", { name: flowLink.targets[0]!.name })}</p>}
-              <textarea
-                className="delegate-textarea"
-                value={delegateDraft}
-                onChange={(e) => {
-                  delegateDraftTouchedRef.current = true;
-                  setDelegateDraft(e.target.value);
-                }}
-                rows={10}
-                autoFocus
-              />
-              {delegateError && <p className="error">{delegateError}</p>}
-              <div className="agent-form-actions">
-                <button type="button" onClick={() => setDelegateOpen(false)}>
-                  {t("term.pane.cancel")}
-                </button>
-                <button type="button" onClick={sendDelegate} disabled={!delegateDraft.trim() || !delegateTargetId}>
-                  {t("term.pane.send")}
-                </button>
-              </div>
-            </div>
-          </div>,
-          document.body,
-        )}
-    </>
-  );
-}
-
-type PaneMem = Awaited<ReturnType<typeof window.yggdrasil.terminals.memory>>;
-
-function formatBytes(n: number): string {
-  if (n >= 1024 ** 3) return `${(n / 1024 ** 3).toFixed(2)} GB`;
-  return `${Math.round(n / 1024 ** 2)} MB`;
-}
-
-/** Floating RAM tooltip for a pane at `pos`; polls the pane's process tree every 2s while mounted. */
-function PaneMemoryTooltip({ paneId, pos }: { paneId: string; pos: { x: number; y: number } }) {
-  const { t } = useI18n();
-  const [mem, setMem] = useState<PaneMem | null | undefined>(undefined);
-  useEffect(() => {
-    let alive = true;
-    const load = () =>
-      void window.yggdrasil.terminals.memory(paneId).then((m) => alive && setMem(m ?? null)).catch(() => alive && setMem(null));
-    load();
-    const timer = setInterval(load, 2000);
-    return () => {
-      alive = false;
-      clearInterval(timer);
-    };
-  }, [paneId]);
-  return createPortal(
-    <div className="pane-mem-tooltip" style={{ left: pos.x, top: pos.y }} role="tooltip">
-      <strong>{t("term.pane.memTitle")}</strong>
-      {mem === undefined ? (
-        <div>…</div>
-      ) : mem === null ? (
-        <div>{t("term.pane.memUnavailable")}</div>
-      ) : (
-        <>
-          <div className="pane-mem-total">{formatBytes(mem.rssBytes)}</div>
-          <div className="pane-mem-hint">{t("term.pane.memHint")}</div>
-          <div className="pane-mem-sub">
-            {t("term.pane.memProcesses")}: {mem.processCount}
-          </div>
-          <ul>
-            {mem.processes.map((p) => (
-              <li key={p.pid}>
-                <span>{p.name}</span>
-                <span>{formatBytes(p.rssBytes)}</span>
-              </li>
-            ))}
-          </ul>
-        </>
+      {delegateOpen && flowLink && (
+        <DelegateModal
+          title={leaf.title}
+          targets={flowLink.targets}
+          targetId={delegateTargetId}
+          onTarget={setDelegateTargetId}
+          draft={delegateDraft}
+          onDraft={(text) => {
+            delegateDraftTouchedRef.current = true;
+            setDelegateDraft(text);
+          }}
+          error={delegateError}
+          onSend={sendDelegate}
+          onClose={() => setDelegateOpen(false)}
+        />
       )}
-    </div>,
-    document.body,
-  );
-}
-
-/** Info icon: hovering shows the RAM used by this pane's process tree. */
-function PaneMemoryInfo({ paneId }: { paneId: string }) {
-  const { t } = useI18n();
-  const [pos, setPos] = useState<{ x: number; y: number } | null>(null);
-  return (
-    <>
-      <button
-        type="button"
-        aria-label={t("term.pane.memInfo")}
-        onMouseEnter={(e) => {
-          const r = e.currentTarget.getBoundingClientRect();
-          setPos({ x: Math.max(8, r.right - 260), y: r.bottom + 6 });
-        }}
-        onMouseLeave={() => setPos(null)}
-      >
-        <InformationCircleIcon className="hero-icon" />
-      </button>
-      {pos && <PaneMemoryTooltip paneId={paneId} pos={pos} />}
     </>
   );
 }

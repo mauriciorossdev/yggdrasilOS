@@ -155,7 +155,7 @@ export function FilesView() {
     setActivePath(toKey);
   };
 
-  // A terminal pane's path link (TerminalPane's PathLinkProvider) for a
+  // A terminal pane's path link (useXtermPane's PathLinkProvider) for a
   // project file or folder outside notes/.
   // eslint-disable-next-line react-hooks/exhaustive-deps
   useEffect(() => onRequestOpenInFiles(openFile), []);

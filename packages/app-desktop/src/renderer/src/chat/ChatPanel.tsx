@@ -1,0 +1,63 @@
+import { ApprovalBar, MessageList } from "@yggdrasil/ui-kit";
+import type { useTerminalPanes } from "../terminal/terminalPanesStore.js";
+import { ChatInput } from "./ChatInput.js";
+import { ComposerToolbar } from "./ComposerToolbar.js";
+import type { useAttachments } from "./useAttachments.js";
+import type { useChatSession } from "./useChatSession.js";
+
+type Props = {
+  chat: ReturnType<typeof useChatSession>;
+  attachments: ReturnType<typeof useAttachments>;
+  onStop: () => void;
+  onOpenFile: (relativePath: string) => void;
+  onManageAgents: () => void;
+  terminalPanes: ReturnType<typeof useTerminalPanes>["panes"];
+  onOpenTerminalPanel: (id: string) => void;
+};
+
+/** The conversation column: messages, the approval bar, the input and its toolbar. */
+export function ChatPanel(props: Props) {
+  const { chat, attachments, onStop, onOpenFile: openFile, onManageAgents, terminalPanes, onOpenTerminalPanel: openTerminalPanel } = props;
+  const { state, dispatch, send, setMode, cycleMode, respondApproval } = chat;
+  const runningTools = [...state.toolCalls.values()]
+    .filter((t) => t.status === "running")
+    .map((t) => t.toolName);
+  return (
+        <>
+          <MessageList
+            messages={state.messages}
+            streamingText={state.streamingText}
+            isStreaming={state.isStreaming}
+            isTurnActive={state.isTurnActive}
+            runningTools={runningTools}
+            onOpenFile={openFile}
+          />
+          {state.pendingApproval && (
+            <ApprovalBar key={state.pendingApproval.requestId} approval={state.pendingApproval} onRespond={respondApproval} />
+          )}
+          <ChatInput
+            disabled={!state.sessionKey || !!state.pendingApproval}
+            isStreaming={state.isStreaming}
+            onSend={(text) => void send(text)}
+            onStop={onStop}
+            attachments={attachments.attachedFiles}
+            onAttach={attachments.attachFile}
+            onRemoveAttachment={attachments.removeAttachment}
+            onCycleMode={cycleMode}
+          />
+          <ComposerToolbar
+            agents={state.agents}
+            activeAgentId={state.activeAgentId}
+            onSelectAgent={(agentId) => dispatch({ type: "SET_ACTIVE_AGENT", agentId })}
+            onManageAgents={onManageAgents}
+            providers={state.providers}
+            modelOverride={state.modelOverride}
+            onSelectModel={(override) => dispatch({ type: "SET_MODEL_OVERRIDE", override })}
+            mode={state.mode}
+            onSelectMode={setMode}
+            terminalPanes={terminalPanes}
+            onOpenTerminalPanel={openTerminalPanel}
+          />
+        </>
+  );
+}

@@ -80,7 +80,7 @@ function readArg(flag: string): string | null {
 
 /**
  * Windows build number (e.g. 19045), used to tell xterm.js which ConPTY
- * quirks to work around (see TerminalPane.tsx's windowsPty option) — without
+ * quirks to work around (see useXtermPane.ts's windowsPty option) — without
  * it, ConPTY's line-wrap padding makes redrawing TUIs (Ink-based CLIs like
  * `claude`) drop/misplace characters, spaces included. Undefined off Windows.
  */

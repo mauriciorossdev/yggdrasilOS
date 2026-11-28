@@ -225,7 +225,7 @@ export function registerFsMethods(deps: FsMethodsDeps): void {
 
   const FS_DOCUMENT_TEXT_MAX_CHARS = 50_000;
 
-  // Chat-attachment resolution (ChatView.tsx's resolveAttachments) — unlike
+  // Chat-attachment resolution (useAttachments.ts's resolveAttachments) — unlike
   // fs.read (raw utf8, used by the code editor, must round-trip exactly),
   // this extracts whatever plain text is reasonably available so a PDF (or
   // future format) can be sent as context, not just already-text files.

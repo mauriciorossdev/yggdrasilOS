@@ -9,7 +9,7 @@ import { join } from "node:path";
  * invocation) into a flat, render-ready message list — same spirit as
  * https://github.com/daaain/claude-code-log. Used to give a `claude` pane's
  * mobile viewer a structured chat view instead of raw ANSI terminal text
- * (see terminals.ts's transcript* fields and paneControlServer.ts's
+ * (see terminals.ts's transcript* fields and paneControl/paneRoutes.ts's
  * GET /panes/:id/transcript).
  */
 
