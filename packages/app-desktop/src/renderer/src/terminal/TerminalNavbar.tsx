@@ -92,11 +92,17 @@ export function TerminalNavbar({ disabled, onArrange, viewMode, onToggleViewMode
 
   useDismiss(ref, () => setOpen(false), open);
 
-  // Saved teams: refetch whenever the Terminal tab becomes visible, in case one was just saved from Agent Flow.
+  // Saved teams: refetch whenever the Terminal tab becomes visible, in case one was just saved from Agent Flow,
+  // and when an agent spawns another here, which creates or grows a team (agentTeams.ts).
   useEffect(() => {
     const load = () => void window.yggdrasil.agentTeams.list().then(setTeams);
     load();
-    return onTerminalTabVisible(load);
+    const offVisible = onTerminalTabVisible(load);
+    const offCapture = window.yggdrasil.agentFlow.onAutoCapture(load);
+    return () => {
+      offVisible();
+      offCapture();
+    };
   }, []);
 
   return (

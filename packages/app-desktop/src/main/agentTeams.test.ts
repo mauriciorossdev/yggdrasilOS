@@ -2,7 +2,7 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { readAgentTeams, recordAutoCapturedNode } from "./agentTeams.js";
+import { readAgentTeams, recordAutoCapturedNode, saveAgentTeam } from "./agentTeams.js";
 
 let root: string;
 
@@ -55,5 +55,31 @@ describe("recordAutoCapturedNode", () => {
     await recordAutoCapturedNode(root, { id: "pane-9", name: "QA", initialPrompt: "b" }, ceo);
     const after = (await readAgentTeams(root))[0].nodes.find((n) => n.id === "pane-1")!.position;
     expect(after).toEqual(before);
+  });
+});
+
+describe("a saved team that lost its connections", () => {
+  const node = (id: string, name: string) => ({ id, name, position: { x: 0, y: 0 }, harness: { type: "claude" as const } });
+
+  it("re-links the same-role node instead of adding a copy", async () => {
+    await saveAgentTeam(root, { id: "t", name: "T", nodes: [node("ceo-node", "CEO"), node("be", "Backend")] });
+    const id = await recordAutoCapturedNode(root, { id: "pane-9", name: "backend", initialPrompt: "api" }, ceo);
+
+    expect(id).toBe("be");
+    const [team] = await readAgentTeams(root);
+    expect(team.nodes.map((n) => n.name)).toEqual(["CEO", "backend"]);
+    expect(team.edges).toEqual([{ from: "ceo-node", to: "be" }]);
+  });
+
+  it("never takes a node that is connected to someone else", async () => {
+    await saveAgentTeam(root, {
+      id: "t",
+      name: "T",
+      nodes: [node("ceo-node", "CEO"), node("lead", "Lead"), node("be", "Backend")],
+      edges: [{ from: "lead", to: "be" }],
+    });
+    const id = await recordAutoCapturedNode(root, { id: "pane-9", name: "Backend", initialPrompt: "api" }, ceo);
+
+    expect(id).toBe("pane-9");
   });
 });

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   ReactFlow,
   Background,
@@ -145,17 +145,42 @@ export function AgentFlowCanvas({
   // one render, so a plain count check would miss a same-size swap) so an
   // opened team always lands centered instead of wherever the previous
   // flow's viewport happened to be.
+  //
+  // This tab stays mounted while hidden, where the canvas measures 0×0. react-flow
+  // mounted like that leaves the nodes tiny in a corner and sometimes never draws
+  // the edges, so it mounts when the canvas first shows; a later fit asked for
+  // while hidden also waits.
+  const [shown, setShown] = useState(false);
   const instanceRef = useRef<ReactFlowInstance<Node<FlowAgentNodeData>, Edge> | null>(null);
+  const canvasRef = useRef<HTMLDivElement>(null);
+  const pendingFitRef = useRef(false);
+  const fit = useCallback(() => {
+    if (!canvasRef.current?.clientWidth) pendingFitRef.current = true;
+    else void instanceRef.current?.fitView({ padding: 0.3, duration: 300 });
+  }, []);
+  useEffect(() => {
+    const canvas = canvasRef.current;
+    if (!canvas) return;
+    const observer = new ResizeObserver(() => {
+      if (!canvas.clientWidth) return;
+      setShown(true);
+      if (!pendingFitRef.current) return;
+      pendingFitRef.current = false;
+      // One frame later, once react-flow has taken the size and measured the nodes.
+      requestAnimationFrame(fit);
+    });
+    observer.observe(canvas);
+    return () => observer.disconnect();
+  }, [fit]);
+
   const prevIdsRef = useRef(new Set(nodes.map((n) => n.id)));
   useEffect(() => {
     const ids = new Set(nodes.map((n) => n.id));
     const prev = prevIdsRef.current;
     const changed = ids.size !== prev.size || [...ids].some((id) => !prev.has(id));
-    if (changed) {
-      instanceRef.current?.fitView({ padding: 0.3, duration: 300 });
-    }
+    if (changed) fit();
     prevIdsRef.current = ids;
-  }, [nodes]);
+  }, [nodes, fit]);
 
   const handleNodesChange = useCallback(
     (changes: NodeChange<Node<FlowAgentNodeData>>[]) => {
@@ -190,24 +215,26 @@ export function AgentFlowCanvas({
   );
 
   return (
-    <div className="agent-flow-canvas">
-      <ReactFlow
-        nodes={rfNodes}
-        edges={rfEdges}
-        nodeTypes={nodeTypes}
-        onNodesChange={handleNodesChange}
-        onEdgesChange={handleEdgesChange}
-        onConnect={handleConnect}
-        onPaneClick={onClearSelection}
-        onInit={(instance) => (instanceRef.current = instance)}
-        colorMode="dark"
-        fitView
-        minZoom={0.2}
-      >
-        <Background variant={BackgroundVariant.Dots} gap={16} size={1} color="var(--ygg-border)" />
-        <Controls />
-        <MiniMap pannable zoomable style={{ background: "var(--ygg-sidebar)" }} maskColor="color-mix(in srgb, var(--ygg-bg) 60%, transparent)" />
-      </ReactFlow>
+    <div className="agent-flow-canvas" ref={canvasRef}>
+      {shown && (
+        <ReactFlow
+          nodes={rfNodes}
+          edges={rfEdges}
+          nodeTypes={nodeTypes}
+          onNodesChange={handleNodesChange}
+          onEdgesChange={handleEdgesChange}
+          onConnect={handleConnect}
+          onPaneClick={onClearSelection}
+          onInit={(instance) => (instanceRef.current = instance)}
+          colorMode="dark"
+          fitView
+          minZoom={0.2}
+        >
+          <Background variant={BackgroundVariant.Dots} gap={16} size={1} color="var(--ygg-border)" />
+          <Controls />
+          <MiniMap pannable zoomable style={{ background: "var(--ygg-sidebar)" }} maskColor="color-mix(in srgb, var(--ygg-bg) 60%, transparent)" />
+        </ReactFlow>
+      )}
     </div>
   );
 }

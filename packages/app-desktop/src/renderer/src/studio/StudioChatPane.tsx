@@ -111,7 +111,7 @@ export const StudioChatPane = forwardRef<StudioAgentHandle, Props>(function Stud
         disabled={!state.sessionKey || !!state.pendingApproval}
         isStreaming={state.isStreaming}
         onSend={(t) => void send(t)}
-        onStop={() => void call("chat.stop", { sessionKey: state.sessionKey })}
+        onStop={() => void call("chat.cancel", { sessionKey: state.sessionKey })}
         attachments={attachedFiles}
         onAttach={(a) =>
           setAttachedFiles((prev) => (prev.some((x) => x.relativePath === a.relativePath) ? prev : [...prev, a]))

@@ -24,8 +24,15 @@ describe("watchGlobalProviders", () => {
     const ctx = await createDefaultGatewayContext(mergeConfig({}, {}), null, root);
     const stop = watchGlobalProviders(ctx, 10);
     try {
-      await writeGlobalProviders({ ollama: { baseUrl: "https://ollama.com", defaultModel: "gemma" } });
-      await vi.waitFor(() => expect(ctx.config.providers?.ollama?.defaultModel).toBe("gemma"), { timeout: 3000, interval: 50 });
+      // Saved again on each try: the OS can miss a write made in the instant the watcher is starting
+      // (macOS, FSEvents), which only a test is fast enough to do.
+      await vi.waitFor(
+        async () => {
+          await writeGlobalProviders({ ollama: { baseUrl: "https://ollama.com", defaultModel: "gemma" } });
+          expect(ctx.config.providers?.ollama?.defaultModel).toBe("gemma");
+        },
+        { timeout: 5000, interval: 100 },
+      );
     } finally {
       stop();
     }
