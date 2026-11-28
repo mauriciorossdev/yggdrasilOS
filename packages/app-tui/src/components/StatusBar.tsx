@@ -30,8 +30,9 @@ function contextPercent(state: TuiState): { pct: number; color: string } | null 
   const agentInfo = state.agents.find((a) => a.id === activeAgentId);
   if (!agentInfo) return null;
 
-  const providerInfo = state.providers.find((p) => p.id === agentInfo.provider);
-  const modelInfo = providerInfo?.models.find((m) => m.id === agentInfo.model);
+  const used = agentInfo.auto ?? agentInfo;
+  const providerInfo = state.providers.find((p) => p.id === used.provider);
+  const modelInfo = providerInfo?.models.find((m) => m.id === used.model);
   const contextWindow = modelInfo?.contextWindow;
   if (!contextWindow) return null;
 
@@ -48,6 +49,8 @@ export function StatusBar({ state }: Props): React.ReactElement {
   const connStatus = state.connected ? "●" : "○";
   const connColor = state.connected ? theme.success : theme.error;
   const ctx = contextPercent(state);
+  // An automatic agent has no model of its own: show the one it would use.
+  const model = agentInfo?.auto?.model ?? agentInfo?.model;
 
   return (
     <Box
@@ -65,7 +68,7 @@ export function StatusBar({ state }: Props): React.ReactElement {
         )}
         <Text color={theme.statusBar.fg}>
           agent:<Text color={theme.statusBar.accent}>{agent}</Text>
-          {agentInfo?.model && <Text color={theme.dim}> ({agentInfo.model})</Text>}
+          {model && <Text color={theme.dim}> ({model})</Text>}
         </Text>
         <Text color={theme.statusBar.fg}>
           session:<Text color={theme.dim}>{session}</Text>

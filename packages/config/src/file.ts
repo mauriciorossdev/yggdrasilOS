@@ -5,7 +5,7 @@ import {
   cleanProviders,
   mergeProviderSources,
   projectOwnProviders,
-  readGlobalProviders,
+  readGlobalProviders, readPreferredProvider,
   type ProviderSources,
   type ProvidersMap,
 } from "./global-providers.js";
@@ -62,7 +62,13 @@ export async function readEffectiveConfig(workspaceRoot: string): Promise<{
     await readGlobalProviders(),
     await readProjectProviders(workspaceRoot),
   );
-  return { config: { ...config, providers: merged.providers }, providerSources: merged.sources, exists, path };
+  const preferredProvider = await readPreferredProvider();
+  return {
+    config: { ...config, providers: merged.providers, ...(preferredProvider ? { preferredProvider } : {}) },
+    providerSources: merged.sources,
+    exists,
+    path,
+  };
 }
 
 export async function writeConfigFile(
@@ -79,6 +85,7 @@ export async function writeConfigFile(
     partial.providers !== undefined ? partial.providers : raw.providers,
     cleanProviders(DEFAULT_CONFIG.providers),
   );
+  delete next.preferredProvider;
   if (Object.keys(own).length > 0) next.providers = own;
   else delete next.providers;
   await writeFile(path, `${JSON.stringify(next, null, 2)}\n`, "utf8");

@@ -62,7 +62,7 @@ export function AgentsList({ agents, activeAgentId, onSelect, onCreate, onEdit, 
             {a.id === activeAgentId ? " (active)" : ""}
           </Text>
           <Text color={theme.dim}>
-            {a.provider ?? "?"}/{a.model ?? "?"}
+            {a.auto ? `auto → ${a.auto.provider}/${a.auto.model ?? "?"}` : `${a.provider ?? "?"}/${a.model ?? "?"}`}
           </Text>
           {a.scope && <Text color={theme.muted}>{a.scope}</Text>}
         </Box>

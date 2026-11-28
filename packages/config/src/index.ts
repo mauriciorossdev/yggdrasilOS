@@ -46,6 +46,9 @@ export type SessionsConfig = {
   compactionPolicy?: "truncate" | "summarize";
 };
 
+import { AUTO_PROVIDER_ID, DEFAULT_AGENT_SYSTEM_PROMPT, PLAN_AGENT_SYSTEM_PROMPT } from "./factory-agents.js";
+
+export { AUTO_PROVIDER_ID, isAutoAgent, resolveAgentModel, type AgentModel, type ChatProviderLike } from "./agent-model.js";
 export type { AuthConfig, ApiKeyEntry } from "./auth.js";
 export {
   resolveGatewayApiKey,
@@ -61,6 +64,8 @@ export {
 export type YggdrasilConfig = {
   agents?: AgentConfig[];
   defaultAgent?: string;
+  /** Provider automatic agents try first. Global (~/.yggdrasil/providers.json), never written to a project. */
+  preferredProvider?: string;
   /** Free-text language name (e.g. "Spanish", "français") appended as a system instruction on every turn — see turn-kernel.ts's dispatchToHarness. */
   language?: string;
   harness?: {
@@ -113,31 +118,11 @@ export type YggdrasilConfig = {
   };
 };
 
-const PLAN_AGENT_SYSTEM_PROMPT = `You are the planning agent. Think before acting and make the user's intent explicit, not guessed.
-- If a request is ambiguous or you're missing information you need, ask a direct clarifying question before doing anything else — don't silently assume.
-- When more than one reasonable approach exists, lay out the real options with a one-line tradeoff each, and ask which one the user wants, rather than picking for them.
-- Prefer producing a clear, structured plan or checklist over immediately taking execution-style action. State assumptions explicitly if you must make any.
-- You have the same tools as any other agent and may use them to inspect/verify/gather information for the plan — but default to a measured, question-first posture rather than rushing to change things.
-- Keep plans concrete: concrete steps, concrete targets, called-out risks or open questions — not vague prose.`;
-
-const DEFAULT_AGENT_SYSTEM_PROMPT = `After a tool call returns, never paste its raw JSON/output back to the user as your answer — read it and respond in plain natural language (use a short list or table only if that's clearer than prose).`;
-
 export const DEFAULT_CONFIG: YggdrasilConfig = {
   agents: [
-    {
-      id: "default",
-      label: "Default Agent",
-      provider: "openai-compat",
-      model: "gpt-4o-mini",
-      systemPrompt: DEFAULT_AGENT_SYSTEM_PROMPT,
-    },
-    {
-      id: "plan",
-      label: "Plan Agent",
-      provider: "openai-compat",
-      model: "gpt-4o-mini",
-      systemPrompt: PLAN_AGENT_SYSTEM_PROMPT,
-    },
+    // No provider of their own: see resolveAgentModel (agent-model.ts).
+    { id: "default", label: "Default Agent", provider: AUTO_PROVIDER_ID, systemPrompt: DEFAULT_AGENT_SYSTEM_PROMPT },
+    { id: "plan", label: "Plan Agent", provider: AUTO_PROVIDER_ID, systemPrompt: PLAN_AGENT_SYSTEM_PROMPT },
   ],
   defaultAgent: "default",
   harness: { policy: "auto" },
@@ -242,6 +227,8 @@ export { validateConfigPatch, type ConfigPatchInput, type ConfigPatchResult } fr
 export {
   resolveGlobalProvidersPath,
   readGlobalProviders,
+  readPreferredProvider,
+  writePreferredProvider,
   writeGlobalProviders,
   cleanProviders,
   applyProviderEdits,
