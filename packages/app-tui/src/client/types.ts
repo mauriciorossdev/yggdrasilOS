@@ -109,6 +109,8 @@ export type AgentInfo = {
   harness?: string;
   systemPrompt?: string;
   scope?: "local" | "global";
+  /** Set when `provider` is "auto": what the agent would use right now. */
+  auto?: { provider: string; model?: string };
 };
 
 export type AgentCreateParams = {

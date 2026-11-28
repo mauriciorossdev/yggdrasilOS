@@ -1,8 +1,9 @@
 // Strings used by the kit's own components and theme. kit.es.ts must define every key here.
 export const kitEn = {
   "agents.manager.advanced": "Advanced (tools, scope, save role)",
+  "agents.manager.auto": "Automatic",
+  "agents.manager.autoHint": "Uses the preferred provider (Settings → Providers) and the model set for it.",
   "agents.manager.cancel": "Cancel",
-  "agents.manager.default": "(default)",
   "agents.manager.delete": "Delete agent",
   "agents.manager.deleteConfirm": "Delete agent \"{name}\"? This can't be undone.",
   "agents.manager.edit": "Edit agent",
@@ -108,6 +109,9 @@ export const kitEn = {
   "set.prov.field.defaultModel": "default model",
   "set.prov.getKey": "Get an API key",
   "set.prov.hostHint": "Leave empty for the local default, or point it at another machine on your network.",
+  "set.prov.preferred": "Preferred provider for automatic agents",
+  "set.prov.preferredNone": "No preference (Anthropic, Ollama, compatible)",
+  "set.prov.preferredHint": "If it can't be used (no key or no model), the next one that can is. Applies to all your projects.",
   "set.prov.intro": "Connect the services your agents will use: paste the API key, test it, then pick the model when you create or edit an agent.",
   "set.prov.keyFromEnv": "Key from an environment variable",
   "set.prov.keySavedPlaceholder": "Key saved ✓ — type a new one to replace it",

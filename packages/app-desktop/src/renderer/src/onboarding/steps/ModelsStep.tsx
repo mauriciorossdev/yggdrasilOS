@@ -21,19 +21,26 @@ type PresetId = (typeof COMPAT_PRESETS)[number]["id"];
 
 type Status = { state: "testing" } | { state: "ok"; models: number } | { state: "error"; error: string };
 
+/** The provider the wizard's choices point to: a local model first, then Anthropic, then a compatible endpoint. */
+export function chosenProvider(choice: { local: boolean; ollamaModel: string | null; api: boolean; apiProviders: string[] }): string | undefined {
+  if (choice.local && choice.ollamaModel) return "ollama";
+  if (!choice.api || choice.apiProviders.length === 0) return undefined;
+  return choice.apiProviders.includes("Anthropic") ? ANTHROPIC : COMPAT;
+}
+
 /**
- * Makes `model` (from Ollama) the default agent's model. Called by the wizard on finish only,
- * since it rewrites the default agent: browsing the step must not change anything.
+ * Makes `provider` the one automatic agents prefer, and the default and plan agents automatic again. Called by the
+ * wizard on finish only, since it changes agents: browsing the step must not change anything.
  */
-export async function applyOllamaDefault(call: Call, model: string): Promise<void> {
+export async function applyChosenProvider(call: Call, provider: string, ollamaModel: string | null): Promise<void> {
   const { config } = await call<ConfigGetResult>("config.get");
-  const agents = [...(config.agents ?? [])];
-  const defaultId = config.defaultAgent ?? agents[0]?.id ?? "default";
-  const index = agents.findIndex((a) => a.id === defaultId);
-  if (index >= 0) agents[index] = { ...agents[index], provider: "ollama", model };
-  else agents.push({ id: defaultId, provider: "ollama", model });
+  const pinned = (config.agents ?? []).filter((a) => (a.id === "default" || a.id === "plan") && a.provider !== "auto");
   // Only the fields that change: providers save globally (notes/features/global-providers.md).
-  await call("config.patch", { agents, providers: { ollama: { defaultModel: model } } });
+  await call("config.patch", {
+    preferredProvider: provider,
+    ...(provider === "ollama" && ollamaModel ? { providers: { ollama: { defaultModel: ollamaModel } } } : {}),
+    ...(pinned.length ? { agents: pinned.map(({ model: _model, ...a }) => ({ ...a, provider: "auto" })) } : {}),
+  });
 }
 
 export function ModelsStep({ draft, update }: Props) {

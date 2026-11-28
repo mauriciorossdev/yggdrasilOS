@@ -103,6 +103,7 @@ export const en = {
   "ob.sum.models": "Models",
   "ob.sum.editor": "Editor",
   "ob.sum.none": "None",
+  "ob.sum.agentsUse": "agents will use {provider}",
   "ob.sum.skipped": "skipped",
 
   "ob.settings.title": "Setup",

@@ -145,8 +145,8 @@ function parseChatResponse(body: OpenAIChatResponse, model: string): ChatComplet
 }
 
 const MISSING_KEY =
-  "OpenAI-compatible provider: API key not configured for this endpoint (set providers.openai-compat.apiKey, " +
-  "or OPENAI_API_KEY for OpenAI, OLLAMA_API_KEY for ollama.com, YGGDRASIL_OPENAI_API_KEY for any other)";
+  "OpenAI-compatible provider: API key not configured for this endpoint (add it in Settings → Providers, " +
+  "or set OPENAI_API_KEY for OpenAI, OLLAMA_API_KEY for ollama.com, YGGDRASIL_OPENAI_API_KEY for any other)";
 
 export async function chatComplete(
   options: OpenAICompatClientOptions,

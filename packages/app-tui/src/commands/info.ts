@@ -41,7 +41,7 @@ export const infoCommands: SlashCommand[] = [
         text: [
           `gateway: ${gatewayUrl}`,
           `session: ${state.sessionKey ?? "none"}`,
-          `agent: ${agent?.id ?? "none"} (${agent?.provider ?? "?"}/${agent?.model ?? "?"})`,
+          `agent: ${agent?.id ?? "none"} (${agent?.auto ? "auto → " : ""}${agent?.auto?.provider ?? agent?.provider ?? "?"}/${agent?.auto?.model ?? agent?.model ?? "?"})`,
           `connected: ${state.connected ? "yes" : "no"}`,
         ].join("\n"),
       });

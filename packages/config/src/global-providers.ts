@@ -36,24 +36,45 @@ export function cleanProviders(raw: unknown): ProvidersMap {
   return out;
 }
 
-export async function readGlobalProviders(): Promise<ProvidersMap> {
+type GlobalProvidersFile = { providers?: unknown; preferred?: unknown };
+
+async function readGlobalFile(): Promise<GlobalProvidersFile> {
   try {
-    const raw = JSON.parse(await readFile(resolveGlobalProvidersPath(), "utf8")) as { providers?: unknown };
-    return cleanProviders(raw.providers);
+    return JSON.parse(await readFile(resolveGlobalProvidersPath(), "utf8")) as GlobalProvidersFile;
   } catch {
     return {};
   }
 }
 
-/** Replaces the whole file. Written to a temp file and renamed so a reader never sees half of it. */
-export async function writeGlobalProviders(providers: ProvidersMap): Promise<string> {
+export async function readGlobalProviders(): Promise<ProvidersMap> {
+  return cleanProviders((await readGlobalFile()).providers);
+}
+
+/** The provider automatic agents try first (agent-model.ts), if one was chosen. */
+export async function readPreferredProvider(): Promise<string | undefined> {
+  const { preferred } = await readGlobalFile();
+  return typeof preferred === "string" && preferred.trim() ? preferred.trim() : undefined;
+}
+
+/** Written to a temp file and renamed so a reader never sees half of it. */
+async function writeGlobalFile(providers: ProvidersMap, preferred: string | undefined): Promise<string> {
   const path = resolveGlobalProvidersPath();
   await mkdir(dirname(path), { recursive: true, mode: 0o700 });
   const tmp = `${path}.${process.pid}.${Date.now()}.tmp`;
-  await writeFile(tmp, `${JSON.stringify({ providers: cleanProviders(providers) }, null, 2)}\n`, { encoding: "utf8", mode: 0o600 });
+  await writeFile(tmp, `${JSON.stringify({ providers: cleanProviders(providers), ...(preferred ? { preferred } : {}) }, null, 2)}\n`, { encoding: "utf8", mode: 0o600 });
   await chmod(tmp, 0o600);
   await rename(tmp, path);
   return path;
+}
+
+/** Replaces the providers; the preferred one is kept. */
+export async function writeGlobalProviders(providers: ProvidersMap): Promise<string> {
+  return writeGlobalFile(providers, await readPreferredProvider());
+}
+
+/** Sets or, with an empty string, clears the preferred provider. */
+export async function writePreferredProvider(id: string): Promise<string> {
+  return writeGlobalFile(await readGlobalProviders(), id.trim() || undefined);
 }
 
 /**
