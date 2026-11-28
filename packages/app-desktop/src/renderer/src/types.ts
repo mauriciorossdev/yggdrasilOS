@@ -159,7 +159,7 @@ export type FsListResult = { path: string; entries: FsEntry[]; truncated?: boole
 
 export type FsReadResult = { path: string; content: string; truncated: boolean; totalLength?: number };
 
-/** LLM-context-appropriate plain text (PDF text-extracted, everything else same as fs.read) — see ChatView.tsx's resolveAttachments. */
+/** LLM-context-appropriate plain text (PDF text-extracted, everything else same as fs.read) — see useAttachments.ts's resolveAttachments. */
 export type FsReadDocumentTextResult = { path: string; content: string; truncated: boolean; totalLength?: number };
 
 export type FsReadBinaryResult = { path: string; base64: string; truncated: boolean; totalBytes: number };

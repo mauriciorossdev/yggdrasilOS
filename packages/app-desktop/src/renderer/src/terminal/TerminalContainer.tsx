@@ -235,7 +235,7 @@ function TerminalContainerBody() {
   // Hydrate the saved layout once we know the project root (needed as the
   // fallback cwd for the very first auto-created leaf on a brand new
   // project). Re-spawning a pty per restored leaf happens here too —
-  // TerminalPane's own mount effect issues the terminals.create() call, so
+  // useXtermPane's mount effect (in TerminalPane) issues the terminals.create() call, so
   // this just needs to get the tree shape into state.
   useEffect(() => {
     if (hydratedRef.current || projectPath === null) return;
@@ -480,7 +480,7 @@ function TerminalContainerBody() {
 
   // An agent used the create_pane MCP tool (paneControlServer.ts) — its pty
   // already exists in the main process; draw it here rather than spawn a
-  // second one (TerminalPane's `attach` handling).
+  // second one (useXtermPane's `attach` handling).
   useEffect(
     () =>
       window.yggdrasil.terminals.onPaneCreated((pane) => {

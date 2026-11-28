@@ -6,7 +6,7 @@
  * (main/mcpConfig.ts's writePluginsMcpConfig) independent of Electron
  * itself. Same hand-rolled minimal MCP server shape as paneControlMcpShim.ts
  * — no @modelcontextprotocol/sdk, no zod — proxying every tool call to
- * paneControlServer.ts's `/plugins/*` routes on the SAME loopback HTTP
+ * the pane-control server's `/plugins/*` routes on the SAME loopback HTTP
  * server the panes tool already uses (same PANE_CONTROL_URL/TOKEN env vars).
  */
 
@@ -147,7 +147,7 @@ let dynamicToolMap = new Map<string, { scope: string; id: string; tool: string }
 
 /**
  * Every published complemento's own declared tools, fetched fresh each
- * `tools/list` from GET /plugins/tools (paneControlServer.ts — already
+ * `tools/list` from GET /plugins/tools (paneControl/pluginRoutes.ts — already
  * scope-filters to published plugins). `${scope}-${id}` (not just `id`)
  * keeps a project-scope and a global-scope plugin that happen to share an
  * id from colliding on the same MCP tool name.

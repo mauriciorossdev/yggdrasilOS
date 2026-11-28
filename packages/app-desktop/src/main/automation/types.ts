@@ -30,7 +30,7 @@ export type ScreenshotResult = {
 export type NotifyOptions = { title: string; body: string };
 
 /**
- * OS-specific implementation the /desktop/* routes in paneControlServer.ts
+ * OS-specific implementation the /desktop/* routes in paneControl/desktopRoutes.ts
  * dispatch to. One instance per app run, picked by process.platform — see
  * ./index.ts. Only darwin.ts has a real implementation for v1
  * (notes/automation/workflows-design.md phase 1); win32/linux get the
@@ -47,7 +47,7 @@ export type DesktopAutomationAdapter = {
   notify(options: NotifyOptions): Promise<void>;
 };
 
-/** Thrown by the permission-checked path in screenshot() — paneControlServer.ts maps this to a 403 `permission_required` response, never a fake success. */
+/** Thrown by the permission-checked path in screenshot() — paneControl/desktopRoutes.ts maps this to a 403 `permission_required` response, never a fake success. */
 export class PermissionRequiredError extends Error {
   constructor(public readonly kind: PermissionKind) {
     super(`${kind} permission is required`);

@@ -20,7 +20,7 @@ export type BuiltinMainTab =
   | "studio"
   | "repository"
   | "files";
-/** `plugin:<scope>:<id>` (PluginRecord.key) for a complemento opened as a tab, see ChatView.tsx's openPluginTabs. */
+/** `plugin:<scope>:<id>` (PluginRecord.key) for a complemento opened as a tab, see usePluginTabs.tsx's openPluginTabs. */
 export type MainTab = BuiltinMainTab | `plugin:${string}`;
 
 /** The navigation-facing part of an open complemento tab (its content stays with MainTabs). */
