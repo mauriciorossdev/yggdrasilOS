@@ -1,7 +1,10 @@
 import { EventEmitter } from "node:events";
+import { mkdir, mkdtemp } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import React from "react";
 import { render as inkRender } from "ink";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { render } from "ink-testing-library";
 import { App } from "./components/App.js";
 import { createTestPlatform } from "../../../test/helpers/index.js";
@@ -21,6 +24,14 @@ async function waitForFrame(lastFrame: () => string | undefined, needle: string,
 describe("TUI against a real gateway", () => {
   let platform: Awaited<ReturnType<typeof createTestPlatform>>;
   let unmount: (() => void) | undefined;
+  let workspaceRoot: string;
+
+  // An empty project, so a developer's own yggdrasil.config.json can't change what the TUI shows. The folder name
+  // is the public repository's: the status bar includes it, and its length decides where the line breaks.
+  beforeEach(async () => {
+    workspaceRoot = join(await mkdtemp(join(tmpdir(), "ygg-tui-")), "yggdrasilOS");
+    await mkdir(workspaceRoot);
+  });
 
   afterEach(async () => {
     unmount?.();
@@ -31,6 +42,7 @@ describe("TUI against a real gateway", () => {
   it("connects, chats, and opens the /tools and /turns views", async () => {
     platform = await createTestPlatform({
       startServer: true,
+      workspaceRoot,
       configOverride: { agents: [{ id: "default", provider: "builtin", model: "echo" }] },
     });
 
@@ -66,6 +78,7 @@ describe("TUI against a real gateway", () => {
   it("starts in the requested approval mode and applies it on the gateway", async () => {
     platform = await createTestPlatform({
       startServer: true,
+      workspaceRoot,
       configOverride: { agents: [{ id: "default", provider: "builtin", model: "echo" }] },
     });
 
@@ -82,6 +95,7 @@ describe("TUI against a real gateway", () => {
   it("keeps the input and status bar pinned to the bottom of the terminal", async () => {
     platform = await createTestPlatform({
       startServer: true,
+      workspaceRoot,
       configOverride: { agents: [{ id: "default", provider: "builtin", model: "echo" }] },
     });
 

@@ -10,6 +10,17 @@ Yggdrasil ships three providers:
 
 In the desktop app you can set providers up in Settings. The rest of this page is about `yggdrasil.config.json`.
 
+## Automatic agents
+
+The factory agents (`default` and `plan`) have `"provider": "auto"`: they use whatever you have configured. An agent without a `provider` does the same. In order:
+
+1. The preferred provider, if it can be used. In the desktop app the first-run wizard and Settings → Providers set it; it is stored as `"preferred"` in `~/.yggdrasil/providers.json`.
+2. Anthropic, if it has an API key.
+3. Ollama, once a model is chosen for it (`providers.ollama.defaultModel`).
+4. The OpenAI-compatible endpoint, if it has an API key.
+
+The model is that provider's `defaultModel`. If none can be used, the reply says what is missing. Project files that still hold the old factory values (`openai-compat` / `gpt-4o-mini` with the stock prompt and the default URL) count as automatic. An agent that names a provider keeps it.
+
 ## Changing the `baseUrl`
 
 Edit `yggdrasil.config.json` at the workspace root.

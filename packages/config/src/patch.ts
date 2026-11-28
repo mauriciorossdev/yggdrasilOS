@@ -4,6 +4,7 @@ import { isMaskedSecret } from "./sanitize.js";
 const HOT_RELOAD_KEYS = new Set([
   "agents",
   "defaultAgent",
+  "preferredProvider",
   "language",
   "harness",
   "auth",
@@ -24,6 +25,7 @@ export type ConfigPatchInput = Partial<Pick<
   YggdrasilConfig,
   | "agents"
   | "defaultAgent"
+  | "preferredProvider"
   | "language"
   | "harness"
   | "auth"
@@ -63,6 +65,11 @@ export function validateConfigPatch(input: Record<string, unknown>): ConfigPatch
   if (input.defaultAgent !== undefined) {
     patch.defaultAgent = String(input.defaultAgent);
     hotReloadedKeys.push("defaultAgent");
+  }
+
+  if (input.preferredProvider !== undefined) {
+    patch.preferredProvider = String(input.preferredProvider).trim();
+    hotReloadedKeys.push("preferredProvider");
   }
 
   if (input.language !== undefined) {

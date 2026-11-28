@@ -70,9 +70,10 @@ export async function refreshProviders(ctx: GatewayContext): Promise<void> {
   if (!ctx.workspaceRoot) return;
   const { config } = await readEffectiveConfig(ctx.workspaceRoot);
   const providers = config.providers ?? {};
-  ctx.config = { ...ctx.config, providers };
+  const { preferredProvider } = config;
+  ctx.config = { ...ctx.config, providers, preferredProvider };
   const kernelConfig = getKernelContext()?.config;
-  if (kernelConfig) kernelConfig.providers = providers;
+  if (kernelConfig) Object.assign(kernelConfig, { providers, preferredProvider });
 }
 
 /**

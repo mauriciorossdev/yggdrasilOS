@@ -33,8 +33,9 @@ const SCOPE_OPTIONS: Array<{ id: "local" | "global"; label: string; hint: string
 
 export function AgentForm({ providers, client, onCreated, onBack, editing }: Props): React.ReactElement {
   // With no providers listed there's nothing to pick from: an edit keeps the agent's current ones.
+  // An automatic agent keeps being automatic when edited here: asking for a provider would pin it to one.
   const order = editing
-    ? providers.length > 0
+    ? providers.length > 0 && editing.provider !== "auto"
       ? EDIT_STEP_ORDER
       : EDIT_STEP_ORDER.filter((s) => s !== "provider" && s !== "model")
     : STEP_ORDER;

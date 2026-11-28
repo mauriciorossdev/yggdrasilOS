@@ -80,6 +80,18 @@ export function ProvidersSection({
   const [testing, setTesting] = useState<string | null>(null);
   const [justTested, setJustTested] = useState<Record<string, boolean>>({});
 
+  // Saved on its own, at once: it is global and not part of any provider's card.
+  const [preferredError, setPreferredError] = useState<string | null>(null);
+  const setPreferred = async (id: string) => {
+    setPreferredError(null);
+    setConfig({ ...config, preferredProvider: id || undefined });
+    try {
+      await call("config.patch", { preferredProvider: id });
+    } catch (err) {
+      setPreferredError(err instanceof Error ? err.message : String(err));
+    }
+  };
+
   const updateBaseUrl = (id: string, baseUrl: string) => {
     setConfig({
       ...config,
@@ -142,6 +154,19 @@ export function ProvidersSection({
     <section className="settings-section">
       <h3>{t("set.providers.title")}</h3>
       <p className="muted">{t("set.prov.intro")}</p>
+      <label className="settings-preferred-provider">
+        {t("set.prov.preferred")}
+        <select value={config.preferredProvider ?? ""} onChange={(e) => void setPreferred(e.target.value)}>
+          <option value="">{t("set.prov.preferredNone")}</option>
+          {sortProviders(providers).map((p) => (
+            <option key={p.id} value={p.id}>
+              {p.label}
+            </option>
+          ))}
+        </select>
+      </label>
+      <p className="muted">{t("set.prov.preferredHint")}</p>
+      {preferredError && <p className="error">{preferredError}</p>}
       {sortProviders(providers).map((p) => {
         const meta = PROVIDER_META[p.id] ?? { defaultBaseUrl: "https://…", needsKey: false };
         const needsKey = p.needsKey ?? meta.needsKey;

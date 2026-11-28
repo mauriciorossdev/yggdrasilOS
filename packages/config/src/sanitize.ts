@@ -120,6 +120,7 @@ export function sanitizeConfigForClient(config: YggdrasilConfig): YggdrasilConfi
   return {
     agents: config.agents,
     defaultAgent: config.defaultAgent,
+    preferredProvider: config.preferredProvider,
     language: config.language,
     harness: config.harness,
     gateway: config.gateway,

@@ -56,6 +56,9 @@ const EMPTY_FORM: FormState = {
 };
 
 /** The agent list and its create/edit form, shown in Settings → Agents. */
+/** AUTO_PROVIDER_ID in @yggdrasil/config, which the renderer doesn't import. */
+const AUTO = "auto";
+
 export function AgentManager({ agents, onCreated, onDeleted, defaultAgentId, onSetDefault, onGoToProviders }: Props) {
   const host = useKitHost();
   const { call } = useGateway();
@@ -98,6 +101,12 @@ export function AgentManager({ agents, onCreated, onDeleted, defaultAgentId, onS
   const selectedProvider = providers.find((p) => p.id === form.providerId);
   const models = useMemo(() => selectedProvider?.models ?? [], [selectedProvider]);
 
+  const autoSummary = (a: AgentInfo) => {
+    if (!a.auto) return t("agents.manager.auto");
+    const label = providers.find((p) => p.id === a.auto!.provider)?.label ?? a.auto.provider;
+    return `${t("agents.manager.auto")} → ${label}${a.auto.model ? ` · ${a.auto.model}` : ""}`;
+  };
+
   // Prefill only — picking a role is a starting point, not a lock. Doesn't
   // live in FormState/get saved with the agent (AgentConfig has no `role`
   // field); the select resets itself right after applying.
@@ -133,7 +142,8 @@ export function AgentManager({ agents, onCreated, onDeleted, defaultAgentId, onS
         id,
         label: name,
         provider: form.providerId || undefined,
-        model: form.modelId || undefined,
+        // An automatic agent takes whatever model its provider has set.
+        model: form.providerId === AUTO ? undefined : form.modelId || undefined,
         systemPrompt: form.systemPrompt.trim() || undefined,
         scope: form.scope,
         ...toolsPayload(form, !!editingId),
@@ -163,7 +173,7 @@ export function AgentManager({ agents, onCreated, onDeleted, defaultAgentId, onS
       setForm({
         id: full.id,
         label: full.label ?? "",
-        providerId: full.provider ?? "",
+        providerId: full.provider ?? AUTO,
         modelId: full.model ?? "",
         systemPrompt: full.systemPrompt ?? "",
         scope: full.scope ?? "local",
@@ -196,7 +206,7 @@ export function AgentManager({ agents, onCreated, onDeleted, defaultAgentId, onS
   // Start from a working combo (first ready connection + its first model) instead of "(default)".
   const startNew = () => {
     const first = usableProviders[0];
-    setForm({ ...EMPTY_FORM, providerId: first?.id ?? "", modelId: first?.models[0]?.id ?? "" });
+    setForm({ ...EMPTY_FORM, providerId: first?.id ?? AUTO, modelId: first?.models[0]?.id ?? "" });
     setShowForm(true);
   };
 
@@ -219,7 +229,9 @@ export function AgentManager({ agents, onCreated, onDeleted, defaultAgentId, onS
                   <div>
                     <div className="agent-row-title">{a.label ?? a.id}</div>
                     <div className="agent-row-meta">
-                      {!a.provider && !a.model
+                      {a.provider === AUTO
+                        ? autoSummary(a)
+                        : !a.provider && !a.model
                         ? t("agents.manager.noProviderNoModel")
                         : `${providers.find((p) => p.id === a.provider)?.label ?? a.provider ?? t("agents.manager.noProvider")} · ${a.model ?? t("agents.manager.noModel")}`}
                       {a.scope && <span className="scope-tag">{a.scope}</span>}
@@ -301,7 +313,7 @@ export function AgentManager({ agents, onCreated, onDeleted, defaultAgentId, onS
                   value={form.providerId}
                   onChange={(e) => setForm((f) => ({ ...f, providerId: e.target.value, modelId: providers.find((p) => p.id === e.target.value)?.models[0]?.id ?? "" }))}
                 >
-                  {providerChoices.length === 0 && <option value="">{t("agents.manager.default")}</option>}
+                  <option value={AUTO}>{t("agents.manager.auto")}</option>
                   {providerChoices.map((p) => (
                     <option key={p.id} value={p.id}>
                       {p.label}
@@ -324,7 +336,8 @@ export function AgentManager({ agents, onCreated, onDeleted, defaultAgentId, onS
                 <ExclamationTriangleIcon className="hero-icon" /> {t("agents.manager.unreachable", { error: selectedProvider.error })}
               </p>
             )}
-            <label>
+            {form.providerId === AUTO && <p className="muted">{t("agents.manager.autoHint")}</p>}
+            <label hidden={form.providerId === AUTO}>
               {t("agents.manager.model")}
               <select
                 value={form.modelId}
