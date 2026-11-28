@@ -112,6 +112,7 @@ export function SettingsPage() {
             value={defaultAgent?.provider ?? ""}
             onChange={(e) => updateAgent("provider", e.target.value)}
           >
+            <option value="auto">auto</option>
             {providers.map((p) => (
               <option key={p.id} value={p.id}>
                 {p.id}

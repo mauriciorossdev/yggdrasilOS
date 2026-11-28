@@ -1,5 +1,7 @@
 import type { AgentConfig, YggdrasilConfig } from "@yggdrasil/config";
-import { resolveAgent, resolveProviderConfig } from "@yggdrasil/config";
+import { resolveAgent, resolveProviderConfig,
+  resolveAgentModel,
+} from "@yggdrasil/config";
 import { resolveContext } from "@yggdrasil/context-runtime";
 import type {
   ChannelPlugin,
@@ -10,10 +12,11 @@ import type {
   OutboundContext,
   OutboundFinal,
   ToolApprovalHandler,
+  HarnessAttemptResult,
 } from "@yggdrasil/sdk";
 import type { ApprovalMode } from "@yggdrasil/tools-sdk";
 import { getChannel, getHarness, getProvider } from "@yggdrasil/kernel";
-import { selectHarness, BUILTIN_ECHO_HARNESS_ID, createEchoHarness } from "@yggdrasil/harness-runtime";
+import { selectHarness, BUILTIN_ECHO_HARNESS_ID } from "@yggdrasil/harness-runtime";
 import {
   getSessionStore,
   maybeCompactSession,
@@ -47,7 +50,7 @@ async function createSummarizeFn(
   config: YggdrasilConfig,
   agent: AgentConfig,
 ): Promise<((messages: ChatMessage[]) => Promise<string>) | undefined> {
-  const providerId = agent.provider ?? OPENAI_COMPAT_PROVIDER_ID;
+  const { provider: providerId, model: agentModel } = await resolveAgentModel(config, agent, getProvider);
   const provider = getProvider(providerId);
   if (!provider?.chatComplete) return undefined;
 
@@ -56,7 +59,7 @@ async function createSummarizeFn(
   if (!apiKey && providerId === OPENAI_COMPAT_PROVIDER_ID) return undefined;
 
   const defaultModel =
-    (providerCfg.defaultModel as string | undefined) ?? agent.model ?? "gpt-4o-mini";
+    (providerCfg.defaultModel as string | undefined) ?? agentModel ?? "gpt-4o-mini";
 
   return async (messages: ChatMessage[]) => {
     const transcript = messages.map((m) => `${m.role}: ${m.content}`).join("\n");
@@ -96,8 +99,12 @@ export class ReplyDispatcher {
     // precedence over the resolved agent's own defaults, without mutating
     // the agent's stored config — same metadata-passthrough pattern agentId
     // itself already uses.
-    const provider = (message.metadata?.provider as string | undefined) ?? agent.provider ?? "builtin";
-    const modelId = (message.metadata?.model as string | undefined) ?? agent.model;
+    const overrideProvider = message.metadata?.provider as string | undefined;
+    const own = overrideProvider
+      ? { provider: overrideProvider, model: agent.model }
+      : await resolveAgentModel(this.options.config, agent, getProvider);
+    const provider = own.provider;
+    const modelId = (message.metadata?.model as string | undefined) ?? own.model;
     const compactBeforeTurn = this.options.config.harness?.compactBeforeTurn !== false;
 
     if (this.sessionStore) {
@@ -203,46 +210,32 @@ export class ReplyDispatcher {
       }
     }
 
-    let result = await selection.harness.runAttempt({
-      sessionKey: message.sessionKey,
-      provider,
-      modelId,
-      message: message.body,
-      history,
-      metadata: message.metadata,
-      onDelta: this.options.onBlock,
-      approveTool: this.options.approveTool,
-      workspaceRoot: this.options.workspaceRoot,
-      events: this.options.events,
-      approvalMode: this.options.approvalMode,
-      signal: this.options.signal,
-    });
-
-    let harnessId = selection.harnessId;
-
-    // An explicitly pinned harness (global harness.policy:"pinned", or an
-    // agent's own `harness` field) must never get silently swapped for echo
-    // — that's the entire point of pinning: deterministic, no automatic
-    // harness-switching. A "fallback" classification here is always a
-    // configuration problem (missing provider, missing API key — see
-    // harness-llm's runAttempt, it never returns "fallback" for a transient
-    // runtime error), so surfacing it as-is under the pinned harness id is
-    // strictly more useful for diagnosing that than quietly answering with
-    // echo, which looks like success and hides the real error.
+    const harnessId = selection.harnessId;
+    // Echo answers only for the "builtin" provider, or when a harness is pinned. Echoing the message back for a real
+    // provider that isn't there looked like an answer and hid what was wrong; a harness that can't run (no API key)
+    // says why in its own reply.
     const isPinned = selection.reason === "pinned" || selection.reason === "agent-pinned";
+    const nothingToAnswer = !isPinned && harnessId === BUILTIN_ECHO_HARNESS_ID && provider !== "builtin";
 
-    if (result.classification === "fallback" && harnessId !== BUILTIN_ECHO_HARNESS_ID && !isPinned) {
-      const echo = createEchoHarness();
-      result = await echo.runAttempt({
-        sessionKey: message.sessionKey,
-        provider,
-        modelId,
-        message: message.body,
-        history,
-        metadata: message.metadata,
-      });
-      harnessId = BUILTIN_ECHO_HARNESS_ID;
-    }
+    const result: HarnessAttemptResult = nothingToAnswer
+      ? {
+          text: `No provider "${provider}" is available. Choose another model, or set one up in Settings → Providers.`,
+          classification: "error",
+        }
+      : await selection.harness.runAttempt({
+          sessionKey: message.sessionKey,
+          provider,
+          modelId,
+          message: message.body,
+          history,
+          metadata: message.metadata,
+          onDelta: this.options.onBlock,
+          approveTool: this.options.approveTool,
+          workspaceRoot: this.options.workspaceRoot,
+          events: this.options.events,
+          approvalMode: this.options.approvalMode,
+          signal: this.options.signal,
+        });
 
     if (this.sessionStore) {
       if (result.sessionAppend?.length) {

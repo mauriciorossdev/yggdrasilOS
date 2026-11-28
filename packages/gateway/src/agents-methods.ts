@@ -6,15 +6,29 @@ import {
   deleteAgent,
   mergeAgentSources,
   readConfigFile,
+  type AgentModel,
+  AUTO_PROVIDER_ID,
+  isAutoAgent,
   readGlobalAgents,
+  resolveAgentModel,
   resolveProviderConfig,
   updateAgent,
+  type YggdrasilConfig,
 } from "@yggdrasil/config";
 import { getProvider, listHarnesses, listProviders, listSkillCommands } from "@yggdrasil/kernel";
 import type { GatewayMethodHandler } from "./methods.js";
 
 export interface AgentMethodsDeps {
   register: (name: string, handler: GatewayMethodHandler) => void;
+}
+
+/**
+ * An automatic agent is reported as `provider: "auto"` (also one still holding the old factory values), with
+ * `auto` saying what it would use right now, so no client has to repeat that rule.
+ */
+async function describeAuto<T extends AgentConfig>(config: YggdrasilConfig, agent: T): Promise<T & { auto?: AgentModel }> {
+  if (!isAutoAgent(config, agent)) return agent;
+  return { ...agent, provider: AUTO_PROVIDER_ID, model: undefined, auto: await resolveAgentModel(config, agent, getProvider) };
 }
 
 export function registerAgentMethods(deps: AgentMethodsDeps): void {
@@ -31,10 +45,12 @@ export function registerAgentMethods(deps: AgentMethodsDeps): void {
     const globalAgents = await readGlobalAgents();
     const merged = mergeAgentSources(projectAgents, globalAgents);
     return {
-      agents: merged.map((a) => ({
-        ...a,
-        systemPrompt: a.systemPrompt ? a.systemPrompt.slice(0, 200) : undefined,
-      })),
+      agents: await Promise.all(
+        merged.map(async (a) => ({
+          ...(await describeAuto(ctx.config, a)),
+          systemPrompt: a.systemPrompt ? a.systemPrompt.slice(0, 200) : undefined,
+        })),
+      ),
       defaultAgent: ctx.config.defaultAgent,
     };
   });
@@ -99,7 +115,7 @@ export function registerAgentMethods(deps: AgentMethodsDeps): void {
         : await readGlobalAgents();
     const agent = source.find((a) => a.id === id);
     if (!agent) throw new Error(`agents.get: agent "${id}" not found in ${scope} scope`);
-    return { agent: { ...agent, scope } };
+    return { agent: { ...(await describeAuto(ctx.config, agent)), scope } };
   });
 
   register("agents.update", async (params, ctx) => {
@@ -204,18 +220,19 @@ export function registerAgentMethods(deps: AgentMethodsDeps): void {
     const user = String(params.user ?? "");
     if (!user.trim()) throw new Error("automation.author: user is required");
     const agent = (ctx.config.agents ?? []).find((a) => a.id === ctx.config.defaultAgent);
-    if (!agent?.provider || !agent.model) {
+    const used = agent && (await resolveAgentModel(ctx.config, agent, getProvider));
+    if (!used?.model) {
       throw new Error("automation.author: default agent has no provider/model");
     }
-    const provider = getProvider(agent.provider);
+    const provider = getProvider(used.provider);
     if (!provider?.chatComplete) {
-      throw new Error(`automation.author: provider "${agent.provider}" cannot chat`);
+      throw new Error(`automation.author: provider "${used.provider}" cannot chat`);
     }
-    const providerCfg = resolveProviderConfig(ctx.config, agent.provider);
+    const providerCfg = resolveProviderConfig(ctx.config, used.provider);
     const result = await provider.chatComplete(
       { config: providerCfg },
       {
-        model: agent.model,
+        model: used.model,
         messages: [
           { role: "system", content: system },
           { role: "user", content: user },

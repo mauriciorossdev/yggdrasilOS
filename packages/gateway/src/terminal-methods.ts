@@ -1,6 +1,6 @@
 // terminals.*: bridges to the pane-control server in the Electron main process, for this gateway's own project.
 
-import { resolveProviderConfig } from "@yggdrasil/config";
+import { resolveAgentModel, resolveProviderConfig } from "@yggdrasil/config";
 import { getProvider } from "@yggdrasil/kernel";
 import { loadDesktopTtsOverrides } from "./desktopTtsOverrides.js";
 import type { GatewayMethodHandler } from "./methods.js";
@@ -150,14 +150,15 @@ export function registerTerminalMethods(deps: TerminalMethodsDeps): void {
       // only surfacing as an opaque provider error.
       try {
         const agent = (ctx.config.agents ?? []).find((a) => a.id === ctx.config.defaultAgent);
-        if (!agent?.provider || !agent.model) {
+        const used = agent && (await resolveAgentModel(ctx.config, agent, getProvider));
+        if (!used?.model) {
           throw new Error(`default agent "${ctx.config.defaultAgent}" has no provider/model`);
         }
-        const provider = getProvider(agent.provider);
+        const provider = getProvider(used.provider);
         if (!provider?.chatComplete) {
-          throw new Error(`provider "${agent.provider}" (agent "${agent.id}") cannot chat`);
+          throw new Error(`provider "${used.provider}" (agent "${agent!.id}") cannot chat`);
         }
-        const providerCfg = resolveProviderConfig(ctx.config, agent.provider);
+        const providerCfg = resolveProviderConfig(ctx.config, used.provider);
         // Bounded — an unreachable local model (e.g. Ollama not running) can
         // hang a plain fetch() indefinitely with no error at all, which would
         // otherwise block this whole RPC until the CLIENT's own timeout fires
@@ -167,7 +168,7 @@ export function registerTerminalMethods(deps: TerminalMethodsDeps): void {
           provider.chatComplete(
             { config: providerCfg },
             {
-              model: agent.model,
+              model: used.model,
               messages: [
                 {
                   role: "system",

@@ -30,8 +30,9 @@ function contextPercent(state: TuiState): { pct: number; color: string } | null 
   const agentInfo = state.agents.find((a) => a.id === activeAgentId);
   if (!agentInfo) return null;
 
-  const providerInfo = state.providers.find((p) => p.id === agentInfo.provider);
-  const modelInfo = providerInfo?.models.find((m) => m.id === agentInfo.model);
+  const used = agentInfo.auto ?? agentInfo;
+  const providerInfo = state.providers.find((p) => p.id === used.provider);
+  const modelInfo = providerInfo?.models.find((m) => m.id === used.model);
   const contextWindow = modelInfo?.contextWindow;
   if (!contextWindow) return null;
 

@@ -103,6 +103,7 @@ export const es: Record<MessageKey, string> = {
   "ob.sum.models": "Modelos",
   "ob.sum.editor": "Editor",
   "ob.sum.none": "Ninguno",
+  "ob.sum.agentsUse": "los agentes usarán {provider}",
   "ob.sum.skipped": "omitido",
 
   "ob.settings.title": "Configuración inicial",

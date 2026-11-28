@@ -24,8 +24,8 @@ turn logic.
   `workspaceRoot?`, `sessionStore?`, `onBlock?` streaming callback, `approveTool?`, `events?`). Two methods:
   - `dispatchToHarness(message)` — resolves the agent (`resolveAgent`), loads/compacts session history,
     prepends `agent.systemPrompt` and any assembled context-provider blocks, selects a harness (pinned via
-    `agent.harness`, or `selectHarness` from `@yggdrasil/harness-runtime`), runs `harness.runAttempt`, falls
-    back to the built-in echo harness if the result is classified `"fallback"`, appends the turn to the
+    `agent.harness`, or `selectHarness` from `@yggdrasil/harness-runtime`), runs `harness.runAttempt` (a provider
+    that isn't there gets an explanation instead of an echo), appends the turn to the
     session store, and emits `turn.start`/`turn.end` on the event bus. Returns `DispatchResult`
     (`{replyText, harnessId, sessionKey, usage?}`).
   - `deliverToChannel(channelId, accountId, sessionKey, text)` — looks up the channel via `getChannel` and
@@ -50,8 +50,7 @@ turn logic.
   `ChannelTurnAdmission`, `ChatMessage`, `EventBus`, `NormalizedInboundMessage`, `OutboundContext`,
   `OutboundFinal`, `ToolApprovalHandler`.
 - **`@yggdrasil/harness-runtime`** — `selectHarness` (priority-based harness selection when no harness is
-  pinned on the agent), `BUILTIN_ECHO_HARNESS_ID`, `createEchoHarness` (the fallback harness used when a
-  harness attempt classifies as `"fallback"`).
+  pinned on the agent), `BUILTIN_ECHO_HARNESS_ID` (to tell when nothing but echo could answer).
 - **`@yggdrasil/sessions`** — `getSessionStore`, `maybeCompactSession`, `trimHistoryToTokenBudget`,
   `compactSummarize`, `compactTruncate`, and the `SessionStore`/`SessionMessage` types — all session
   history persistence and compaction logic lives there, pipeline just calls it at the right points in a turn.
@@ -92,10 +91,9 @@ Reads (via the `YggdrasilConfig` passed into `runChannelTurn`/`ReplyDispatcher`)
   `ReplyDispatcher.dispatchToHarness`. Changes ripple into both gateway call sites (`channel-manager.ts` and
   `methods.ts`) and into `test/helpers/createTestPlatform` / the e2e test suite, since those exercise
   `runChannelTurn` directly.
-- **The fallback-to-echo behavior** (`result.classification === "fallback"` triggers a second attempt with
-  `createEchoHarness()`) is a deliberate safety net so a broken/unreachable provider degrades to an echo
-  reply instead of throwing all the way up to the channel. If you add a new `HarnessResultClassification`
-  value, decide explicitly whether it should also trigger this fallback path.
+- **No silent echo.** A `"fallback"` result (no API key, no provider) is shown as it is: its text says why. Echo
+  answers only for the `builtin` provider or a pinned harness. Don't bring the swap back: an echo looks like an
+  answer and hides what is wrong.
 - **Context assembly ordering**: context-provider blocks are prepended to history, replacing an existing
   leading `system` message's position but not the message itself (see the `history[0].role === "system"`
   branch) — this is easy to get subtly wrong if you touch it; there are no dedicated tests for the ordering

@@ -2,8 +2,9 @@ import type { KitKey } from "./kit.en.js";
 
 export const kitEs: Record<KitKey, string> = {
   "agents.manager.advanced": "Avanzado (herramientas, alcance, guardar rol)",
+  "agents.manager.auto": "Automático",
+  "agents.manager.autoHint": "Usa el proveedor preferido (Ajustes → Proveedores) y el modelo que ese proveedor tenga puesto.",
   "agents.manager.cancel": "Cancelar",
-  "agents.manager.default": "(por defecto)",
   "agents.manager.delete": "Eliminar agente",
   "agents.manager.deleteConfirm": "¿Eliminar el agente \"{name}\"? No se puede deshacer.",
   "agents.manager.edit": "Editar agente",
@@ -109,6 +110,9 @@ export const kitEs: Record<KitKey, string> = {
   "set.prov.field.defaultModel": "modelo por defecto",
   "set.prov.getKey": "Obtener una API key",
   "set.prov.hostHint": "Déjalo vacío para el valor local por defecto, o apúntalo a otra máquina de tu red.",
+  "set.prov.preferred": "Proveedor preferido de los agentes automáticos",
+  "set.prov.preferredNone": "Sin preferencia (Anthropic, Ollama, compatible)",
+  "set.prov.preferredHint": "Si no se puede usar (sin key o sin modelo), se usa el siguiente que sí. Vale para todos tus proyectos.",
   "set.prov.intro": "Conecta los servicios que usarán tus agentes: pega la API key, pruébala y luego elige el modelo al crear o editar un agente.",
   "set.prov.keyFromEnv": "Key desde una variable de entorno",
   "set.prov.keySavedPlaceholder": "Key guardada ✓ — escribe otra para reemplazarla",

@@ -54,7 +54,7 @@ export function createLlmHarness(options?: { config?: YggdrasilConfig }): AgentH
         const apiKey = await provider.resolveApiKey?.({ config: providerCfg });
         if (!apiKey && params.provider === OPENAI_COMPAT_PROVIDER_ID) {
           return {
-            text: "LLM unavailable: no API key for this endpoint (set providers.openai-compat.apiKey, or OPENAI_API_KEY for OpenAI, OLLAMA_API_KEY for ollama.com)",
+            text: "No API key for this endpoint. Add it in Settings → Providers, or set OPENAI_API_KEY (OpenAI) or OLLAMA_API_KEY (ollama.com).",
             classification: "fallback",
           };
         }

@@ -10,6 +10,7 @@ import {
   sanitizeConfigForClient,
   validateConfigPatch,
   writeConfigFile,
+  writePreferredProvider,
 } from "@yggdrasil/config";
 import { getKernelContext } from "@yggdrasil/kernel";
 import { type ProvidersScope, refreshProviders, saveProviderEdits, scopeProvider } from "./globalProviders.js";
@@ -114,7 +115,11 @@ export function registerConfigMethods(deps: ConfigMethodsDeps): void {
       }
     }
 
-    const fullPatch = { ...patch, channels, pluginConfig, agents, mcpServers, ...(providers ? { providers } : {}) };
+    // The preferred provider is global (providers.json), never part of the project file.
+    const { preferredProvider, ...projectPatch } = patch;
+    if (preferredProvider !== undefined) await writePreferredProvider(preferredProvider);
+
+    const fullPatch = { ...projectPatch, channels, pluginConfig, agents, mcpServers, ...(providers ? { providers } : {}) };
 
     // Write to disk
     const filePath = await writeConfigFile(workspaceRoot, fullPatch);
@@ -123,6 +128,7 @@ export function registerConfigMethods(deps: ConfigMethodsDeps): void {
     const globalAgents = await readGlobalAgents();
     const newConfig = mergeConfig(ctx.config, fullPatch);
     newConfig.agents = mergeAgentSources(newConfig.agents ?? [], globalAgents);
+    if (preferredProvider !== undefined) newConfig.preferredProvider = preferredProvider || undefined;
     const effective = await readEffectiveConfig(workspaceRoot);
     newConfig.providers = effective.config.providers;
     ctx.config = newConfig;
