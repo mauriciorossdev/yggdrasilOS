@@ -295,7 +295,7 @@ export function DocumentsView() {
     if (target) setReveal({ path, query: target.query, line: target.line, nonce: Date.now() });
   };
 
-  // A file-path link clicked in a terminal pane (TerminalPane's
+  // A file-path link clicked in a terminal pane (useXtermPane's
   // PathLinkProvider) opens here instead of falling through to the OS,
   // which has no app association for a bare project-relative path anyway.
   // eslint-disable-next-line react-hooks/exhaustive-deps

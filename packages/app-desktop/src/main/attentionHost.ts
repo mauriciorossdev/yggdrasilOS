@@ -133,7 +133,7 @@ export function paneAttentionStatus(projectId: string, paneId: string): "working
   return entries.get(projectId)?.tracker.snapshot()[paneId]?.status;
 }
 
-/** A hook event from a pane of this project (paneControlServer.ts's POST /attention). */
+/** A hook event from a pane of this project (paneControl/paneRoutes.ts's POST /attention). */
 export function reportAttention(projectId: string, paneId: string, event: AttentionEvent): void {
   // A turn that ends with messages queued hands the next one over: no "done", no notification.
   if (event.kind === "stop" && queueHooks?.onTurnEnd(projectId, paneId)) return;

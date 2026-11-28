@@ -7,7 +7,7 @@
 // mobile's terminals.read shows the full scrollback, not one isolated
 // response the way captureBuffer.ts's Delegate flow does.
 //
-// Gateway-only, deliberately: this never touches paneControlServer.ts's own
+// Gateway-only, deliberately: this never touches paneControl/paneRoutes.ts's own
 // GET /panes/:id/read (used by the read_pane MCP tool) — an agent reading
 // another pane's output for coordination needs the real, unfiltered text.
 function isChromeLine(line: string): boolean {

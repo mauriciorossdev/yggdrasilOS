@@ -88,7 +88,7 @@ export function registerBrowserIpc({ resolveBrowserTab, projectWindows, commentP
   // Blocks until the user clicks something in the loaded page (or Escape /
   // timeout) — see browserTabView.ts's startPick and
   // browserTabPickerPreload.ts's overlay. Same method backs both the
-  // renderer's own "Pick element" button and paneControlServer.ts's
+  // renderer's own "Pick element" button and paneControl/browserRoutes.ts's
   // agent-callable /browser/pick.
   ipcMain.handle("browserTab:startPick", async (_event, projectId: string, timeoutMs?: number) => {
     return (await resolveBrowserTab(projectId)?.startPick(timeoutMs)) ?? null;

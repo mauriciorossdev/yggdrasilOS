@@ -100,7 +100,7 @@ type TerminalHandle = {
   mobileTerm: HeadlessTerminal;
   /**
    * Last size the DESKTOP UI actually asked for (via resizeTerminal, driven
-   * by TerminalPane.tsx's own ResizeObserver) — the "true" native size to
+   * by useXtermPane.ts's own ResizeObserver) — the "true" native size to
    * restore to once no mobile viewer needs it wider. Needed because
    * mobileTerm's rewrap-on-read can't help a TUI like Ink: it hard-wraps its
    * OWN output based on the REAL pty width it's told (queried once + on
@@ -113,7 +113,7 @@ type TerminalHandle = {
   mobileViewerCount: number;
   /** See CreateTerminalParams.flowNodeId. */
   flowNodeId?: string;
-  /** See CreateTerminalParams.sessionKey — lets callers (paneControlServer.ts's GET /panes, the gateway's terminals.list) tie a pane back to its chat session. */
+  /** See CreateTerminalParams.sessionKey — lets callers (paneControl/paneRoutes.ts's GET /panes, the gateway's terminals.list) tie a pane back to its chat session. */
   sessionKey?: string;
   /** The literal command this pane was spawned with (e.g. "claude") — undefined for a plain shell. Used to gate the transcript feature (only "claude" panes have one) and surfaced via listTerminals() for mobile's UI. */
   command?: string;
@@ -708,7 +708,7 @@ export async function snapshotTerminal(
   return { data: handle.serializer.serialize(), cols: handle.headlessTerm.cols, rows: handle.headlessTerm.rows, seq };
 }
 
-/** Desktop's own resize path (TerminalPane.tsx's ResizeObserver → terminal:resize IPC). */
+/** Desktop's own resize path (useXtermPane.ts's ResizeObserver → terminal:resize IPC). */
 export function resizeTerminal(id: TerminalId, cols: number, rows: number): void {
   const handle = terminals.get(id);
   if (!handle) return;
@@ -731,7 +731,7 @@ export function resizeTerminal(id: TerminalId, cols: number, rows: number): void
  * viewing (same tradeoff any terminal multiplexer has — one pty, one real
  * size, shared by everyone attached). Restored via restoreTerminalNativeSize.
  */
-/** Returns true exactly when this call transitions the pane from "no mobile viewer" to "has one" — the caller (paneControlServer.ts) uses this to know when to notify the renderer (pane:mobileFocus) rather than on every concurrent viewer. */
+/** Returns true exactly when this call transitions the pane from "no mobile viewer" to "has one" — the caller (paneControl/paneRoutes.ts) uses this to know when to notify the renderer (pane:mobileFocus) rather than on every concurrent viewer. */
 export function expandTerminalForMobile(id: TerminalId, cols: number, rows: number): boolean {
   const handle = terminals.get(id);
   if (!handle) return false;

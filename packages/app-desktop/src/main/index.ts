@@ -306,7 +306,7 @@ let lspIpc: ReturnType<typeof installLspIpc> | undefined;
 
 /**
  * In-flight plugin tool calls (a `claude`/`agy` terminal session, via
- * paneControlServer.ts's POST /plugins/:scope/:id/call-tool) waiting on a
+ * paneControl/pluginRoutes.ts's POST /plugins/:scope/:id/call-tool) waiting on a
  * reply from this project's own renderer, which owns the actual headless
  * iframe execution (PluginToolRuntime.tsx). Electron's `ipcMain.handle` only
  * goes renderer→main, so the other direction (main asking the renderer to do
