@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { useI18n } from "../i18n/index.js";
 import { TeamsMenu } from "../terminal/TeamsMenu.js";
 import type { AgentTeam } from "../types.js";
@@ -13,7 +13,8 @@ type Props = {
   onAddNode: () => void;
   onSave: () => void;
   onLoadTerminal: () => void;
-  onSaveAsTeam: (name: string) => void;
+  /** Resolves false when nothing was saved and the name should be asked again. */
+  onSaveAsTeam: (name: string) => Promise<boolean>;
   onOpenTeam: (team: AgentTeam) => void;
   onTeamsChanged: (teams: AgentTeam[]) => void;
   /** Absent while "Run flow" is hidden. */
@@ -28,6 +29,17 @@ export function AgentFlowToolbar(props: Props) {
   // confirm) — it throws — so "Save as Team…" needs its own inline input.
   // null = closed; a string = the draft name being typed.
   const [teamNameDraft, setTeamNameDraft] = useState<string | null>(null);
+  const submittingRef = useRef(false);
+  const submitTeamName = async (value: string, askAgain: boolean) => {
+    // The confirm dialog blurs the input, which would submit a second time.
+    if (submittingRef.current) return;
+    submittingRef.current = true;
+    setTeamNameDraft(null);
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    const done = await onSaveAsTeam(value);
+    submittingRef.current = false;
+    if (!done && askAgain) setTeamNameDraft(value);
+  };
   return (
     <div className="agent-flow-toolbar">
       <button type="button" className="agent-flow-toolbar-btn" onClick={onNew}>
@@ -65,18 +77,15 @@ export function AgentFlowToolbar(props: Props) {
           onKeyDown={(e) => {
             if (e.key === "Enter") {
               e.preventDefault();
-              const value = teamNameDraft;
-              setTeamNameDraft(null);
-              onSaveAsTeam(value);
+              void submitTeamName(teamNameDraft, true);
             } else if (e.key === "Escape") {
               e.preventDefault();
               setTeamNameDraft(null);
             }
           }}
           onBlur={() => {
-            const value = teamNameDraft;
-            setTeamNameDraft(null);
-            if (value) onSaveAsTeam(value);
+            if (teamNameDraft) void submitTeamName(teamNameDraft, false);
+            else setTeamNameDraft(null);
           }}
         />
       )}

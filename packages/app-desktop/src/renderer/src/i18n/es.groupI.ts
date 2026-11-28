@@ -105,6 +105,7 @@ export const esGroupI: Record<keyof typeof enGroupI, string> = {
   "flow.view.deleteAgentConfirm": "¿Eliminar el agente \"{name}\"? No se puede deshacer.",
   "flow.view.saved": "Guardado",
   "flow.view.savedAsTeam": "Guardado como equipo \"{name}\"",
+  "flow.view.replaceTeamConfirm": "Ya existe un equipo \"{name}\". ¿Reemplazarlo?",
   "flow.view.loadConfirm": "Esto reemplaza tu diseño actual de Terminal por un panel por cada nodo del Agent Flow.",
   "flow.view.loadConfirmWorktreeOne": "1 nodo recibirá un nuevo git worktree (.yggdrasil/worktrees/).",
   "flow.view.loadConfirmWorktreeMany": "{count} nodos recibirán cada uno un nuevo git worktree (.yggdrasil/worktrees/).",

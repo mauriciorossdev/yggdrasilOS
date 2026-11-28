@@ -113,7 +113,7 @@ export function ChatView() {
                   <ChatPanel
                     chat={chat}
                     attachments={attachments}
-                    onStop={() => void call("chat.stop", { sessionKey: state.sessionKey })}
+                    onStop={() => void call("chat.cancel", { sessionKey: state.sessionKey })}
                     onOpenFile={openFile}
                     onManageAgents={() => setSettingsSection("agent")}
                     terminalPanes={terminalPanes}

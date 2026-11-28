@@ -104,6 +104,7 @@ export const enGroupI = {
   "flow.view.deleteAgentConfirm": "Delete agent \"{name}\"? This can't be undone.",
   "flow.view.saved": "Saved",
   "flow.view.savedAsTeam": "Saved as team \"{name}\"",
+  "flow.view.replaceTeamConfirm": "A team named \"{name}\" already exists. Replace it?",
   "flow.view.loadConfirm": "This replaces your current Terminal layout with one pane per Agent Flow node.",
   "flow.view.loadConfirmWorktreeOne": "1 node will get a new git worktree (.yggdrasil/worktrees/).",
   "flow.view.loadConfirmWorktreeMany": "{count} nodes will each get a new git worktree (.yggdrasil/worktrees/).",

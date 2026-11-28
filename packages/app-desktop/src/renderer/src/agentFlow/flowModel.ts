@@ -1,6 +1,6 @@
 // The Agent Flow canvas as data: what a flow looks like and how each event changes it. No React here.
 
-import type { AgentFlow, AgentFlowAutoCapturePayload, AgentFlowEdge, AgentFlowNode } from "../types.js";
+import type { AgentFlow, AgentFlowAutoCapturePayload, AgentFlowEdge, AgentFlowNode, AgentTeam, AgentTeamEdge } from "../types.js";
 
 export function emptyFlow(): AgentFlow {
   return { version: 1, name: "Default Flow", nodes: [], edges: [], supervisor: { type: "human" }, updatedAt: Date.now() };
@@ -9,10 +9,11 @@ export function emptyFlow(): AgentFlow {
 // Excludes `updatedAt` — the only derived/timestamp field on AgentFlow, reset
 // to Date.now() by save()/openTeam()/emptyFlow() every time, so including it
 // would make every fresh load or clean save register as "dirty" the instant
-// something else touches the clock.
+// something else touches the clock — and `teamId`, which only records where a
+// later "Save as Team" goes.
 export function snapshotFlow(flow: AgentFlow | null): string | null {
   if (!flow) return null;
-  const { updatedAt: _updatedAt, ...rest } = flow;
+  const { updatedAt: _updatedAt, teamId: _teamId, ...rest } = flow;
   return JSON.stringify(rest);
 }
 
@@ -206,4 +207,31 @@ export function forgetAgent(current: AgentFlow, id: string): AgentFlow {
         ? { ...current.supervisor, agentId: undefined }
         : current.supervisor,
   };
+}
+
+/**
+ * The connections a team keeps from the canvas. Without them, re-creating the team's members adds a second copy of
+ * each: a role is recognized by who it hangs from (agentTeams.ts).
+ */
+export function teamEdges(flow: AgentFlow): AgentTeamEdge[] {
+  const ids = new Set(flow.nodes.map((n) => n.id));
+  const edges = new Map<string, AgentTeamEdge>();
+  for (const { from, to } of flow.edges) {
+    if (ids.has(from) && ids.has(to)) edges.set(`${from}>${to}`, { from, to });
+  }
+  return [...edges.values()];
+}
+
+const teamNameKey = (name: string) => name.trim().toLowerCase();
+
+/**
+ * Which team "Save as Team" writes to. The team the flow is linked to, while the name is still that team's. Another
+ * team already using the name comes back in `replaces`, for the user to confirm. Otherwise no id: a new team (typing
+ * a new name on an opened team makes a copy and leaves the original).
+ */
+export function teamSaveTarget(teams: AgentTeam[], linkedId: string | undefined, name: string): { id?: string; replaces?: AgentTeam } {
+  const sameName = (team: AgentTeam) => teamNameKey(team.name) === teamNameKey(name);
+  if (teams.some((team) => team.id === linkedId && sameName(team))) return { id: linkedId, replaces: undefined };
+  const taken = teams.find(sameName);
+  return { id: taken?.id, replaces: taken };
 }

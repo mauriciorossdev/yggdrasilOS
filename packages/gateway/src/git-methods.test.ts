@@ -175,6 +175,30 @@ describe("git.* repository methods", () => {
     expect((await call(empty, "git.repos")).repos).toEqual([]);
   });
 
+  it("git.repos: a worktree of a listed repo is not another repo, wherever its folder is", async () => {
+    const root = await tmp();
+    await newRepo(root);
+    git(root, "worktree", "add", "-q", "-b", "side", join(root, "side"));
+    await newRepo(join(root, "lib"));
+    git(join(root, "lib"), "worktree", "add", "-q", "-b", "fix", join(root, "trees", "lib-fix"));
+    const r = await call(root, "git.repos");
+    expect(r.repos.map((x: any) => x.path).sort()).toEqual([".", "lib"]);
+  });
+
+  it("git.repos: keeps submodules, and worktrees whose repository is not in the project", async () => {
+    const outside = await tmp();
+    await newRepo(outside);
+    const project = await tmp();
+    git(outside, "worktree", "add", "-q", "-b", "one", join(project, "one"));
+    git(outside, "worktree", "add", "-q", "-b", "two", join(project, "two"));
+    expect((await call(project, "git.repos")).repos.map((x: any) => x.path).sort()).toEqual(["one", "two"]);
+
+    const withSub = await tmp();
+    await newRepo(withSub);
+    git(withSub, "-c", "protocol.file.allow=always", "submodule", "add", "-q", outside, "vendored");
+    expect((await call(withSub, "git.repos")).repos.map((x: any) => x.path).sort()).toEqual([".", "vendored"]);
+  });
+
   it("git.repos: project opened on a subfolder of a repo reports the parent", async () => {
     const top = await tmp();
     await newRepo(top);
