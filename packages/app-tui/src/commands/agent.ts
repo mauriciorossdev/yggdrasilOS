@@ -27,7 +27,8 @@ export const agentCommands: SlashCommand[] = [
     description: "Jump to model selector",
     run({ state, dispatch, openModelPicker }) {
       const agent = state.agents.find((a) => a.id === (state.activeAgentId ?? state.defaultAgent));
-      if (agent?.provider) openModelPicker(agent.provider);
+      const provider = agent?.auto?.provider ?? agent?.provider;
+      if (provider) openModelPicker(provider);
       dispatch({ type: "PUSH_VIEW", mode: "config" });
     },
   },

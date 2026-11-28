@@ -265,7 +265,7 @@ function requireApiKey(options: AnthropicClientOptions): string {
   const apiKey = options.apiKey?.trim();
   if (!apiKey) {
     throw new Error(
-      "Anthropic provider: API key not configured (set ANTHROPIC_API_KEY or providers.anthropic.apiKey)",
+      "Anthropic provider: API key not configured (add it in Settings → Providers, or set ANTHROPIC_API_KEY)",
     );
   }
   return apiKey;

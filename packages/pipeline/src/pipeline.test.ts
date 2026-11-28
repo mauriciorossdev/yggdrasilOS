@@ -3,7 +3,7 @@ import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { describe, it, expect, beforeEach, afterEach } from "vitest";
 import { DEFAULT_CONFIG, mergeConfig } from "@yggdrasil/config";
-import { registerHarness, resetRegistryForTest } from "@yggdrasil/kernel";
+import { registerHarness, registerProvider, resetRegistryForTest } from "@yggdrasil/kernel";
 import { registerBuiltinHarnesses } from "@yggdrasil/harness-runtime";
 import { runChannelTurn } from "@yggdrasil/pipeline";
 import { SessionStore, resetSessionStoreForTest, initSessionStore } from "@yggdrasil/sessions";
@@ -42,6 +42,28 @@ describe("pipeline", () => {
     expect(result.admission).toBe("dispatch");
     expect(result.replyText).toBe("echo: hello");
     expect(result.harnessId).toBe("builtin-echo");
+  });
+
+  it("answers an automatic agent with whichever provider is configured", async () => {
+    const seen: Array<{ provider: string; modelId?: string }> = [];
+    registerProvider({ id: "anthropic", label: "A", listModels: async () => [], resolveApiKey: async () => "key" });
+    registerHarness({
+      id: "spy",
+      label: "Spy",
+      supports: () => ({ supported: true, priority: 200 }),
+      runAttempt: async ({ provider, modelId }) => {
+        seen.push({ provider, modelId });
+        return { text: "ok" };
+      },
+    });
+    const config = mergeConfig(DEFAULT_CONFIG, {});
+
+    await runChannelTurn({
+      config,
+      message: { channelId: "test", accountId: "default", sessionKey: "test:default:auto", senderId: "user", body: "hi" },
+    });
+
+    expect(seen).toEqual([{ provider: "anthropic", modelId: "claude-haiku-4-5-20251001" }]);
   });
 
   it("persists multi-turn history in session store", async () => {
@@ -175,6 +197,31 @@ describe("pipeline", () => {
     expect(result.replyText).not.toContain("Always respond in");
     expect(result.replyText).toContain("You are helpful.");
     expect(result.replyText).toContain("Tool-approval mode: Auto.");
+  });
+
+  const turn = (config: ReturnType<typeof mergeConfig>, sessionKey: string) =>
+    runChannelTurn({ config, message: { channelId: "test", accountId: "default", sessionKey, senderId: "user", body: "hi" } });
+
+  it("shows why a provider can't answer instead of echoing the message back", async () => {
+    registerHarness({
+      id: "no-key",
+      label: "No key",
+      supports: (ctx) => ({ supported: ctx.provider === "paid", priority: 50 }),
+      runAttempt: async () => ({ text: "paid: no API key", classification: "fallback" }),
+    });
+    const result = await turn(mergeConfig(DEFAULT_CONFIG, { agents: [{ id: "default", provider: "paid", model: "m" }] }), "t:d:nokey");
+    expect(result.replyText).toBe("paid: no API key");
+    expect(result.harnessId).toBe("no-key");
+  });
+
+  it("says so when the agent's provider isn't there at all", async () => {
+    const result = await turn(mergeConfig(DEFAULT_CONFIG, { agents: [{ id: "default", provider: "gone", model: "m" }] }), "t:d:gone");
+    expect(result.replyText).toBe('No provider "gone" is available. Choose another model, or set one up in Settings → Providers.');
+  });
+
+  it("still echoes for the builtin provider", async () => {
+    const result = await turn(mergeConfig(DEFAULT_CONFIG, { agents: [{ id: "default", provider: "builtin" }] }), "t:d:builtin");
+    expect(result.replyText).toBe("echo: hi");
   });
 
   it("keeps a globally-pinned harness on a fallback classification instead of silently swapping to echo — pinned means no automatic harness-switching", async () => {

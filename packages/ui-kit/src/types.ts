@@ -57,6 +57,8 @@ export type AgentInfo = {
   label?: string;
   model?: string;
   provider?: string;
+  /** Set when `provider` is "auto": what the agent would use right now. */
+  auto?: { provider: string; model?: string };
   /** Harness id when the agent doesn't go through a provider (e.g. "builtin-echo"). */
   harness?: string;
   systemPrompt?: string;
@@ -113,6 +115,7 @@ export type ConfigMcpServer =
 export type ConfigShape = {
   agents?: ConfigAgent[];
   defaultAgent?: string;
+  preferredProvider?: string;
   language?: string;
   harness?: { policy?: string; pinnedId?: string };
   channels?: Record<string, { enabled?: boolean }>;

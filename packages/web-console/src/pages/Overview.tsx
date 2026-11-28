@@ -61,9 +61,11 @@ export function OverviewPage() {
             <>
               <p className="big">{defaultAgent.label ?? defaultAgent.id}</p>
               <p className="muted">
-                {defaultAgent.provider || defaultAgent.model
-                  ? `${defaultAgent.provider ?? "?"} / ${defaultAgent.model ?? "?"}`
-                  : (defaultAgent.harness ?? "—")}
+                {defaultAgent.auto
+                  ? `auto → ${defaultAgent.auto.provider} / ${defaultAgent.auto.model ?? "?"}`
+                  : defaultAgent.provider || defaultAgent.model
+                    ? `${defaultAgent.provider ?? "?"} / ${defaultAgent.model ?? "?"}`
+                    : (defaultAgent.harness ?? "—")}
               </p>
               <p className="muted">{t("overview.agentsCount", { count: agents?.agents.length ?? 0 })}</p>
             </>

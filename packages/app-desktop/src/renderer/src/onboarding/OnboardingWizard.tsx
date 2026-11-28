@@ -9,7 +9,7 @@ import { createAsciiTree, type AsciiTree } from "./asciiTree.js";
 import { LanguageStep } from "./steps/LanguageStep.js";
 import { NameStep } from "./steps/NameStep.js";
 import { AgentsStep } from "./steps/AgentsStep.js";
-import { ModelsStep, applyOllamaDefault } from "./steps/ModelsStep.js";
+import { ModelsStep, applyChosenProvider, chosenProvider } from "./steps/ModelsStep.js";
 import { EditorStep } from "./steps/EditorStep.js";
 import { SummaryStep } from "./steps/SummaryStep.js";
 
@@ -159,10 +159,14 @@ export function OnboardingWizard() {
         const ide = await window.yggdrasil.ide.getSettings();
         if (draft.ideId !== ide.configuredId) await window.yggdrasil.ide.saveSettings({ ...ide, configuredId: draft.ideId });
       }
-      // Rewrites the default agent, so only when the user actually chose a local model and didn't skip the step.
-      if (!skip("models") && draft.usage.includes("local") && draft.ollamaModel) {
-        await applyOllamaDefault(call, draft.ollamaModel).catch(() => {});
-      }
+      // Changes what the agents use, so only when the user actually chose a provider and didn't skip the step.
+      const provider = chosenProvider({
+        local: draft.usage.includes("local"),
+        ollamaModel: draft.ollamaModel,
+        api: draft.usage.includes("api"),
+        apiProviders: draft.apiProviders,
+      });
+      if (!skip("models") && provider) await applyChosenProvider(call, provider, draft.ollamaModel).catch(() => {});
       const next: OnboardingSettings = {
         completedAt: new Date().toISOString(),
         version: ONBOARDING_VERSION,
