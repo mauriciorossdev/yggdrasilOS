@@ -110,7 +110,7 @@ function roleKey(name: string): string {
  * node a re-spawned pane for that role should land on. Pane ids are fresh on
  * every create_pane, so without this every time an orchestrator rebuilt its
  * team (one session after another) appended a full new copy of every role.
- * Same key as AgentFlowView.tsx's live onAutoCapture dedup.
+ * Same key as the live auto-capture dedup (applyAutoCapture, renderer/src/agentFlow/flowModel.ts).
  */
 function findSameRoleChild(team: AgentTeam, sourceId: string, name: string): AgentFlowNode | undefined {
   const key = roleKey(name);

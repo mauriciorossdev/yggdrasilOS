@@ -10,7 +10,7 @@ const PULSE_DURATION_MS = 1500;
  * same `write_pane`/`create_pane` "who wrote to whom" signal already wired
  * for the Agent Flow canvas (paneControlServer.ts emits
  * "agentFlow:communication" whenever a pane call carries a `sourcePaneId`;
- * see AgentFlowView.tsx's own `onCommunication` handler for the sibling
+ * see useFlowLiveEvents.ts's own `onCommunication` handler for the sibling
  * consumer of this exact same IPC channel). Deliberately independent of
  * Agent Flow's own saved-flow node/edge state — this is an ephemeral,
  * session-only graph of the currently-open terminal panes, never persisted.

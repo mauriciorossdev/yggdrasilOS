@@ -58,7 +58,7 @@ type Props = {
   edges: AgentFlowEdge[];
   selectedNodeId: string | null;
   runningNodeIds?: Set<string>;
-  /** Edge ids to briefly animate — a write_pane just fired between the two nodes they connect. See AgentFlowView.tsx's onCommunication. */
+  /** Edge ids to briefly animate — a write_pane just fired between the two nodes they connect. See useFlowLiveEvents.ts. */
   activeEdgeIds?: Set<string>;
   onNodesChange: (nodes: AgentFlowNode[]) => void;
   onEdgesChange: (edges: AgentFlowEdge[]) => void;

@@ -1,6 +1,6 @@
 /**
  * Calls an operation on an in-app editor through THIS project's pane-control server (app-desktop's
- * main/paneControlServer.ts → POST /editors/call), the same loopback bridge tool-desktop uses: the editors
+ * main/paneControl/pluginRoutes.ts's POST /editors/call), the same loopback bridge tool-desktop uses: the editors
  * live in the Electron renderer, not in this gateway subprocess, and the URL + token come in through env
  * at spawn time. Outside the desktop app every call reports that, in words the model can pass on.
  */

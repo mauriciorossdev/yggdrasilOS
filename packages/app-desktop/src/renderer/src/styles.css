@@ -5586,7 +5586,7 @@ body {
   stroke: var(--ygg-accent);
 }
 
-/* write_pane just fired between these two nodes (AgentFlowView.tsx's
+/* write_pane just fired between these two nodes (useFlowLiveEvents.ts's
    onCommunication) — react-flow's own animated-dash treatment, just
    recolored/thickened to read clearly against the dark canvas. */
 .agent-flow-canvas .react-flow__edge.animated .react-flow__edge-path {
