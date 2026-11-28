@@ -13,7 +13,7 @@ import { buildFlowLinks, setFlowLinks } from "../terminal/flowLinks.js";
 import { buildFlowLeaves } from "../terminal/buildFlowLeaves.js";
 import { createNodeWorktrees } from "../worktrees/nodeWorktrees.js";
 import { AgentFlowToolbar } from "./AgentFlowToolbar.js";
-import { addRoleNode, emptyFlow, forgetAgent, newNode, snapshotFlow } from "./flowModel.js";
+import { addRoleNode, emptyFlow, forgetAgent, newNode, snapshotFlow, teamEdges, teamSaveTarget } from "./flowModel.js";
 import { useFlowLiveEvents } from "./useFlowLiveEvents.js";
 import { useFlowRun } from "./useFlowRun.js";
 
@@ -32,12 +32,6 @@ export function AgentFlowView() {
   const [saving, setSaving] = useState(false);
   const [saveMessage, setSaveMessage] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
-  // The id of the team currently loaded on the canvas (via "Open Team ▾"),
-  // if any — "Save as Team…" reuses it so a re-save overwrites that same
-  // team (saveAgentTeam upserts by id) instead of forking a new one each
-  // time. Cleared by "+ New Agent Flow", since that starts a blank canvas.
-  const [openedTeamId, setOpenedTeamId] = useState<string | null>(null);
-
   // Snapshot of the last loaded/saved flow (see snapshotFlow) — compared
   // against the live `flow` to decide if "+ New Agent Flow"/"Open Team ▾"
   // need to confirm before replacing the canvas. A ref, not state: read
@@ -66,6 +60,8 @@ export function AgentFlowView() {
   }, []);
 
   useEffect(() => refreshTeams(), [refreshTeams]);
+  // An agent spawning another creates or grows a team (agentTeams.ts): "Open Team ▾" has to show it.
+  useEffect(() => window.yggdrasil.agentFlow.onAutoCapture(refreshTeams), [refreshTeams]);
 
   // Same lookup TerminalContainer performs — needed as the cwd for spawned
   // leaves ("Load into Terminal").
@@ -85,6 +81,8 @@ export function AgentFlowView() {
   useEffect(() => refreshAgents(), [refreshAgents]);
 
   if (!flow) return <p className="muted">{t("flow.view.loading")}</p>;
+
+  const linkedTeam = teams.find((team) => team.id === flow.teamId);
 
   // Functional updater — AgentTemplatePicker's toggle() calls this (via
   // onChange) and createRoleNode below back-to-back in the same handler.
@@ -209,26 +207,32 @@ export function AgentFlowView() {
       const fresh = emptyFlow();
       setFlow(fresh);
       setSelectedNodeId(null);
-      setOpenedTeamId(null);
       setError(null);
       setSaveMessage(null);
       savedSnapshotRef.current = snapshotFlow(fresh);
     });
   };
 
-  const saveAsTeam = async (name: string) => {
+  /** False only when the user declines to replace a team of that name, so the name box can come back. */
+  const saveAsTeam = async (name: string): Promise<boolean> => {
     const trimmed = name.trim();
-    if (flow.nodes.length === 0 || !trimmed) return;
-    const id = openedTeamId ?? crypto.randomUUID();
+    if (flow.nodes.length === 0 || !trimmed) return true;
     try {
-      await window.yggdrasil.agentTeams.save({ id, name: trimmed, nodes: flow.nodes });
-      setOpenedTeamId(id);
+      const target = teamSaveTarget(await window.yggdrasil.agentTeams.list(), flow.teamId, trimmed);
+      if (target.replaces && !window.confirm(t("flow.view.replaceTeamConfirm", { name: target.replaces.name }))) return false;
+      const id = target.id ?? crypto.randomUUID();
+      await window.yggdrasil.agentTeams.save({ id, name: trimmed, nodes: flow.nodes, edges: teamEdges(flow) });
+      // The link has to outlive a restart: a saved canvas is written again with it, an unsaved one carries it
+      // until the next "Save Flow".
+      if (!isFlowDirty()) await window.yggdrasil.agentFlow.save({ ...flow, teamId: id });
+      setFlow((current) => (current ? { ...current, teamId: id } : current));
       setSaveMessage(t("flow.view.savedAsTeam", { name: trimmed }));
       setTimeout(() => setSaveMessage(null), 2000);
       refreshTeams();
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err));
     }
+    return true;
   };
 
   const openTeam = (team: AgentTeam) => {
@@ -243,8 +247,8 @@ export function AgentFlowView() {
         edges: (team.edges ?? []).map((e) => ({ id: crypto.randomUUID(), from: e.from, to: e.to })),
         supervisor: { type: "human" },
         updatedAt: Date.now(),
+        teamId: team.id,
       });
-      setOpenedTeamId(team.id);
       setSelectedNodeId(null);
     });
   };
@@ -282,7 +286,7 @@ export function AgentFlowView() {
   return (
     <div className="agent-flow-view">
       <AgentFlowToolbar
-        flowName={flow.name}
+        flowName={linkedTeam?.name ?? flow.name}
         hasNodes={flow.nodes.length > 0}
         saving={saving}
         saveMessage={saveMessage}
@@ -291,7 +295,7 @@ export function AgentFlowView() {
         onAddNode={addNode}
         onSave={() => void save()}
         onLoadTerminal={() => void loadIntoTerminal()}
-        onSaveAsTeam={(name) => void saveAsTeam(name)}
+        onSaveAsTeam={saveAsTeam}
         onOpenTeam={openTeam}
         onTeamsChanged={setTeams}
         run={SHOW_RUN_FLOW ? { canRun: canRunFlow, running, start: () => void runFlow() } : undefined}
@@ -301,8 +305,8 @@ export function AgentFlowView() {
 
       <div className="agent-flow-body">
         <div className="agent-flow-canvas-area">
-          <div className="agent-flow-team-label" title={openedTeamId ? t("flow.view.teamOpen") : t("flow.view.teamUnsavedTitle")}>
-            {openedTeamId ? flow.name : t("flow.view.unsavedSuffix", { name: flow.name })}
+          <div className="agent-flow-team-label" title={linkedTeam ? t("flow.view.teamOpen") : t("flow.view.teamUnsavedTitle")}>
+            {linkedTeam ? linkedTeam.name : t("flow.view.unsavedSuffix", { name: flow.name })}
           </div>
           {flow.nodes.length === 0 ? (
             <div className="agent-flow-canvas-empty">

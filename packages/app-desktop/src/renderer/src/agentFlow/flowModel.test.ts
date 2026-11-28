@@ -1,6 +1,15 @@
 import { describe, expect, it } from "vitest";
 import type { AgentFlow, AgentFlowNode } from "../types.js";
-import { addRoleNode, applyAutoCapture, connectCommunication, emptyFlow, forgetAgent, snapshotFlow } from "./flowModel.js";
+import {
+  addRoleNode,
+  applyAutoCapture,
+  connectCommunication,
+  emptyFlow,
+  forgetAgent,
+  snapshotFlow,
+  teamEdges,
+  teamSaveTarget,
+} from "./flowModel.js";
 
 const claude = (id: string, name: string): AgentFlowNode => ({ id, name, position: { x: 0, y: 0 }, harness: { type: "claude" } });
 const flowOf = (nodes: AgentFlowNode[], edges: AgentFlow["edges"] = []): AgentFlow => ({ ...emptyFlow(), nodes, edges });
@@ -84,5 +93,39 @@ describe("forgetAgent and snapshotFlow", () => {
     const flow = flowOf([claude("a", "A")]);
     expect(snapshotFlow({ ...flow, updatedAt: 1 })).toBe(snapshotFlow({ ...flow, updatedAt: 2 }));
     expect(snapshotFlow({ ...flow, name: "other" })).not.toBe(snapshotFlow(flow));
+  });
+});
+
+describe("teamEdges", () => {
+  it("keeps the connections between nodes still on the canvas, once each", () => {
+    const flow = flowOf(
+      [claude("a", "A"), claude("b", "B")],
+      [{ id: "1", from: "a", to: "b", label: "x" }, { id: "2", from: "a", to: "b" }, { id: "3", from: "a", to: "removed" }],
+    );
+    expect(teamEdges(flow)).toEqual([{ from: "a", to: "b" }]);
+  });
+});
+
+describe("teamSaveTarget", () => {
+  const team = (id: string, name: string) => ({ id, name, nodes: [] });
+  const teams = [team("a", "Equipo"), team("b", "Otro"), team("c", "Equipo")];
+
+  it("overwrites the team the flow came from when the name is still its own", () => {
+    expect(teamSaveTarget(teams, "c", " equipo ")).toEqual({ id: "c", replaces: undefined });
+  });
+
+  it("asks before replacing a different team that already has that name", () => {
+    expect(teamSaveTarget(teams, undefined, "Equipo")).toEqual({ id: "a", replaces: teams[0] });
+    expect(teamSaveTarget(teams, "a", "OTRO")).toEqual({ id: "b", replaces: teams[1] });
+  });
+
+  it("makes a new team for a new name, leaving the linked one alone", () => {
+    expect(teamSaveTarget(teams, "a", "Copia")).toEqual({ id: undefined, replaces: undefined });
+    expect(teamSaveTarget(teams, "deleted", "Nuevo")).toEqual({ id: undefined, replaces: undefined });
+  });
+
+  it("doesn't count the link to a team as a change to the flow", () => {
+    const flow = flowOf([claude("a", "A")]);
+    expect(snapshotFlow({ ...flow, teamId: "a" })).toBe(snapshotFlow(flow));
   });
 });

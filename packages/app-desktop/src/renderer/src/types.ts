@@ -759,6 +759,8 @@ export type AgentFlow = {
   edges: AgentFlowEdge[];
   supervisor: AgentFlowSupervisor;
   updatedAt: number;
+  /** The saved team this canvas was opened from or saved as, so saving it again updates that team. */
+  teamId?: string;
 };
 
 export type HubUrlCheck = "empty" | "ok" | "insecure-local" | "insecure-public" | "invalid";
