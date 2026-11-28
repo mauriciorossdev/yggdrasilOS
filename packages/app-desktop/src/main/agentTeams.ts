@@ -107,15 +107,20 @@ function roleKey(name: string): string {
 
 /**
  * A child of `sourceId` in this team already playing the role `name` — the
- * node a re-spawned pane for that role should land on. Pane ids are fresh on
+ * node a re-spawned pane for that role should land on. Failing that, a node of that
+ * role connected to nothing: a role sketched without a line, or one whose lines were
+ * lost (teams saved from the canvas used to drop them). Pane ids are fresh on
  * every create_pane, so without this every time an orchestrator rebuilt its
  * team (one session after another) appended a full new copy of every role.
  * Same key as the live auto-capture dedup (applyAutoCapture, renderer/src/agentFlow/flowModel.ts).
  */
 function findSameRoleChild(team: AgentTeam, sourceId: string, name: string): AgentFlowNode | undefined {
   const key = roleKey(name);
-  return team.nodes.find(
-    (n) => roleKey(n.name) === key && (team.edges ?? []).some((e) => e.from === sourceId && e.to === n.id),
+  const edges = team.edges ?? [];
+  const sameRole = team.nodes.filter((n) => n.id !== sourceId && roleKey(n.name) === key);
+  return (
+    sameRole.find((n) => edges.some((e) => e.from === sourceId && e.to === n.id)) ??
+    sameRole.find((n) => !edges.some((e) => e.from === n.id || e.to === n.id))
   );
 }
 

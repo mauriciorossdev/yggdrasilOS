@@ -105,6 +105,8 @@ export type AgentFlow = {
   edges: AgentFlowEdge[];
   supervisor: AgentFlowSupervisor;
   updatedAt: number;
+  /** The saved team this canvas was opened from or saved as, so saving it again updates that team. */
+  teamId?: string;
 };
 
 function flowPath(projectRoot: string): string {

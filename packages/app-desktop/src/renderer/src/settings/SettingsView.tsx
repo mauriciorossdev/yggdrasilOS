@@ -172,6 +172,8 @@ export function SettingsView({ onClose, initialSection }: Props) {
   // An import writes to disk behind the form: read it all again, or the next save would put the old values back.
   const reloadAfterImport = async () => {
     setError(null);
+    // config.patch doesn't connect MCP servers by itself: without this the imported ones stay stopped until a restart.
+    await call("mcp.reload").catch(() => undefined);
     await load();
     // Fetched again when the Providers view is next opened.
     setProviders(null);

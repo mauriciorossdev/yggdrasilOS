@@ -1,6 +1,6 @@
 import { execFile } from "node:child_process";
-import { readFile, readdir } from "node:fs/promises";
-import { basename, isAbsolute, join, relative, resolve, sep } from "node:path";
+import { readFile, readdir, realpath } from "node:fs/promises";
+import { basename, isAbsolute, join, relative, resolve, sep, dirname } from "node:path";
 import { APP_WORKTREES_DIR, createAppWorktree } from "@yggdrasil/git-worktrees";
 import type { GatewayMethodHandler } from "./methods.js";
 
@@ -468,6 +468,29 @@ export function registerGitMethods(deps: GitMethodsDeps): void {
       });
     }
 
+    /** The folder that holds a checkout's git data: `.git` itself, or where a `.git` file points. */
+    async function gitDirOf(checkout: string): Promise<string | undefined> {
+      const dotGit = join(checkout, ".git");
+      try {
+        const pointer = /^gitdir:\s*(.+?)\s*$/m.exec(await readFile(dotGit, "utf8"));
+        return pointer ? await realpath(resolve(checkout, pointer[1]!)) : undefined;
+      } catch {
+        // A directory (the usual repo) can't be read as a file; missing means not a checkout.
+        return realpath(dotGit).catch(() => undefined);
+      }
+    }
+
+    // A linked worktree keeps its data in "<repo's git dir>/worktrees/<name>". When that repo is listed too, the
+    // worktree is one of its checkouts (the Worktrees tab), not another repository, whatever folder it is in.
+    async function withoutOwnWorktrees(): Promise<typeof repos> {
+      const dirs = await Promise.all(repos.map((r) => gitDirOf(resolve(root, r.path))));
+      const listed = new Set(dirs.filter((d): d is string => !!d));
+      return repos.filter((_, i) => {
+        const parent = dirs[i] && dirname(dirs[i]);
+        return !(parent && basename(parent) === "worktrees" && listed.has(dirname(parent)));
+      });
+    }
+
     // Children: nested repos (monorepo wrapper / several repos in one project).
     // Stop descending at a repo — its own submodules/nesting aren't separate entries.
     async function scan(dir: string, depth: number): Promise<void> {
@@ -514,7 +537,7 @@ export function registerGitMethods(deps: GitMethodsDeps): void {
     // even when it is (a repo can contain independent nested repos).
     await scan(root, 1);
 
-    return { workspaceRoot: root, repos };
+    return { workspaceRoot: root, repos: await withoutOwnWorktrees() };
   });
 
   deps.register("git.init", async (params, ctx, connectionId) => {
