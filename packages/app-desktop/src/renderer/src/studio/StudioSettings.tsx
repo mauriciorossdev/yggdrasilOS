@@ -1,3 +1,4 @@
+import { useUnsaved } from "../unsaved/registry.js";
 import { useEffect, useMemo, useState } from "react";
 import type { PermissionLint, PluginPermission, PluginRecord, PluginView } from "../types.js";
 import type { MessageKey } from "../i18n/index.js";
@@ -112,6 +113,8 @@ export function StudioSettings({ plugin, lint, onSaved }: Props) {
     setDomainInput("");
   };
 
+  useUnsaved(() => (dirty ? [{ name: `manifest.json: ${plugin.manifest.name}`, save }] : []));
+
   const save = async () => {
     setBusy(true);
     setError(null);
@@ -124,8 +127,10 @@ export function StudioSettings({ plugin, lint, onSaved }: Props) {
         description: draft.description || null,
       });
       onSaved();
+      return true;
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err));
+      return false;
     } finally {
       setBusy(false);
     }

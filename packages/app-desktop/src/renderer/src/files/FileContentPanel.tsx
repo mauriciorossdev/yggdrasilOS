@@ -1,3 +1,4 @@
+import { useUnsaved } from "../unsaved/registry.js";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { ArrowDownTrayIcon, XMarkIcon } from "@heroicons/react/20/solid";
 import { useGateway } from "@yggdrasil/client-web";
@@ -61,7 +62,8 @@ export function FileContentPanel({ relativePath, onClose, headerActions, style, 
   }, [call, relativePath, kind]);
 
   const save = async () => {
-    if (!dirty || saving) return;
+    if (!dirty) return true;
+    if (saving) return false;
     setSaving(true);
     try {
       const written = await contentToSave(relativePath, content);
@@ -69,12 +71,16 @@ export function FileContentPanel({ relativePath, onClose, headerActions, style, 
       setSavedContent(written);
       setDiskConflict(null);
       setDirty(false);
+      return true;
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err));
+      return false;
     } finally {
       setSaving(false);
     }
   };
+
+  useUnsaved(() => (dirty ? [{ name: relativePath, save: diskConflict === null ? save : null }] : []));
 
   // Cmd/Ctrl+S saves regardless of where focus is inside the panel (Monaco
   // captures most keys itself, but not reliably enough to rely on its own

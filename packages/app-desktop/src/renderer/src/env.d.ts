@@ -143,10 +143,12 @@ declare global {
         onTrustChanged: (handler: (payload: unknown) => void) => () => void;
       };
       update: {
-        get: () => Promise<{ version: string; url: string } | null>;
+        get: () => Promise<import("../../main/updateFlow.js").UpdateState | null>;
+        download: () => Promise<void>;
+        install: () => Promise<void>;
         openRelease: () => Promise<void>;
         dismiss: () => Promise<void>;
-        onChange: (handler: (update: { version: string; url: string } | null) => void) => () => void;
+        onChange: (handler: (update: import("../../main/updateFlow.js").UpdateState | null) => void) => () => void;
       };
       claudePaneSettings: {
         get: () => Promise<{ settings: ClaudePaneSettings; cavemanInstalled: boolean; userMcpServers: UserMcpServer[] }>;

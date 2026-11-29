@@ -1,4 +1,5 @@
 import { contextBridge, ipcRenderer, webUtils, type IpcRendererEvent } from "electron";
+import type { UpdateState } from "../main/updateFlow.js";
 import { release } from "node:os";
 import type {
   AgentFlow,
@@ -181,13 +182,14 @@ const api = {
   },
   /** "New version available" notice (main/updateCheck.ts). */
   update: {
-    get: (): Promise<{ version: string; url: string } | null> => ipcRenderer.invoke("update:get"),
+    get: (): Promise<UpdateState | null> => ipcRenderer.invoke("update:get"),
+    download: (): Promise<void> => ipcRenderer.invoke("update:download"),
+    install: (): Promise<void> => ipcRenderer.invoke("update:install"),
     openRelease: (): Promise<void> => ipcRenderer.invoke("update:openRelease"),
     dismiss: (): Promise<void> => ipcRenderer.invoke("update:dismiss"),
-    /** Fires in every window when a newer version is found or the notice is dismissed (null). */
-    onChange: (handler: (update: { version: string; url: string } | null) => void): (() => void) => {
-      const listener = (_event: IpcRendererEvent, payload: { version: string; url: string } | null) =>
-        handler(payload);
+    /** Fires in every window when the notice changes or is dismissed (null). */
+    onChange: (handler: (update: UpdateState | null) => void): (() => void) => {
+      const listener = (_event: IpcRendererEvent, payload: UpdateState | null) => handler(payload);
       ipcRenderer.on("update:available", listener);
       return () => ipcRenderer.removeListener("update:available", listener);
     },

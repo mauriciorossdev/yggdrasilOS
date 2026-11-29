@@ -1,3 +1,4 @@
+import { useUnsaved } from "../unsaved/registry.js";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ArrowLeftIcon, ArrowTopRightOnSquareIcon, XMarkIcon } from "@heroicons/react/20/solid";
 import { useGateway } from "@yggdrasil/client-web";
@@ -317,7 +318,7 @@ export function DocumentsView() {
       // drop the rest on disk, so this never saves one (the editor below is
       // also readOnly whenever truncated, but this is the backstop that
       // actually prevents data loss if that ever stops being true).
-      if (!tab || tab.content === tab.savedContent || previewKind(path) !== "text" || tab.truncated) return;
+      if (!tab || tab.content === tab.savedContent || previewKind(path) !== "text" || tab.truncated) return true;
       const written = tab.content;
       setTabs((prev) => (prev[path] ? { ...prev, [path]: { ...prev[path]!, saveState: "saving", saveError: undefined } } : prev));
       try {
@@ -327,6 +328,7 @@ export function DocumentsView() {
             ? { ...prev, [path]: { ...prev[path]!, savedContent: written, diskConflict: undefined, saveState: "saved", saveError: undefined } }
             : prev,
         );
+        return true;
       } catch (err) {
         setTabs((prev) =>
           prev[path]
@@ -336,9 +338,20 @@ export function DocumentsView() {
               }
             : prev,
         );
+        return false;
       }
     },
     [call],
+  );
+
+  useUnsaved(() =>
+    Object.entries(tabsRef.current)
+      .filter(([, tab]) => tab.content !== tab.savedContent)
+      .map(([path, tab]) => ({
+        name: path,
+        auto: shouldAutosave(tab),
+        save: tab.diskConflict === undefined ? () => save(path) : null,
+      })),
   );
 
   // Autosave: a moment after the last keystroke the active note is written. The timer restarts
