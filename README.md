@@ -23,7 +23,17 @@ Installers for Windows, macOS (Apple silicon) and Linux are on the
 [releases page](https://github.com/mauriciorossdev/yggdrasilOS/releases/latest). Install the agent CLIs you want to use
 separately; Yggdrasil detects them.
 
-The installers are not code signed yet. On Windows, choose **More info → Run anyway**. On macOS, open
+The installers are not code signed yet. On Windows, choose **More info → Run anyway**.
+
+On macOS (Apple silicon), install from a terminal:
+
+```sh
+curl -LsSf https://raw.githubusercontent.com/mauriciorossdev/yggdrasilOS/main/scripts/install-mac.sh | sh
+```
+
+Quit Yggdrasil and run it again to update. [Read the script](https://github.com/mauriciorossdev/yggdrasilOS/blob/main/scripts/install-mac.sh) first: it downloads the latest release, checks its
+hash and copies the app to `/Applications`. Files fetched this way are not checked by Gatekeeper, so you are trusting
+this repository's releases. If you use the `.dmg` instead, macOS blocks the first launch: open
 **System Settings → Privacy & Security** and click **Open Anyway**.
 
 ## What you can do
@@ -118,7 +128,8 @@ Nothing in this repository ships with secrets or a hosted backend:
 - **Desktop updates** — the Windows installer and the Linux AppImage update from this repository's releases when you
   ask; macOS and `.deb` link to the release page. Set `YGGDRASIL_UPDATE_URL` to use a feed you host, or
   `YGGDRASIL_UPDATE_CHECK=0` to turn checks off. On macOS,
-  `scripts/update-mac.sh` installs the latest release and asks before restarting the app.
+  `scripts/update-mac.sh` installs the latest release and asks before restarting the app (see [Download](#download)
+  for the first install).
 
 ## Docs
 
