@@ -25,12 +25,13 @@ import {
   shouldAutoOpenOnboarding,
 } from "../onboardingSettings.js";
 import { readSettingsFile, updateSettingsFile } from "../settingsFile.js";
+import { dashboardExportSection, planDashboardImport } from "../dashboardIpc.js";
 import { buildExportMarkdown, deepMerge, parseImportMarkdown, withGlobalProviders } from "../settingsTransfer.js";
 
 export function registerPreferencesIpc(): void {
   ipcMain.handle(
     "settings:export",
-    async (_event, workspaceRoot: string | null, includeSecrets: boolean): Promise<{ path: string } | null> => {
+    async (_event, workspaceRoot: string | null, includeSecrets: boolean, includeDashboard?: boolean): Promise<{ path: string } | null> => {
       const result = await dialog.showSaveDialog({
         title: mt("settings.exportTitle"),
         defaultPath: "yggdrasil-settings.md",
@@ -53,11 +54,9 @@ export function registerPreferencesIpc(): void {
         }
         gateway = withGlobalProviders(gateway, globalProviders);
       }
-      await writeFile(
-        result.filePath,
-        buildExportMarkdown({ desktop, gateway, includeSecrets: Boolean(includeSecrets), exportedAt: new Date() }),
-        { encoding: "utf8", mode: 0o600 },
-      );
+      const settings = buildExportMarkdown({ desktop, gateway, includeSecrets: Boolean(includeSecrets), exportedAt: new Date() });
+      const markdown = includeDashboard ? `${settings}\n${await dashboardExportSection()}` : settings;
+      await writeFile(result.filePath, markdown, { encoding: "utf8", mode: 0o600 });
       return { path: result.filePath };
     },
   );
@@ -70,6 +69,8 @@ export function registerPreferencesIpc(): void {
       desktopKeys: string[];
       gateway: Record<string, unknown> | null;
       warnings: string[];
+      /** The file's Dashboard, still to be reviewed: nothing of it has been applied. */
+      dashboard: Awaited<ReturnType<typeof planDashboardImport>>;
     } | null> => {
       const result = await dialog.showOpenDialog({
         title: mt("settings.importTitle"),
@@ -78,10 +79,18 @@ export function registerPreferencesIpc(): void {
       });
       if (result.canceled || !result.filePaths[0]) return null;
       const path = result.filePaths[0];
-      const parsed = parseImportMarkdown(await readFile(path, "utf8"));
+      const markdown = await readFile(path, "utf8");
+      const parsed = parseImportMarkdown(markdown);
+      let dashboard: Awaited<ReturnType<typeof planDashboardImport>> = null;
+      try {
+        dashboard = await planDashboardImport(markdown);
+      } catch (err) {
+        // A bad Dashboard block doesn't keep the settings from being imported.
+        parsed.warnings.push(err instanceof Error ? err.message : String(err));
+      }
       const incoming = parsed.desktop;
       if (incoming) await updateSettingsFile(app.getPath("userData"), (existing) => deepMerge(existing, incoming));
-      return { path, desktopKeys: incoming ? Object.keys(incoming) : [], gateway: parsed.gateway, warnings: parsed.warnings };
+      return { path, desktopKeys: incoming ? Object.keys(incoming) : [], gateway: parsed.gateway, warnings: parsed.warnings, dashboard };
     },
   );
   // Code editor preferences: same persist-and-broadcast shape as the theme.

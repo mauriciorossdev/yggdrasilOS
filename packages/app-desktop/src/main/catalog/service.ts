@@ -1,6 +1,7 @@
 // What the catalogue window can ask for. The reviewed plan, with its bytes, stays here: the window only gets text to
 // show and an id to send back, so what gets installed is what was reviewed.
 
+import { CatalogError } from "./errors.js";
 import { createHash, randomUUID } from "node:crypto";
 import { join } from "node:path";
 import { applyPlan, listInstalls, ownedBy, removeInstall } from "./install.js";
@@ -92,7 +93,7 @@ export function createCatalogService(opts: { dataDir: string; fetchImpl?: typeof
     join(opts.dataDir, "catalog-installs", `${createHash("sha256").update(projectPath).digest("hex").slice(0, 24)}.json`);
 
   const assertType = (type: ComponentType): void => {
-    if (!TYPES.includes(type)) throw new Error("Unknown component type");
+    if (!TYPES.includes(type)) throw new CatalogError("shape", "Unknown component type");
   };
 
   return {
@@ -153,7 +154,7 @@ export function createCatalogService(opts: { dataDir: string; fetchImpl?: typeof
 
     async install(projectPath: string, planId: string, choice: { accepted: boolean; replaceExisting?: boolean }): Promise<void> {
       const waiting = pending.get(planId);
-      if (!waiting || waiting.projectPath !== projectPath) throw new Error("That preview expired; review the component again");
+      if (!waiting || waiting.projectPath !== projectPath) throw new CatalogError("expired", "That preview expired; review the component again");
       await applyPlan(projectPath, waiting.plan, {
         recordFile: recordFile(projectPath),
         accepted: choice.accepted === true,
@@ -165,10 +166,10 @@ export function createCatalogService(opts: { dataDir: string; fetchImpl?: typeof
     /** A reviewed agent as a role for Agent Flow: its instructions, without the front matter (tools, model). */
     role(projectPath: string, planId: string, accepted: boolean) {
       const waiting = pending.get(planId);
-      if (!waiting || waiting.projectPath !== projectPath) throw new Error("That preview expired; review the component again");
-      if (accepted !== true) throw new Error("The notice about third-party components has to be accepted first");
+      if (!waiting || waiting.projectPath !== projectPath) throw new CatalogError("expired", "That preview expired; review the component again");
+      if (accepted !== true) throw new CatalogError("notAccepted", "The notice about third-party components has to be accepted first");
       const { component } = waiting.plan;
-      if (component.type !== "agent") throw new Error("Only agents can be used as roles");
+      if (component.type !== "agent") throw new CatalogError("notAgent", "Only agents can be used as roles");
       const text = component.files[0]!.content.toString("utf8");
       const prompt = text.replace(/^---\r?\n[\s\S]*?\r?\n---[ \t]*\r?\n/, "").trim();
       const label = component.id.slice(component.id.lastIndexOf("/") + 1);

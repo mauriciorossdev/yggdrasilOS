@@ -2,8 +2,9 @@ import type {
   ChatCompleteParams,
   ChatCompleteResult,
   ChatStreamEvent,
+  RetryOptions,
 } from "@yggdrasil/sdk";
-import { sendWithRetry, type RetryOptions } from "./retry.js";
+import { sendWithRetry } from "@yggdrasil/sdk";
 import {
   toOllamaMessages,
   toOllamaTools,

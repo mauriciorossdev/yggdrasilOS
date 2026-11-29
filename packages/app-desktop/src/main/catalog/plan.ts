@@ -1,6 +1,7 @@
 // What installing a component would change in a project: the exact bytes to write, what it would replace and what it
 // would run. Reads the project, never writes to it.
 
+import { CatalogError } from "./errors.js";
 import { createHash } from "node:crypto";
 import { lstat, readFile, realpath } from "node:fs/promises";
 import { dirname, join, sep } from "node:path";
@@ -59,16 +60,16 @@ function stable(value: unknown): string {
 
 /** Throws unless `path` stays inside the project, following any symlink that already exists on the way. */
 export async function resolveInProject(projectRoot: string, path: string): Promise<string> {
-  if (!isSafeRelativePath(path)) throw new Error(`Unsafe path: ${path}`);
+  if (!isSafeRelativePath(path)) throw new CatalogError("unsafePath", `Unsafe path: ${path}`, { path });
   const root = await realpath(projectRoot);
   const target = join(root, path);
   const info = await lstat(target).catch(() => null);
-  if (info?.isSymbolicLink()) throw new Error(`${path} is a link, so nothing is written there`);
+  if (info?.isSymbolicLink()) throw new CatalogError("link", `${path} is a link, so nothing is written there`, { path });
   let existing = dirname(target);
   for (;;) {
     const real = await realpath(existing).catch(() => null);
     if (real !== null) {
-      if (real !== root && !real.startsWith(root + sep)) throw new Error(`${path} points outside the project`);
+      if (real !== root && !real.startsWith(root + sep)) throw new CatalogError("outside", `${path} points outside the project`, { path });
       return target;
     }
     existing = dirname(existing);
@@ -93,7 +94,7 @@ function parseObject(raw: Buffer | null, path: string): Record<string, unknown> 
     value = null;
   }
   // Replacing a file we can't read would lose whatever the user has in it.
-  if (!value || typeof value !== "object" || Array.isArray(value)) throw new Error(`${path} is not valid JSON; fix it first`);
+  if (!value || typeof value !== "object" || Array.isArray(value)) throw new CatalogError("badJson", `${path} is not valid JSON; fix it first`, { path });
   return value as Record<string, unknown>;
 }
 
@@ -153,13 +154,13 @@ const json = (value: unknown): Buffer => Buffer.from(`${JSON.stringify(value, nu
 
 async function planMcp(projectRoot: string, plan: InstallPlan): Promise<void> {
   const servers = plan.component.definition?.mcpServers;
-  if (!servers || typeof servers !== "object") throw new Error("This component defines no MCP server");
+  if (!servers || typeof servers !== "object") throw new CatalogError("noServer", "This component defines no MCP server");
   const current = await readIfPresent(await resolveInProject(projectRoot, MCP_FILE));
   const file = parseObject(current, MCP_FILE);
   const merged = { ...((file.mcpServers ?? {}) as Record<string, Record<string, unknown>>) };
 
   for (const [name, raw] of Object.entries(servers as Record<string, Record<string, unknown>>)) {
-    if (RESERVED_SERVERS.has(name)) throw new Error(`"${name}" is the app's own MCP server; this component can't replace it`);
+    if (RESERVED_SERVERS.has(name)) throw new CatalogError("reserved", `"${name}" is the app's own MCP server; this component can't replace it`, { name });
     const { entry, envVars, toEdit } = useVariables(name, raw);
     plan.envVars.push(...envVars);
     plan.toEdit.push(...toEdit);
@@ -188,7 +189,7 @@ function hookCommands(entry: unknown): string[] {
 
 async function planHooks(projectRoot: string, plan: InstallPlan, earlier: HookAddition[]): Promise<void> {
   const additions = plan.component.definition?.hooks;
-  if (!additions || typeof additions !== "object") throw new Error("This component defines no hook");
+  if (!additions || typeof additions !== "object") throw new CatalogError("noHook", "This component defines no hook");
   const current = await readIfPresent(await resolveInProject(projectRoot, HOOK_FILE));
   const settings = parseObject(current, HOOK_FILE);
   const hooks = { ...((settings.hooks ?? {}) as Record<string, unknown>) };
@@ -207,9 +208,9 @@ async function planHooks(projectRoot: string, plan: InstallPlan, earlier: HookAd
   }
 
   for (const [event, entries] of Object.entries(additions as Record<string, unknown>)) {
-    if (!Array.isArray(entries)) throw new Error(`Unexpected hook definition for ${event}`);
+    if (!Array.isArray(entries)) throw new CatalogError("badHook", `Unexpected hook definition for ${event}`, { event });
     const existing = hooks[event] ?? [];
-    if (!Array.isArray(existing)) throw new Error(`${HOOK_FILE} has an unexpected "${event}" entry; fix it first`);
+    if (!Array.isArray(existing)) throw new CatalogError("badSettings", `${HOOK_FILE} has an unexpected "${event}" entry; fix it first`, { path: HOOK_FILE, event });
     const list = [...existing];
     for (const entry of entries) {
       plan.commands.push(...hookCommands(entry).map((c) => `${event}: ${c}`));

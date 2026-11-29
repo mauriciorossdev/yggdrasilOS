@@ -1,6 +1,7 @@
 // Reads the aitmpl catalogue and downloads one component from it. Nothing here runs third-party code or writes to a
 // project: it only returns bytes, pinned to the commit they came from.
 
+import { CatalogError } from "./errors.js";
 import { createHash } from "node:crypto";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
@@ -47,7 +48,7 @@ export function isSafeRelativePath(path: string): boolean {
 
 function assertComponentId(id: string): void {
   const parts = id.split("/");
-  if (parts.length < 1 || parts.length > 3 || !parts.every((p) => SEGMENT_RE.test(p))) throw new Error(`Invalid component id: ${id}`);
+  if (parts.length < 1 || parts.length > 3 || !parts.every((p) => SEGMENT_RE.test(p))) throw new CatalogError("badSource", `Invalid component id: ${id}`);
 }
 
 async function get(url: string, opts: SourceOptions, headers: Record<string, string> = {}): Promise<Response> {
@@ -55,14 +56,14 @@ async function get(url: string, opts: SourceOptions, headers: Record<string, str
   if (res.status === 429 || (res.status === 403 && res.headers.get("x-ratelimit-remaining") === "0")) {
     const reset = Number(res.headers.get("x-ratelimit-reset"));
     const when = reset > 0 ? `after ${new Date(reset * 1000).toLocaleTimeString()}` : "later";
-    throw new Error(`GitHub's request limit was reached. Try again ${when}.`);
+    throw new CatalogError("rateLimit", `GitHub's request limit was reached. Try again ${when}.`, { time: reset > 0 ? new Date(reset * 1000).toLocaleTimeString() : "—" });
   }
   return res;
 }
 
 async function getOk(url: string, opts: SourceOptions, headers?: Record<string, string>): Promise<Response> {
   const res = await get(url, opts, headers);
-  if (!res.ok) throw new Error(`Could not download ${url} (HTTP ${res.status})`);
+  if (!res.ok) throw new CatalogError("download", `Could not download ${url} (HTTP ${res.status})`, { status: res.status, what: url });
   return res;
 }
 
@@ -88,7 +89,7 @@ export async function listCatalog(type: ComponentType, opts: SourceOptions = {})
 
   const data = (await (await getOk(`${CATALOG_URL}/catalog/${folder}.json`, opts)).json()) as unknown;
   const raw = Array.isArray(data) ? data : Object.values(data as Record<string, unknown>).find(Array.isArray);
-  if (!raw) throw new Error("The catalogue has an unexpected shape");
+  if (!raw) throw new CatalogError("shape", "The catalogue has an unexpected shape");
   const entries: CatalogEntry[] = [];
   for (const item of raw as Array<Record<string, unknown>>) {
     const id = String(item.path ?? "").replace(/\.(md|json)$/, "");
@@ -121,7 +122,7 @@ export async function resolveCommit(opts: SourceOptions = {}): Promise<string> {
   if (recentCommit?.fetchImpl === fetchImpl && Date.now() - recentCommit.at < COMMIT_TTL_MS) return recentCommit.sha;
   const res = await getOk(`https://api.github.com/repos/${REPO}/commits/main`, opts, { Accept: "application/vnd.github.sha" });
   const sha = (await res.text()).trim();
-  if (!COMMIT_RE.test(sha)) throw new Error("GitHub did not return a commit id");
+  if (!COMMIT_RE.test(sha)) throw new CatalogError("shape", "GitHub did not return a commit id");
   recentCommit = { sha, at: Date.now(), fetchImpl };
   return sha;
 }
@@ -131,9 +132,9 @@ function rawUrl(repo: string, commit: string, path: string): string {
 }
 
 function checkSize(files: ComponentFile[]): void {
-  if (files.length > MAX_FILES) throw new Error(`Too many files (limit ${MAX_FILES})`);
+  if (files.length > MAX_FILES) throw new CatalogError("tooMany", `Too many files (limit ${MAX_FILES})`, { limit: MAX_FILES });
   const total = files.reduce((n, f) => n + f.content.length, 0);
-  if (total > MAX_BYTES) throw new Error(`Component is too large (limit ${MAX_BYTES} bytes)`);
+  if (total > MAX_BYTES) throw new CatalogError("tooLarge", `Component is too large (limit ${MAX_BYTES} bytes)`, { limit: MAX_BYTES });
 }
 
 type ExternalManifest = { repo: string; commit: string; path: string; include: string[] | null };
@@ -143,9 +144,9 @@ function parseManifest(text: string): ExternalManifest {
   const repo = String(m.repo ?? "");
   const commit = String(m.commit ?? "");
   const path = String(m.path ?? "").replace(/^\/+|\/+$/g, "");
-  if (!/^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/.test(repo) || repo.includes("..")) throw new Error("source.json: invalid repository");
-  if (!COMMIT_RE.test(commit)) throw new Error("source.json: the commit must be a full commit id");
-  if (path && !isSafeRelativePath(path)) throw new Error("source.json: invalid path");
+  if (!/^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/.test(repo) || repo.includes("..")) throw new CatalogError("badSource", "source.json: invalid repository");
+  if (!COMMIT_RE.test(commit)) throw new CatalogError("badSource", "source.json: the commit must be a full commit id");
+  if (path && !isSafeRelativePath(path)) throw new CatalogError("badSource", "source.json: invalid path");
   const include = Array.isArray(m.include) ? m.include.map((p) => String(p).replace(/\/+$/, "")) : null;
   return { repo, commit, path, include };
 }
@@ -169,14 +170,14 @@ async function downloadTree(
   const treeish = folder ? `${commit}:${folder}` : commit;
   const url = `https://api.github.com/repos/${repo}/git/trees/${encodeURIComponent(treeish)}?recursive=1`;
   const data = (await (await getOk(url, opts)).json()) as { truncated?: boolean; tree?: Array<{ path: string; type: string; mode: string; sha: string }> };
-  if (data.truncated) throw new Error(`The folder in ${repo} is too large to list`);
+  if (data.truncated) throw new CatalogError("folderTooBig", `The folder in ${repo} is too large to list`, { repo });
   const files: ComponentFile[] = [];
   for (const entry of data.tree ?? []) {
     if (entry.type !== "blob" || entry.mode === "120000") continue; // folders, submodules and links
     if (include && !include.some((i) => entry.path === i || entry.path.startsWith(`${i}/`))) continue;
-    if (!isSafeRelativePath(entry.path)) throw new Error(`Unsafe path in the component: ${entry.path}`);
+    if (!isSafeRelativePath(entry.path)) throw new CatalogError("unsafePath", `Unsafe path in the component: ${entry.path}`, { path: entry.path });
     const content = await bytes(await getOk(rawUrl(repo, commit, folder ? `${folder}/${entry.path}` : entry.path), opts));
-    if (gitBlobSha(content) !== entry.sha) throw new Error(`${entry.path} does not match the pinned commit`);
+    if (gitBlobSha(content) !== entry.sha) throw new CatalogError("mismatch", `${entry.path} does not match the pinned commit`, { path: entry.path });
     const executable = entry.mode === "100755" || /\.(sh|py)$/.test(entry.path);
     files.push({ path: `${destination}/${entry.path}`, content, executable });
     checkSize(files);
@@ -202,9 +203,9 @@ async function downloadHookFiles(
     const source = String(entry.source ?? "");
     const destination = String(entry.destination ?? "");
     if (!isSafeRelativePath(destination) || !HOOK_DESTINATION_RE.test(destination)) {
-      throw new Error(`This hook installs files outside the project (${destination}), so it can't be installed here`);
+      throw new CatalogError("hookOutside", `This hook installs files outside the project (${destination}), so it can't be installed here`, { path: destination });
     }
-    if (!isSafeRelativePath(source)) throw new Error(`Unsafe path in the component: ${source}`);
+    if (!isSafeRelativePath(source)) throw new CatalogError("unsafePath", `Unsafe path in the component: ${source}`, { path: source });
     const content = await bytes(await getOk(rawUrl(REPO, commit, `${folder}/${source}`), opts));
     files.set(destination, { path: destination, content, executable: entry.executable === true });
   }
@@ -214,7 +215,7 @@ async function downloadHookFiles(
     if (files.has(destination)) continue;
     const res = await get(rawUrl(REPO, commit, `${folder}/${name}.${ext}`), opts);
     if (res.status === 404) continue;
-    if (!res.ok) throw new Error(`Could not download ${name}.${ext} (HTTP ${res.status})`);
+    if (!res.ok) throw new CatalogError("download", `Could not download ${name}.${ext} (HTTP ${res.status})`, { status: res.status, what: `${name}.${ext}` });
     files.set(destination, { path: destination, content: await bytes(res), executable: true });
   }
   const list = [...files.values()];
@@ -229,7 +230,7 @@ export async function downloadComponent(
   opts: SourceOptions = {},
 ): Promise<Component> {
   assertComponentId(id);
-  if (!COMMIT_RE.test(commit)) throw new Error("Invalid commit id");
+  if (!COMMIT_RE.test(commit)) throw new CatalogError("badSource", "Invalid commit id");
   const name = id.slice(id.lastIndexOf("/") + 1);
   const base = `cli-tool/components/${FOLDERS[type]}/${id}`;
   const sourcePath = type === "agent" ? `${base}.md` : type === "skill" ? base : `${base}.json`;
@@ -250,9 +251,9 @@ export async function downloadComponent(
     } else if (manifest.status === 404) {
       component.files = await downloadTree(REPO, commit, base, null, destination, opts);
     } else {
-      throw new Error(`Could not read the skill (HTTP ${manifest.status})`);
+      throw new CatalogError("download", `Could not read the skill (HTTP ${manifest.status})`, { status: manifest.status, what: id });
     }
-    if (!component.files.some((f) => f.path === `${destination}/SKILL.md`)) throw new Error("This skill has no SKILL.md");
+    if (!component.files.some((f) => f.path === `${destination}/SKILL.md`)) throw new CatalogError("noSkillMd", "This skill has no SKILL.md");
   } else {
     const text = await (await getOk(rawUrl(REPO, commit, `${base}.json`), opts)).text();
     const definition = JSON.parse(text) as Record<string, unknown>;
@@ -260,7 +261,7 @@ export async function downloadComponent(
     component.definitionText = text;
     if (type === "hook") {
       const extra = Object.keys(definition).filter((k) => !HOOK_KEYS.has(k));
-      if (extra.length > 0) throw new Error(`This hook also changes other settings (${extra.join(", ")}), so it can't be installed here`);
+      if (extra.length > 0) throw new CatalogError("otherSettings", `This hook also changes other settings (${extra.join(", ")}), so it can't be installed here`, { keys: extra.join(", ") });
       component.files = await downloadHookFiles(id, definition, commit, opts);
     }
   }

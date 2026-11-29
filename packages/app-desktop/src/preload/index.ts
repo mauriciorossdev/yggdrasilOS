@@ -34,6 +34,9 @@ import type {
   CatalogPreview,
   CatalogResult,
   CatalogType,
+  DashboardImportChoices,
+  DashboardImportPreview,
+  DashboardImportResult,
   CatalogVariables,
   SharedResourceRole,
   CreatePaneSpec,
@@ -799,13 +802,17 @@ const api = {
     saveSettings: (settings: TtsSettings): Promise<void> => ipcRenderer.invoke("tts:saveSettings", settings),
   },
   settingsTransfer: {
-    exportSettings: (workspaceRoot: string | null, includeSecrets: boolean): Promise<{ path: string } | null> =>
-      ipcRenderer.invoke("settings:export", workspaceRoot, includeSecrets),
+    exportSettings: (workspaceRoot: string | null, includeSecrets: boolean, includeDashboard: boolean): Promise<{ path: string } | null> =>
+      ipcRenderer.invoke("settings:export", workspaceRoot, includeSecrets, includeDashboard),
+    /** Applies a reviewed Dashboard import; `planId` comes from importSettings. */
+    applyDashboard: (planId: string, choices: DashboardImportChoices): Promise<DashboardImportResult> =>
+      ipcRenderer.invoke("dashboard:applyImport", planId, choices),
     importSettings: (): Promise<{
       path: string;
       desktopKeys: string[];
       gateway: Record<string, unknown> | null;
       warnings: string[];
+      dashboard: DashboardImportPreview | null;
     } | null> => ipcRenderer.invoke("settings:import"),
   },
   roles: {

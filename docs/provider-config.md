@@ -97,6 +97,13 @@ You can also put it in the config file (do not commit it):
 }
 ```
 
+## Retries and cancelling
+
+`anthropic` and `ollama` retry a rate limit, an overloaded or failing server and a dropped connection (10 times by
+default, waiting longer each time and honoring `Retry-After`), as long as the answer hasn't started. Set
+`providers.<id>.maxRetries` to change it; `0` turns it off. Cancelling a turn aborts the request. `openai-compat`
+does neither yet.
+
 ## Applying changes
 
 ```bash

@@ -5,7 +5,9 @@ import type {
   ChatStreamEvent,
   ChatToolCall,
   ContentPart,
+  RetryOptions,
 } from "@yggdrasil/sdk";
+import { sendWithRetry } from "@yggdrasil/sdk";
 
 export type AnthropicClientOptions = {
   baseUrl: string;
@@ -13,6 +15,8 @@ export type AnthropicClientOptions = {
   apiVersion?: string;
   /** Mark tools, system prompt and the conversation prefix for Anthropic's prompt cache. Default true. */
   promptCaching?: boolean;
+  /** Retrying a rate limit, an overloaded or failing server, or a dropped connection. `maxRetries: 0` turns it off. */
+  retry?: RetryOptions;
   fetchImpl?: typeof fetch;
 };
 
@@ -284,18 +288,34 @@ async function readError(response: Response): Promise<string> {
   }
 }
 
+/**
+ * One chat request, retried while it hasn't started answering. `params.signal` aborts the request itself, so a
+ * cancelled turn stops being generated (and billed) instead of only being ignored.
+ */
+function sendMessages(options: AnthropicClientOptions, params: ChatCompleteParams, apiKey: string, stream: boolean): Promise<Response> {
+  const fetchFn = options.fetchImpl ?? fetch;
+  const body = JSON.stringify(buildRequestBody(params, stream, options.promptCaching !== false));
+  const retry: RetryOptions = {
+    ...options.retry,
+    onRetry: (info) => {
+      options.retry?.onRetry?.(info);
+      params.onRetry?.(info);
+    },
+  };
+  return sendWithRetry(
+    () => fetchFn(messagesUrl(options), { method: "POST", headers: requestHeaders(options, apiKey), body, signal: params.signal }),
+    retry,
+    params.signal,
+  );
+}
+
 export async function chatComplete(
   options: AnthropicClientOptions,
   params: ChatCompleteParams,
 ): Promise<ChatCompleteResult> {
-  const fetchFn = options.fetchImpl ?? fetch;
   const apiKey = requireApiKey(options);
 
-  const response = await fetchFn(messagesUrl(options), {
-    method: "POST",
-    headers: requestHeaders(options, apiKey),
-    body: JSON.stringify(buildRequestBody(params, false, options.promptCaching !== false)),
-  });
+  const response = await sendMessages(options, params, apiKey, false);
 
   if (!response.ok) {
     throw new Error(`Anthropic provider error: ${await readError(response)}`);
@@ -329,14 +349,9 @@ export async function chatCompleteStream(
   params: ChatCompleteParams,
   onEvent: (event: ChatStreamEvent) => void,
 ): Promise<ChatCompleteResult> {
-  const fetchFn = options.fetchImpl ?? fetch;
   const apiKey = requireApiKey(options);
 
-  const response = await fetchFn(messagesUrl(options), {
-    method: "POST",
-    headers: requestHeaders(options, apiKey),
-    body: JSON.stringify(buildRequestBody(params, true, options.promptCaching !== false)),
-  });
+  const response = await sendMessages(options, params, apiKey, true);
 
   if (!response.ok) {
     throw new Error(`Anthropic provider error: ${await readError(response)}`);

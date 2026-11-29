@@ -25,6 +25,9 @@ import type {
   CatalogPreview,
   CatalogResult,
   CatalogType,
+  DashboardImportChoices,
+  DashboardImportPreview,
+  DashboardImportResult,
   CatalogVariables,
   DocumentTabsLayout,
   CreatePaneSpec,
@@ -451,12 +454,14 @@ declare global {
         saveSettings: (settings: TtsSettings) => Promise<void>;
       };
       settingsTransfer: {
-        exportSettings: (workspaceRoot: string | null, includeSecrets: boolean) => Promise<{ path: string } | null>;
+        exportSettings: (workspaceRoot: string | null, includeSecrets: boolean, includeDashboard: boolean) => Promise<{ path: string } | null>;
+        applyDashboard: (planId: string, choices: DashboardImportChoices) => Promise<DashboardImportResult>;
         importSettings: () => Promise<{
           path: string;
           desktopKeys: string[];
           gateway: Record<string, unknown> | null;
           warnings: string[];
+          dashboard: DashboardImportPreview | null;
         } | null>;
       };
       roles: {
