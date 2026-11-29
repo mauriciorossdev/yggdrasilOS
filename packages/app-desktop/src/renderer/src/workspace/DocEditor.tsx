@@ -1,3 +1,4 @@
+import { useUnsaved } from "../unsaved/registry.js";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { EditorContent, useEditor, useEditorState, type Editor } from "@tiptap/react";
 import StarterKit from "@tiptap/starter-kit";
@@ -224,6 +225,8 @@ function DocSurface({ path, active, initial, lossy }: { path: string; active: bo
   const [copy, setCopy] = useState<{ path: string } | { error: string } | null>(null);
   const savedRef = useRef("");
   const dirtyRef = useRef(false);
+  // Edits to a file the editor can't write back: only "Save a copy" keeps them.
+  const lossyEditedRef = useRef(false);
   const timerRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const editorRef = useRef<Editor | null>(null);
   const content = useMemo(() => modelToDoc(initial), [initial]);
@@ -260,7 +263,10 @@ function DocSurface({ path, active, initial, lossy }: { path: string; active: bo
     content,
     editorProps: { attributes: { class: "markdown doc-page" } },
     onUpdate: () => {
-      if (lossy.length > 0) return;
+      if (lossy.length > 0) {
+        lossyEditedRef.current = true;
+        return;
+      }
       dirtyRef.current = true;
       setSaveState("unsaved");
       clearTimeout(timerRef.current);
@@ -268,6 +274,11 @@ function DocSurface({ path, active, initial, lossy }: { path: string; active: bo
     },
   });
   editorRef.current = editor;
+
+  useUnsaved(() => {
+    if (lossyEditedRef.current) return [{ name: path, save: null }];
+    return dirtyRef.current ? [{ name: path, save, auto: true }] : [];
+  });
 
   // Register for agent tool calls once the editor exists; what the editor shows right now is the baseline ("saved").
   useEffect(() => {

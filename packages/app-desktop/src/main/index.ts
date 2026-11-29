@@ -108,7 +108,8 @@ import { installAboutMenu } from "./aboutPanel.js";
 import { mt, resolveMainLanguage, setMainLanguage, type MainMessageKey } from "./i18n.js";
 import { GitCloneError, cloneGitRepo, parseGitUrl, validateCloneFolderName, type GitCloneErrorCode } from "./gitClone.js";
 import { installAutoUpdater } from "./autoUpdate.js";
-import { installUpdateCheck } from "./updateCheck.js";
+import { cancelUpdateRestart, installUpdateCheck, installUpdateOnQuit } from "./updateCheck.js";
+import { createUnsavedGuard } from "./unsavedGuard.js";
 import { registerFilesIpc } from "./ipc/filesIpc.js";
 import { registerVoiceIpc } from "./ipc/voiceIpc.js";
 import { registerSyncIpc } from "./ipc/syncIpc.js";
@@ -532,6 +533,11 @@ function createProjectBrowserWindow(project: ProjectRecord): BrowserWindow {
       void shell.openExternal(url);
     }
   });
+  win.on("close", (event) => {
+    if (quitConfirmed || closeConfirmed.has(win)) return;
+    event.preventDefault();
+    void confirmClose(win);
+  });
   win.on("closed", () => {
     // Closed while still booting: release what the boot had started (runBoot sees the window gone and stops).
     const booting = bootingProjects.get(project.id);
@@ -564,13 +570,59 @@ function createProjectBrowserWindow(project: ProjectRecord): BrowserWindow {
   return win;
 }
 
-/** Closes a project's window (if open) and waits for its "closed" cleanup, so watchers/terminals/sqlite handles are released before the folder is touched. */
-async function closeProjectWindow(projectId: string): Promise<void> {
+const unsavedGuard = createUnsavedGuard<BrowserWindow>({
+  check: (win) => win.webContents.executeJavaScript("window.__yggUnsaved?.check() ?? []"),
+  saveAll: (win) => win.webContents.executeJavaScript("window.__yggUnsaved?.saveAll() ?? []"),
+  async ask(win, items) {
+    const canSave = items.some((item) => item.canSave);
+    const choices = canSave ? (["save", "discard", "cancel"] as const) : (["discard", "cancel"] as const);
+    win.show();
+    const { response } = await dialog.showMessageBox(win, {
+      type: "warning",
+      message: mt("unsaved.title"),
+      detail: items.map((i) => (i.canSave ? i.name : mt("unsaved.cantSave", { name: i.name }))).join("\n"),
+      buttons: choices.map((choice) => mt(`unsaved.${choice}`)),
+      defaultId: 0,
+      cancelId: choices.length - 1,
+      noLink: true,
+    });
+    return choices[response] ?? "cancel";
+  },
+  async reportFailed(win, names) {
+    await dialog.showMessageBox(win, { type: "error", message: mt("unsaved.failed"), detail: names.join("\n") });
+  },
+});
+const closeConfirmed = new WeakSet<BrowserWindow>();
+/** One question per window at a time: a second close while the dialog is open does nothing. */
+const closeAsking = new WeakMap<BrowserWindow, Promise<boolean>>();
+let quitConfirmed = false;
+let quitAsking = false;
+
+/** Asks about unsaved work, then closes the window. False when the user keeps it open. */
+function confirmClose(win: BrowserWindow): Promise<boolean> {
+  const running = closeAsking.get(win);
+  if (running) return running;
+  // If asking itself fails, close: the user must not be stuck with an open window.
+  const asking = unsavedGuard.mayClose(win).catch(() => true).then((ok) => {
+    closeAsking.delete(win);
+    if (ok && !win.isDestroyed()) {
+      closeConfirmed.add(win);
+      win.close();
+    }
+    return ok;
+  });
+  closeAsking.set(win, asking);
+  return asking;
+}
+
+/** Closes a project's window (if open) and waits for its "closed" cleanup, so watchers/terminals/sqlite handles are released before the folder is touched. False when the user kept it open. */
+async function closeProjectWindow(projectId: string): Promise<boolean> {
   const entry = projectWindows.get(projectId);
-  if (!entry || entry.window.isDestroyed()) return;
+  if (!entry || entry.window.isDestroyed()) return true;
   const closed = new Promise<void>((res) => entry.window.once("closed", () => res()));
-  entry.window.close();
+  if (!(await confirmClose(entry.window))) return false;
   await closed;
+  return true;
 }
 
 /** Lazily creates this project's Browser-tab WebContentsView on first use (navigate, or switching to the tab) — undefined only if the project's window is already gone. */
@@ -1138,7 +1190,7 @@ function registerIpc(): void {
   // Removes from the list only — the folder stays on disk.
   ipcMain.handle("projects:remove", async (_event, id: string) => {
     if (id === defaultProjectId) throw new Error("The default workspace can't be removed.");
-    await closeProjectWindow(id);
+    if (!(await closeProjectWindow(id))) return false;
     await workspaceBroker?.forgetProject(id);
     return removeProject(id);
   });
@@ -1153,7 +1205,7 @@ function registerIpc(): void {
     if (parse(target).root === target || target === resolve(homedir()) || target === resolve(app.getPath("userData"))) {
       throw new Error(`Refusing to delete "${target}".`);
     }
-    await closeProjectWindow(id);
+    if (!(await closeProjectWindow(id))) return false;
     await rm(target, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
     await workspaceBroker?.forgetProject(id);
     return removeProject(id);
@@ -1412,6 +1464,20 @@ app.on("window-all-closed", () => {
 let quitDrained = false;
 app.on("before-quit", (event) => {
   if (quitDrained) return;
+  // Ask about unsaved work first, while the gateways that write it are still up.
+  if (!quitConfirmed) {
+    event.preventDefault();
+    if (quitAsking) return;
+    quitAsking = true;
+    const windows = [...projectWindows.values()].map((entry) => entry.window).filter((w) => !w.isDestroyed());
+    void unsavedGuard.mayCloseAll(windows).catch(() => true).then((ok) => {
+      quitAsking = false;
+      if (!ok) return cancelUpdateRestart();
+      quitConfirmed = true;
+      app.quit();
+    });
+    return;
+  }
   // Hold the quit until every pty has really exited — see
   // disposeAllTerminalsAndWait (node-pty aborts if an exit lands mid-teardown).
   event.preventDefault();
@@ -1423,5 +1489,9 @@ app.on("before-quit", (event) => {
   }
   for (const b of bootingProjects.values()) abortBoot(b);
   stopWhisperServer();
-  void Promise.allSettled([disposeAllTerminalsAndWait(), lspIpc?.stopAll(), stopSystemMonitor()]).finally(() => app.quit());
+  void Promise.allSettled([disposeAllTerminalsAndWait(), lspIpc?.stopAll(), stopSystemMonitor()]).finally(() => {
+    // "Restart now" on the update notice. If the installer fails to start, still quit.
+    if (installUpdateOnQuit()) setTimeout(() => app.quit(), 3000);
+    else app.quit();
+  });
 });

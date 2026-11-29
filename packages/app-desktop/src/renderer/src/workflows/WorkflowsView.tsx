@@ -1,3 +1,4 @@
+import { useUnsaved } from "../unsaved/registry.js";
 import { useCallback, useEffect, useState } from "react";
 import { useGateway } from "@yggdrasil/client-web";
 import { WorkflowCanvas } from "./WorkflowCanvas.js";
@@ -144,7 +145,7 @@ export function WorkflowsView() {
   const selectedSummary = workflows?.find((s) => s.workflow.id === selectedId);
 
   const save = async () => {
-    if (!draft) return;
+    if (!draft) return true;
     setSaving(true);
     setError(null);
     try {
@@ -152,12 +153,16 @@ export function WorkflowsView() {
       setSavedSnapshot(snapshot(draft));
       await refreshList();
       setInfo(t("wf.view.saved"));
+      return true;
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err));
+      return false;
     } finally {
       setSaving(false);
     }
   };
+
+  useUnsaved(() => (draft && dirty ? [{ name: `Workflow: ${draft.name}`, save }] : []));
 
   const run = async () => {
     if (!draft) return;

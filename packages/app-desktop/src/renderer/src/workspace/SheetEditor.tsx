@@ -1,3 +1,4 @@
+import { registerUnsaved } from "../unsaved/registry.js";
 import { useEffect, useRef, useState } from "react";
 import { createUniver, LocaleType, mergeLocales } from "@univerjs/presets";
 import { UniverSheetsCorePreset } from "@univerjs/preset-sheets-core";
@@ -141,6 +142,17 @@ export default function SheetEditor({ path, active }: Props) {
       }
     };
 
+    const unregisterUnsaved = registerUnsaved(() => {
+      if (!dirty) return [];
+      if (lossyRef.length > 0) return [{ name: path, save: null }];
+      const write = async () => {
+        clearTimeout(timer);
+        await save();
+        return !dirty;
+      };
+      return [{ name: path, save: write, auto: true }];
+    });
+
     void (async () => {
       try {
         const loaded = await window.yggdrasil.office.sheetLoad(path);
@@ -182,6 +194,7 @@ export default function SheetEditor({ path, active }: Props) {
 
     return () => {
       cancelled = true;
+      unregisterUnsaved();
       clearTimeout(timer);
       unregister?.();
       commandWatcher?.dispose();
