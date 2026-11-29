@@ -6,10 +6,11 @@ import electronUpdater from "electron-updater";
 const { autoUpdater } = electronUpdater;
 
 /**
- * Opt-in: updates are checked only when `YGGDRASIL_UPDATE_URL` points at a
- * generic feed (a folder serving the installers and `latest*.yml`). There is no
- * official update server, so without it this does nothing. Skipped entirely
- * outside a packaged build.
+ * Own update server: when `YGGDRASIL_UPDATE_URL` points at a generic feed (a
+ * folder serving the installers, their `.blockmap` and `latest*.yml`), updates
+ * come from there and download by themselves. Without it this does nothing and
+ * updateCheck.ts handles the official GitHub releases. Skipped entirely outside
+ * a packaged build.
  *
  * On macOS this silently no-ops until the app is code-signed (Squirrel.Mac
  * refuses to apply updates to an unsigned bundle) — see `electron-builder.yml`

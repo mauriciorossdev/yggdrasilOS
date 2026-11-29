@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useUnsaved } from "../unsaved/registry.js";
+import { useCallback, useEffect, useRef, useState, type SetStateAction } from "react";
 import { useGateway } from "@yggdrasil/client-web";
 import { useI18n } from "../i18n/index.js";
 import type { AgentFlow, AgentFlowEdge, AgentFlowNode, AgentInfo, AgentTeam } from "../types.js";
@@ -15,6 +16,7 @@ import { createNodeWorktrees } from "../worktrees/nodeWorktrees.js";
 import { AgentFlowToolbar } from "./AgentFlowToolbar.js";
 import { addRoleNode, emptyFlow, forgetAgent, newNode, snapshotFlow, teamEdges, teamSaveTarget } from "./flowModel.js";
 import { useFlowLiveEvents } from "./useFlowLiveEvents.js";
+import { createAgentChanges } from "./agentChanges.js";
 import { useFlowRun } from "./useFlowRun.js";
 
 // Not wired up to anything useful yet — hidden until it is, kept in code
@@ -53,7 +55,15 @@ export function AgentFlowView() {
     });
   }, []);
 
-  const activeEdgeIds = useFlowLiveEvents(setFlow);
+  const agentChangesRef = useRef(createAgentChanges());
+  const setFlowFromAgents = useCallback((update: SetStateAction<AgentFlow | null>) => {
+    setFlow((current) => {
+      const next = typeof update === "function" ? update(current) : update;
+      agentChangesRef.current.record(current, next, savedSnapshotRef.current);
+      return next;
+    });
+  }, []);
+  const activeEdgeIds = useFlowLiveEvents(setFlowFromAgents);
 
   const refreshTeams = useCallback(() => {
     void window.yggdrasil.agentTeams.list().then(setTeams);
@@ -79,6 +89,10 @@ export function AgentFlowView() {
   }, [call]);
 
   useEffect(() => refreshAgents(), [refreshAgents]);
+
+  // Before the early return (hooks order). save/isFlowDirty are declared below it: only touched once a flow is loaded.
+  // Nodes and edges drawn by running agents alone aren't the user's work to lose.
+  useUnsaved(() => (flow && isFlowDirty() && !agentChangesRef.current.isOnlyAgents(flow) ? [{ name: "Agent Flow", save: async () => (await save()) === undefined }] : []));
 
   if (!flow) return <p className="muted">{t("flow.view.loading")}</p>;
 

@@ -113,7 +113,10 @@ Nothing in this repository ships with secrets or a hosted backend:
 - **Phone link** — run your own link server to reach your desktops from any network ([guide](deploy/README.md)).
 - **Sync** — self-host `packages/sync-server` and enter its URL in the desktop app's settings.
 - **Mobile push** — add your own Firebase config, see [`mobile/app/README.md`](mobile/app/README.md).
-- **Desktop auto-update** — off by default; set `YGGDRASIL_UPDATE_URL` to a feed you host.
+- **Desktop updates** — the Windows installer and the Linux AppImage update from this repository's releases when you
+  ask; macOS and `.deb` link to the release page. Set `YGGDRASIL_UPDATE_URL` to use a feed you host, or
+  `YGGDRASIL_UPDATE_CHECK=0` to turn checks off. On macOS,
+  `scripts/update-mac.sh` installs the latest release and asks before restarting the app.
 
 ## Docs
 

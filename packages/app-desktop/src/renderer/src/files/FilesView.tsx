@@ -1,3 +1,4 @@
+import { useUnsaved } from "../unsaved/registry.js";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { XMarkIcon } from "@heroicons/react/20/solid";
 import { useGateway } from "@yggdrasil/client-web";
@@ -176,19 +177,28 @@ export function FilesView() {
     async (path: string) => {
       const tab = tabs[path];
       // Never write back a truncated read — it would drop the rest of the file on disk.
-      if (!tab || tab.content === tab.savedContent || previewKind(path) !== "text" || tab.truncated) return;
+      if (!tab || tab.content === tab.savedContent || previewKind(path) !== "text" || tab.truncated) return true;
       try {
         const content = await contentToSave(path, tab.content);
         await call("fs.write", { relativePath: path, content });
         setTabs((prev) => ({ ...prev, [path]: { ...prev[path]!, savedContent: content, diskConflict: undefined } }));
+        return true;
       } catch (err) {
         setTabs((prev) => ({
           ...prev,
           [path]: { ...prev[path]!, error: err instanceof Error ? err.message : String(err) },
         }));
+        return false;
       }
     },
     [call, tabs],
+  );
+
+  useUnsaved(() =>
+    Object.entries(tabs)
+      .filter(([, tab]) => tab.content !== tab.savedContent)
+      // A tab in conflict with the disk is never overwritten without the user choosing.
+      .map(([path, tab]) => ({ name: path, save: tab.diskConflict === undefined ? () => save(path) : null })),
   );
 
   // This panel stays mounted (display:none) while hidden, so only react to
