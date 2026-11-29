@@ -2,6 +2,7 @@
 // own renderer reaches these (a widget iframe has no preload): main stays the
 // authority on which hosts an instance may reach and holds its secrets.
 import { join } from "node:path";
+import { randomUUID } from "node:crypto";
 import { app, BrowserWindow, ipcMain, shell } from "electron";
 import {
   canStoreSecrets,
@@ -14,8 +15,18 @@ import {
   type DashboardLayout,
   type StoredSecret,
   type WidgetInstance,
+  removeSecrets,
 } from "./dashboardStore.js";
 import { NetError } from "./netGuard.js";
+import {
+  applyImport,
+  bundleSection,
+  packDashboard,
+  parseDashboard,
+  planImport,
+  type DashboardPlan,
+  type ImportChoices,
+} from "./dashboardTransfer.js";
 import { globalPluginsDir, readManifest, type PluginManifest } from "./plugins.js";
 import { createWidgetCache, type CachedResponse, type WidgetCache } from "./widgetNet.js";
 import { clampRefresh, netDomains } from "./widgetSpec.js";
@@ -97,7 +108,44 @@ async function save(layout: DashboardLayout): Promise<DashboardLayout> {
   return saved;
 }
 
+/** The Dashboard block an export gets, when the user asked for it. */
+export async function dashboardExportSection(): Promise<string> {
+  return bundleSection(await packDashboard(await readDashboard(), globalPluginsDir()));
+}
+
+// The plan an import is reviewed from stays here: the window gets a summary and sends back choices, never content.
+let pendingImport: { id: string; plan: DashboardPlan } | null = null;
+
+export async function planDashboardImport(markdown: string) {
+  const bundle = parseDashboard(markdown);
+  if (!bundle || bundle.instances.length === 0) return null;
+  const plan = await planImport(bundle, await readDashboard(), globalPluginsDir());
+  pendingImport = { id: randomUUID(), plan };
+  return { planId: pendingImport.id, plugins: plan.plugins, instances: plan.instances };
+}
+
 export function installDashboardIpc(): void {
+  ipcMain.handle("dashboard:applyImport", async (_event, planId: string, choices: ImportChoices) => {
+    if (!pendingImport || pendingImport.id !== planId) return { ok: false as const, error: "expired" };
+    try {
+      const result = await applyImport(pendingImport.plan, choices, {
+        pluginsDir: globalPluginsDir(),
+        backupDir: join(app.getPath("userData"), "plugins-backup"),
+        readLayout: readDashboard,
+        writeLayout: save,
+        // Nothing fetched for the old settings or code is reused.
+        removeSecrets: async (instanceId) => {
+          await removeSecrets(instanceId);
+          await widgetCache().retain((id) => id !== instanceId);
+        },
+      });
+      pendingImport = null;
+      return { ok: true as const, result };
+    } catch (err) {
+      return { ok: false as const, error: err instanceof Error ? err.message : String(err) };
+    }
+  });
+
   ipcMain.handle("dashboard:get", () => readDashboard());
 
   // Reorder, resize, remove.

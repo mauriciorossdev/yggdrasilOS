@@ -1,5 +1,7 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useI18n } from "../i18n/index.js";
+import { Button, Input } from "../ui/index.js";
+import { errorText } from "./errorText.js";
 import type { CatalogVariables as Variables } from "../types.js";
 
 /**
@@ -8,6 +10,8 @@ import type { CatalogVariables as Variables } from "../types.js";
  */
 export function CatalogVariables({ version }: { version: number }) {
   const { t } = useI18n();
+  const tr = useRef(t);
+  tr.current = t;
   const [data, setData] = useState<Variables | null>(null);
   const [drafts, setDrafts] = useState<Record<string, string>>({});
   const [error, setError] = useState<string | null>(null);
@@ -15,7 +19,7 @@ export function CatalogVariables({ version }: { version: number }) {
   const reload = useCallback(async () => {
     const res = await window.yggdrasil.catalog.variables();
     if (res.ok) setData(res.value);
-    else setError(res.error);
+    else setError(errorText(res, tr.current));
   }, []);
   useEffect(() => {
     void reload();
@@ -23,7 +27,7 @@ export function CatalogVariables({ version }: { version: number }) {
 
   const save = async (name: string, value: string) => {
     const res = await window.yggdrasil.catalog.setVariable(name, value);
-    setError(res.ok ? null : res.error);
+    setError(res.ok ? null : errorText(res, tr.current));
     setDrafts((d) => ({ ...d, [name]: "" }));
     await reload();
   };
@@ -42,7 +46,7 @@ export function CatalogVariables({ version }: { version: number }) {
           </span>
           {data.canStore && v.storable && (
             <>
-              <input
+              <Input
                 type="password"
                 autoComplete="off"
                 aria-label={v.name}
@@ -50,16 +54,16 @@ export function CatalogVariables({ version }: { version: number }) {
                 onChange={(e) => setDrafts((d) => ({ ...d, [v.name]: e.target.value }))}
                 placeholder={t("catalog.vars.placeholder")}
               />
-              <button type="button" disabled={!drafts[v.name]} onClick={() => void save(v.name, drafts[v.name]!)}>
+              <Button size="sm" disabled={!drafts[v.name]} onClick={() => void save(v.name, drafts[v.name]!)}>
                 {t("catalog.vars.save")}
-              </button>
+              </Button>
             </>
           )}
           {!v.storable && <span className="muted">{t("catalog.vars.ownOnly")}</span>}
           {v.saved && (
-            <button type="button" onClick={() => void save(v.name, "")}>
+            <Button size="sm" variant="danger" onClick={() => void save(v.name, "")}>
               {t("catalog.vars.delete")}
-            </button>
+            </Button>
           )}
         </div>
       ))}

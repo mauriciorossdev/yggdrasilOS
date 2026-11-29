@@ -1,6 +1,7 @@
 // Values for the `${VARIABLE}` references of a project's MCP servers. The user may keep a value in the app (encrypted
 // with the system keychain, outside the project) or define it themselves; a saved value wins over theirs.
 
+import { CatalogError } from "./errors.js";
 import { mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { createHash } from "node:crypto";
 import { dirname, join } from "node:path";
@@ -78,8 +79,8 @@ export function createVariableStore(opts: { file: string; cipher: Cipher; env?: 
       const mine = { ...stored[key(projectPath)] };
       if (value === "") delete mine[name];
       else {
-        if (!isStorableName(name)) throw new Error(`${name} can't be saved in the app; define it in your environment`);
-        if (!opts.cipher.available()) throw new Error("There is no system keychain here; define the variable in your environment");
+        if (!isStorableName(name)) throw new CatalogError("notStorable", `${name} can't be saved in the app; define it in your environment`, { name });
+        if (!opts.cipher.available()) throw new CatalogError("noKeychain", "There is no system keychain here; define the variable in your environment");
         mine[name] = opts.cipher.encrypt(value);
       }
       if (Object.keys(mine).length > 0) stored[key(projectPath)] = mine;

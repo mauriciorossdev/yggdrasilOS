@@ -4,7 +4,7 @@ import { dirname, join } from "node:path";
 import type { AgentFlowNode } from "./agentFlow.js";
 
 /** Records which node spawned which — populated only for auto-captured orchestrator/worker relationships (create_pane's sourcePaneId). Manually-designed teams (Agent Flow's "Save as Team…") never set this; unlike AgentFlowEdge it carries no id/label, just the relationship. */
-export type AgentTeamEdge = { from: string; to: string };
+export type AgentTeamEdge = { from: string; to: string; label?: string };
 
 /** A named, saved snapshot of Agent Flow nodes — loadable into the Terminal tab without going through the Agent Flow canvas. No supervisor (that's a canvas-only orchestration concept); `edges` here is a lighter, auto-capture-only relationship record, not Agent Flow's full AgentFlowEdge. */
 export type AgentTeam = { id: string; name: string; nodes: AgentFlowNode[]; edges?: AgentTeamEdge[] };

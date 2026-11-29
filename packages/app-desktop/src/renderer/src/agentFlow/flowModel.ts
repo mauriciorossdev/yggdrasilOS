@@ -216,8 +216,10 @@ export function forgetAgent(current: AgentFlow, id: string): AgentFlow {
 export function teamEdges(flow: AgentFlow): AgentTeamEdge[] {
   const ids = new Set(flow.nodes.map((n) => n.id));
   const edges = new Map<string, AgentTeamEdge>();
-  for (const { from, to } of flow.edges) {
-    if (ids.has(from) && ids.has(to)) edges.set(`${from}>${to}`, { from, to });
+  for (const { from, to, label } of flow.edges) {
+    const key = `${from}>${to}`;
+    if (!ids.has(from) || !ids.has(to) || edges.get(key)?.label) continue;
+    edges.set(key, label ? { from, to, label } : { from, to });
   }
   return [...edges.values()];
 }

@@ -83,7 +83,7 @@ export type PluginRecord = {
   error?: string;
 };
 
-const PLUGIN_ID_RE = /^[a-z0-9][a-z0-9-_]{0,63}$/;
+export const PLUGIN_ID_RE = /^[a-z0-9][a-z0-9-_]{0,63}$/;
 /** A declared tool's own name — kept separately constrained (not reusing PLUGIN_ID_RE) because it ends up half of an MCP tool name (`${scope}-${id}__${tool}`, see pluginsControlMcpShim.ts) built from caller-controlled manifest text; must stay ASCII-safe for that regardless of what PLUGIN_ID_RE allows. */
 const TOOL_NAME_RE = /^[a-zA-Z0-9_-]{1,64}$/;
 

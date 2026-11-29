@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { backoffDelay, isRetryableNetworkError, isRetryableStatus, parseRetryAfter, sendWithRetry } from "./retry.js";
+import { backoffDelay, isRetryableNetworkError, isRetryableStatus, parseRetryAfter, sendWithRetry } from "@yggdrasil/sdk";
 import { chatComplete, chatCompleteStream } from "./client.js";
 
 const res = (status: number, body = "", headers: Record<string, string> = {}) => new Response(body, { status, headers });

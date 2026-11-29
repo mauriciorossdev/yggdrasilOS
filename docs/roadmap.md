@@ -32,8 +32,6 @@ are welcome.
 
 ## Next
 
-- **ODD:** make its remaining steps explicit to agents, such as confirming that a request authorizes code changes and
-  closing with what was not verified.
 - **Startup time:** the code editor now loads on demand; next is what is left in the entry bundle, mostly the Markdown
   editor and renderer.
 - **Smaller modules:** split the largest files of the desktop app and the gateway, without changing behavior.

@@ -23,6 +23,7 @@ one turn):
   `onDelta` streaming callback, `approveTool` (a `ToolApprovalHandler`), and `sessionAppend` for
   intermediate tool-loop messages.
 - `HarnessCompactParams`/`Result`, `HarnessResetParams`, `HarnessResultClassification` (`"ok"|"error"|"retry"|"fallback"`).
+- `sendWithRetry`, `RetryOptions` and their helpers (`retry.ts`): retrying a provider request that hasn't started answering. Used by `provider-ollama` and `provider-anthropic`.
 - `RegisteredAgentHarness` — `{ harness, ownerPluginId? }`, the shape stored in the kernel registry.
 - `ToolApprovalRequest` / `ToolApprovalHandler` — the human-in-the-loop tool approval callback shape.
 - `EventBus`, `EventHandler`, `PluginLogger`, `ConfigSchema` — small shared utility types also used by

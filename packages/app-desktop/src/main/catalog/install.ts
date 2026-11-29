@@ -1,5 +1,6 @@
 // Applies a reviewed plan to a project, records what was added, and takes it out again.
 
+import { CatalogError } from "./errors.js";
 import { chmod, mkdir, rm, rmdir, writeFile } from "node:fs/promises";
 import { dirname } from "node:path";
 import {
@@ -72,17 +73,17 @@ export async function applyPlan(
   plan: InstallPlan,
   opts: { recordFile: string; accepted: boolean; replaceExisting?: boolean },
 ): Promise<InstallRecord> {
-  if (opts.accepted !== true) throw new Error("The notice about third-party components has to be accepted first");
-  if (plan.conflicts.length > 0 && !opts.replaceExisting) throw new Error(`Needs confirmation to replace: ${plan.conflicts.join(", ")}`);
+  if (opts.accepted !== true) throw new CatalogError("notAccepted", "The notice about third-party components has to be accepted first");
+  if (plan.conflicts.length > 0 && !opts.replaceExisting) throw new CatalogError("needsReplace", `Needs confirmation to replace: ${plan.conflicts.join(", ")}`, { list: plan.conflicts.join(", ") });
 
   const store = await loadStore(opts.recordFile);
   const owner = ownedBy(store.installs, plan);
-  if (owner) throw new Error(`"${owner}" already installed those files; remove it first`);
+  if (owner) throw new CatalogError("ownedBy", `"${owner}" already installed those files; remove it first`, { id: owner });
   const targets: Array<{ target: string; current: Buffer | null }> = [];
   for (const write of plan.writes) {
     const target = await resolveInProject(projectRoot, write.path);
     const current = await readIfPresent(target);
-    if ((current ? sha256(current) : null) !== write.before) throw new Error(`${write.path} changed since it was reviewed; review it again`);
+    if ((current ? sha256(current) : null) !== write.before) throw new CatalogError("changed", `${write.path} changed since it was reviewed; review it again`, { path: write.path });
     targets.push({ target, current });
   }
 
@@ -190,7 +191,7 @@ export async function removeInstall(
 ): Promise<{ kept: string[] }> {
   const store = await loadStore(recordFile);
   const record = store.installs.find((r) => r.type === type && r.id === id);
-  if (!record) throw new Error("That component isn't installed here");
+  if (!record) throw new CatalogError("notInstalled", "That component isn't installed here");
   const kept: string[] = [];
 
   for (const file of record.files) {

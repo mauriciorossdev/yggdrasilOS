@@ -38,6 +38,8 @@ describe("feature-doc handoff guidance", () => {
     await seedDocumentsGuidance(dir);
     const guide = await readFile(join(dir, ".claude", "yggdrasil-documents-guide.md"), "utf8");
     expect(guide).toContain("## Feature docs");
+    expect(guide).toContain("Change code only when the request authorizes it.");
+    expect(guide).toContain("Close by saying what you did not verify.");
     for (const heading of ["## Specs", "## Tasks", "## Log"]) expect(guide).toContain(heading);
     expect(guide).toContain("features/<slug>.md"); // documents-tool path convention (notes-relative)
     expect(guide).toContain("notes/notes/features/");
