@@ -8,10 +8,13 @@ import {
 } from "./tools.js";
 import {
   buildAuthUrl,
-  consumePendingState,
+  createCodeVerifier,
   createPendingState,
   exchangeCodeForTokens,
   getGoogleOAuthCredentials,
+  isGoogleConfigured,
+  isLoopbackRedirect,
+  takePendingState,
 } from "./oauth.js";
 import { getGoogleAccount, getWorkspaceRootOrThrow, saveGoogleAccount } from "./account.js";
 import { getFreshAccessToken } from "./google-api.js";
@@ -40,10 +43,19 @@ const plugin = definePlugin({
     // intercepts it. The refresh token this produces is written straight to
     // this gateway's yggdrasil.config.json (via saveGoogleAccount) and never
     // sent back to any client — same as every other secret in this project.
-    api.registerGatewayMethod("connectors.google.authUrl", async () => {
+    api.registerGatewayMethod("connectors.google.authUrl", async (params) => {
       const credentials = getGoogleOAuthCredentials();
-      const state = createPendingState();
-      return { authUrl: buildAuthUrl(credentials, state), state };
+      // The desktop app asks for a loopback address it is listening on; the phone sends nothing.
+      const redirectUri = params?.redirectUri === undefined ? undefined : String(params.redirectUri);
+      if (redirectUri !== undefined && !isLoopbackRedirect(redirectUri)) {
+        throw new Error("connectors.google.authUrl: redirectUri must be a 127.0.0.1 callback");
+      }
+      const codeVerifier = redirectUri ? createCodeVerifier() : undefined;
+      const state = createPendingState({ redirectUri, codeVerifier });
+      return {
+        authUrl: buildAuthUrl({ ...credentials, redirectUri: redirectUri ?? credentials.redirectUri }, state, codeVerifier),
+        state,
+      };
     });
 
     api.registerGatewayMethod("connectors.google.completeAuth", async (params) => {
@@ -51,14 +63,19 @@ const plugin = definePlugin({
       const state = String(params.state ?? "").trim();
       if (!code) throw new Error("connectors.google.completeAuth: code is required");
       if (!state) throw new Error("connectors.google.completeAuth: state is required");
-      if (!consumePendingState(state)) {
+      const pending = takePendingState(state);
+      if (!pending) {
         throw new Error(
           "connectors.google.completeAuth: unknown or expired state — start over with connectors.google.authUrl",
         );
       }
 
       const credentials = getGoogleOAuthCredentials();
-      const tokens = await exchangeCodeForTokens(credentials, code);
+      const tokens = await exchangeCodeForTokens(
+        { ...credentials, redirectUri: pending.redirectUri ?? credentials.redirectUri },
+        code,
+        pending.codeVerifier,
+      );
       const workspaceRoot = getWorkspaceRootOrThrow("connectors.google.completeAuth");
       await saveGoogleAccount(workspaceRoot, tokens);
 
@@ -71,8 +88,9 @@ const plugin = definePlugin({
     api.registerGatewayMethod("connectors.google.status", async () => {
       const workspaceRoot = getWorkspaceRootOrThrow("connectors.google.status");
       const account = await getGoogleAccount(workspaceRoot);
-      if (!account) return { connected: false };
-      return { connected: true, scopes: account.scopes, connectedAt: account.connectedAt };
+      const configured = isGoogleConfigured();
+      if (!account) return { connected: false, configured };
+      return { connected: true, configured, scopes: account.scopes, connectedAt: account.connectedAt };
     });
 
     // Deterministic, user-clicked action (DocumentsView's "Share to Drive"

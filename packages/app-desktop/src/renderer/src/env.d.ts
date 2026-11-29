@@ -256,7 +256,10 @@ declare global {
         onMaximizedChange: (handler: (maximized: boolean) => void) => () => void;
       };
       connectors: {
-        onOAuthCallback: (handler: (payload: { code: string; state: string }) => void) => () => void;
+        googleRedirectUri: () => Promise<string>;
+        googleListen: (state: string) => Promise<void>;
+        googleCancel: () => Promise<void>;
+        onGoogleCallback: (handler: (callback: { state: string; code?: string; error?: string }) => void) => () => void;
       };
       codeComments: {
         locate: (target: string) => Promise<RepoLocation | undefined>;

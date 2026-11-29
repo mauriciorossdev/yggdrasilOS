@@ -411,11 +411,15 @@ const api = {
     },
   },
   connectors: {
-    /** The yggdrasil://oauth/... redirect landed (main/index.ts's open-url/second-instance handling) — forward {code, state} to whichever gateway RPC (connectors.google.completeAuth) is actually waiting on it. */
-    onOAuthCallback: (handler: (payload: { code: string; state: string }) => void): (() => void) => {
-      const listener = (_event: IpcRendererEvent, payload: { code: string; state: string }) => handler(payload);
-      ipcRenderer.on("connectors:oauthCallback", listener);
-      return () => ipcRenderer.removeListener("connectors:oauthCallback", listener);
+    /** The loopback address Google must send the user back to (main/googleLoopback.ts). */
+    googleRedirectUri: (): Promise<string> => ipcRenderer.invoke("connectors:googleRedirectUri"),
+    /** Starts listening for the callback carrying `state`; it arrives through onGoogleCallback. */
+    googleListen: (state: string): Promise<void> => ipcRenderer.invoke("connectors:googleListen", state),
+    googleCancel: (): Promise<void> => ipcRenderer.invoke("connectors:googleCancel"),
+    onGoogleCallback: (handler: (callback: { state: string; code?: string; error?: string }) => void): (() => void) => {
+      const listener = (_event: IpcRendererEvent, callback: { state: string; code?: string; error?: string }) => handler(callback);
+      ipcRenderer.on("connectors:googleCallback", listener);
+      return () => ipcRenderer.removeListener("connectors:googleCallback", listener);
     },
   },
   /** Attention states of claude panes — main/attentionHost.ts, notes/features/attention-inbox.md. */
