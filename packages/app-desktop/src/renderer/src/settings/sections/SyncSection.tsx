@@ -1,5 +1,7 @@
 import { useState } from "react";
 import { useI18n } from "../../i18n/index.js";
+import { Button, Input, Select } from "../../ui/index.js";
+import { SettingRow, SettingsGroup } from "../layout.js";
 import type { MyShareSummary, PluginScope, ResourceRef, SyncSettings } from "../../types.js";
 
 type Props = {
@@ -63,123 +65,100 @@ export function SyncSection({ syncSettings, setSyncSettings }: Props) {
   };
 
   return (
-    <section className="settings-section">
-      <h3>{t("set.sync.title")}</h3>
-      <p className="muted">
-        {t("set.sync.intro")}
-      </p>
+    <>
+      <p className="set-group-intro settings-lead">{t("set.sync.intro")}</p>
 
-      <label>
-        {t("set.sync.serverUrl")}
-        <input
-          type="text"
-          value={syncSettings.serverUrl ?? ""}
-          onChange={(e) => setSyncSettings({ ...syncSettings, serverUrl: e.target.value.trim() })}
-          placeholder={t("set.sync.serverUrlPh")}
-        />
-      </label>
+      <SettingsGroup title={t("set.sync.groupServer")}>
+        <SettingRow label={t("set.sync.serverUrl")}>
+          {(ids) => <Input {...ids} type="text" value={syncSettings.serverUrl ?? ""} onChange={(e) => setSyncSettings({ ...syncSettings, serverUrl: e.target.value.trim() })} placeholder={t("set.sync.serverUrlPh")} />}
+        </SettingRow>
+        <SettingRow label={t("set.sync.yourName")}>
+          {(ids) => <Input {...ids} type="text" value={syncSettings.ownerName ?? ""} onChange={(e) => setSyncSettings({ ...syncSettings, ownerName: e.target.value })} placeholder={t("set.sync.yourNamePh")} />}
+        </SettingRow>
+      </SettingsGroup>
 
-      <label>
-        {t("set.sync.yourName")}
-        <input
-          type="text"
-          value={syncSettings.ownerName ?? ""}
-          onChange={(e) => setSyncSettings({ ...syncSettings, ownerName: e.target.value })}
-          placeholder={t("set.sync.yourNamePh")}
-        />
-      </label>
+      <SettingsGroup title={t("set.sync.joinTitle")} intro={t("set.sync.joinIntro")}>
+        <div className="set-row">
+          <span className="set-label">{t("set.sync.kind")}</span>
+          <div className="set-choices" role="group" aria-label={t("set.sync.kind")}>
+            <Button variant={kind === "notes-file" ? "primary" : "secondary"} aria-pressed={kind === "notes-file"} onClick={() => setKind("notes-file")}>
+              {t("set.sync.kindNote")}
+            </Button>
+            <Button variant={kind === "plugin-storage-key" ? "primary" : "secondary"} aria-pressed={kind === "plugin-storage-key"} onClick={() => setKind("plugin-storage-key")}>
+              {t("set.sync.kindBoard")}
+            </Button>
+          </div>
+        </div>
 
-      <h4>{t("set.sync.joinTitle")}</h4>
-      <p className="muted">
-        {t("set.sync.joinIntro")}
-      </p>
+        {kind === "notes-file" ? (
+          <SettingRow label={t("set.sync.saveAs")}>
+          {(ids) => <Input {...ids} type="text" value={relativePath} onChange={(e) => setRelativePath(e.target.value)} placeholder={"roadmap.md"} />}
+        </SettingRow>
+        ) : (
+          <>
+            <SettingRow label={t("set.sync.scope")}>
+              {(ids) => (
+                <Select {...ids} value={pluginScope} onChange={(e) => setPluginScope(e.target.value as PluginScope)}>
+                  <option value="global">{t("set.sync.scopeGlobal")}</option>
+                  <option value="project">{t("set.sync.scopeProject")}</option>
+                </Select>
+              )}
+            </SettingRow>
+            <SettingRow label={t("set.sync.pluginId")}>
+          {(ids) => <Input {...ids} type="text" value={pluginId} onChange={(e) => setPluginId(e.target.value)} placeholder={"kanban"} />}
+        </SettingRow>
+            <SettingRow label={"Storage key"}>
+          {(ids) => <Input {...ids} type="text" value={storageKey} onChange={(e) => setStorageKey(e.target.value)} />}
+        </SettingRow>
+          </>
+        )}
 
-      <div className="sync-join-kind">
-        <label className="settings-check">
-          <input type="radio" name="join-kind" checked={kind === "notes-file"} onChange={() => setKind("notes-file")} />
-          {t("set.sync.kindNote")}
-        </label>
-        <label className="settings-check">
-          <input
-            type="radio"
-            name="join-kind"
-            checked={kind === "plugin-storage-key"}
-            onChange={() => setKind("plugin-storage-key")}
-          />
-          {t("set.sync.kindBoard")}
-        </label>
-      </div>
+        <SettingRow label={t("set.sync.inviteCode")}>
+          {(ids) => <Input {...ids} type="text" value={code} onChange={(e) => setCode(e.target.value)} placeholder={t("set.sync.inviteCodePh")} />}
+        </SettingRow>
+        <SettingRow label={t("set.sync.memberName")}>
+          {(ids) => <Input {...ids} type="text" value={memberName} onChange={(e) => setMemberName(e.target.value)} />}
+        </SettingRow>
 
-      {kind === "notes-file" ? (
-        <label>
-          {t("set.sync.saveAs")}
-          <input
-            type="text"
-            value={relativePath}
-            onChange={(e) => setRelativePath(e.target.value)}
-            placeholder="roadmap.md"
-          />
-        </label>
-      ) : (
-        <>
-          <label>
-            {t("set.sync.scope")}
-            <select value={pluginScope} onChange={(e) => setPluginScope(e.target.value as PluginScope)}>
-              <option value="global">{t("set.sync.scopeGlobal")}</option>
-              <option value="project">{t("set.sync.scopeProject")}</option>
-            </select>
-          </label>
-          <label>
-            {t("set.sync.pluginId")}
-            <input type="text" value={pluginId} onChange={(e) => setPluginId(e.target.value)} placeholder="kanban" />
-          </label>
-          <label>
-            Storage key
-            <input type="text" value={storageKey} onChange={(e) => setStorageKey(e.target.value)} />
-          </label>
-        </>
-      )}
+        <div className="set-block set-line">
+          <Button
+            disabled={joining || !code.trim() || !memberName.trim() || (kind === "notes-file" ? !relativePath.trim() : !pluginId.trim() || !storageKey.trim())}
+            onClick={() => void join()}
+          >
+            {joining ? t("set.sync.joining") : t("set.sync.join")}
+          </Button>
+          {joinResult && <span className="ok">{joinResult}</span>}
+          {joinError && <span className="error">{joinError}</span>}
+        </div>
+      </SettingsGroup>
 
-      <label>
-        {t("set.sync.inviteCode")}
-        <input type="text" value={code} onChange={(e) => setCode(e.target.value)} placeholder={t("set.sync.inviteCodePh")} />
-      </label>
-      <label>
-        {t("set.sync.memberName")}
-        <input type="text" value={memberName} onChange={(e) => setMemberName(e.target.value)} />
-      </label>
-
-      <button
-        type="button"
-        disabled={joining || !code.trim() || !memberName.trim() || (kind === "notes-file" ? !relativePath.trim() : !pluginId.trim() || !storageKey.trim())}
-        onClick={() => void join()}
+      <SettingsGroup
+        title={t("set.sync.mine")}
+        aside={
+          <Button size="sm" variant="ghost" onClick={() => void loadShares()}>
+            {shares === null ? t("set.sync.load") : t("set.sync.refresh")}
+          </Button>
+        }
       >
-        {joining ? t("set.sync.joining") : t("set.sync.join")}
-      </button>
-      {joinResult && <p className="ok">{joinResult}</p>}
-      {joinError && <p className="error">{joinError}</p>}
-
-      <h4>{t("set.sync.mine")}</h4>
-      <button type="button" onClick={() => void loadShares()}>
-        {shares === null ? t("set.sync.load") : t("set.sync.refresh")}
-      </button>
-      {sharesError && <p className="error">{sharesError}</p>}
-      {shares && shares.length === 0 && <p className="muted">{t("set.sync.none")}</p>}
-      {shares && shares.length > 0 && (
-        <ul className="sync-share-list">
-          {shares.map((s) => (
-            <li key={s.id}>
-              <code>{s.resourceKey}</code> —{" "}
-              {t("set.sync.shareMeta", {
-                type: s.resourceType === "notes-file" ? t("set.sync.typeNote") : t("set.sync.typePlugin"),
-                version: s.version,
-                members: t(s.memberCount === 1 ? "set.sync.memberOne" : "set.sync.memberMany", { count: s.memberCount }),
-                role: s.role,
-              })}
-            </li>
-          ))}
-        </ul>
-      )}
-    </section>
+        {sharesError && <p className="set-block error">{sharesError}</p>}
+        {shares === null && !sharesError && <p className="set-block muted">{t("set.sync.notLoaded")}</p>}
+        {shares && shares.length === 0 && <p className="set-block muted">{t("set.sync.none")}</p>}
+        {shares && shares.length > 0 && (
+          <ul className="set-block sync-share-list">
+            {shares.map((s) => (
+              <li key={s.id}>
+                <code>{s.resourceKey}</code> —{" "}
+                {t("set.sync.shareMeta", {
+                  type: s.resourceType === "notes-file" ? t("set.sync.typeNote") : t("set.sync.typePlugin"),
+                  version: s.version,
+                  members: t(s.memberCount === 1 ? "set.sync.memberOne" : "set.sync.memberMany", { count: s.memberCount }),
+                  role: s.role,
+                })}
+              </li>
+            ))}
+          </ul>
+        )}
+      </SettingsGroup>
+    </>
   );
 }

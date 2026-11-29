@@ -1,6 +1,8 @@
 import { useEffect, useState } from "react";
 import { useGateway } from "@yggdrasil/client-web";
 import { useI18n } from "../../i18n/index.js";
+import { Button } from "../../ui/index.js";
+import { SettingsGroup } from "../layout.js";
 import { GithubConnector } from "./GithubConnector.js";
 
 type GoogleStatus = { connected: boolean; scopes?: string[]; connectedAt?: number };
@@ -65,35 +67,30 @@ export function ConnectorsSection() {
   };
 
   return (
-    <section className="settings-section">
-      <h3>{t("set.connectors.title")}</h3>
-      <p className="muted">
-        {t("set.connectors.intro")}
-      </p>
-
+    <>
+      <p className="set-group-intro settings-lead">{t("set.connectors.intro")}</p>
       {error && <p className="error">{error}</p>}
 
-      <div className="settings-provider">
-        <div className="mcp-server-header">
-          <strong>Google</strong>
-          <button type="button" className="icon-btn" onClick={() => void connect()} disabled={connecting}>
+      <SettingsGroup title="Google">
+        <div className="set-row">
+          <div className="set-row-text">
+            <p className="set-hint">
+              {status === null && t("set.connectors.loading")}
+              {status && !status.connected && t("set.connectors.notConnected")}
+              {status?.connected &&
+                t("set.connectors.googleStatus", {
+                  since: status.connectedAt ? t("set.connectors.since", { date: new Date(status.connectedAt).toLocaleDateString() }) : "",
+                  scopes: (status.scopes ?? []).join(", ") || "—",
+                })}
+            </p>
+          </div>
+          <Button onClick={() => void connect()} disabled={connecting}>
             {connecting ? t("set.connectors.waiting") : status?.connected ? t("set.connectors.reconnect") : t("set.connectors.connect")}
-          </button>
+          </Button>
         </div>
-        <p className="muted">
-          {status === null && t("set.connectors.loading")}
-          {status && !status.connected && t("set.connectors.notConnected")}
-          {status?.connected &&
-            t("set.connectors.googleStatus", {
-              since: status.connectedAt
-                ? t("set.connectors.since", { date: new Date(status.connectedAt).toLocaleDateString() })
-                : "",
-              scopes: (status.scopes ?? []).join(", ") || "—",
-            })}
-        </p>
-      </div>
+      </SettingsGroup>
 
       <GithubConnector />
-    </section>
+    </>
   );
 }

@@ -30,9 +30,7 @@ export function AgentsPage() {
       {!config ? (
         <p className="muted">{t("common.loading")}</p>
       ) : (
-        <div className="card">
-          <AgentSection config={config} setConfig={setConfig} providers={providers} onGoToProviders={() => navigate("/providers")} />
-        </div>
+        <AgentSection config={config} setConfig={setConfig} providers={providers} onGoToProviders={() => navigate("/providers")} />
       )}
     </div>
   );

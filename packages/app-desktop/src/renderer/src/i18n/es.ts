@@ -11,6 +11,7 @@ import { esGroupI } from "./es.groupI.js";
 import { esGroupJ } from "./es.groupJ.js";
 import { esGroupK } from "./es.groupK.js";
 import { esGroupL } from "./es.groupL.js";
+import { esCatalog } from "./es.catalog.js";
 import { esDashboard } from "./es.dashboard.js";
 
 export const es: Record<MessageKey, string> = {
@@ -26,6 +27,7 @@ export const es: Record<MessageKey, string> = {
   ...esGroupJ,
   ...esGroupK,
   ...esGroupL,
+  ...esCatalog,
   ...esDashboard,
   "ob.aria": "Configuración inicial",
   "ob.brand": "YggdrasilOS · configuración",
@@ -106,6 +108,7 @@ export const es: Record<MessageKey, string> = {
   "ob.sum.agentsUse": "los agentes usarán {provider}",
   "ob.sum.skipped": "omitido",
 
+  "ob.settings.group": "Asistente",
   "ob.settings.title": "Configuración inicial",
   "ob.settings.desc": "Elige de nuevo tus CLIs de agentes, modelos y editor.",
   "ob.settings.open": "Abrir asistente de configuración",
@@ -365,7 +368,7 @@ export const es: Record<MessageKey, string> = {
   "chat.mainNav.plugin": "Complemento",
   "set.general.uiLanguage": "Idioma de la interfaz",
   "set.general.uiLanguageSystem": "Predeterminado del sistema",
-  "set.general.uiLanguageHelp": "Cambia al instante los menús, botones y diálogos de la app. Los agentes siguen respondiendo en el idioma de respuesta de abajo.",
+  "set.general.uiLanguageHelp": "Menús, botones y diálogos. Cambia al instante.",
   "set.mcp.error": "Error",
   "set.mcp.serverName": "Nombre del servidor",
   "set.savedRestart": "Guardado. Los cambios de canales se aplican cuando el canal se detiene y se inicia de nuevo (o el gateway se reinicia).",
@@ -381,6 +384,8 @@ export const es: Record<MessageKey, string> = {
   "set.mcp.testOk": "Conexión correcta — {count} herramientas · {ms} ms",
   "set.mcp.testFailed": "No se pudo conectar: {error}",
   "set.nav.editor": "Editor de código",
+  "set.editor.groupView": "Vista",
+  "set.editor.groupSave": "Al guardar",
   "set.editor.title": "Editor de código",
   "set.editor.intro": "Se aplica al instante en todos los editores abiertos.",
   "set.editor.fontSize": "Tamaño de fuente",
@@ -389,7 +394,7 @@ export const es: Record<MessageKey, string> = {
   "set.editor.wordWrap": "Ajustar líneas largas",
   "set.editor.minimap": "Mostrar minimapa",
   "set.editor.formatOnSave": "Formatear al guardar",
-  "set.editor.formatOnSaveHelp": "Para lenguajes con formateador, al guardar desde la pestaña Archivos o el panel de archivo. El autoguardado de Documentos no se formatea.",
+  "set.editor.formatOnSaveHelp": "Con los lenguajes que tienen formateador. El autoguardado de Documentos no formatea.",
   "doc.status.problems": "Problemas",
   "doc.status.noProblems": "No hay problemas en este archivo.",
   "doc.status.position": "Lín {line}, Col {column}",
