@@ -91,7 +91,8 @@ describe("connectors.google.status", () => {
     const api = fakeApi();
     plugin.register(api as never);
     const result = await api.gatewayMethods.get("connectors.google.status")!({}, {} as never);
-    expect(result).toEqual({ connected: false });
+    expect(result).toMatchObject({ connected: false });
+    expect(typeof (result as { configured: unknown }).configured).toBe("boolean");
   });
 
   it("reports connected with scopes/connectedAt but never the refresh token, once one exists", async () => {
