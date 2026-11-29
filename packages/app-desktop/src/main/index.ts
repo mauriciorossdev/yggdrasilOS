@@ -110,6 +110,7 @@ import { GitCloneError, cloneGitRepo, parseGitUrl, validateCloneFolderName, type
 import { installAutoUpdater } from "./autoUpdate.js";
 import { cancelUpdateRestart, installUpdateCheck, installUpdateOnQuit } from "./updateCheck.js";
 import { createUnsavedGuard } from "./unsavedGuard.js";
+import { googleRedirectUri, startGoogleLoopback, stopGoogleLoopback } from "./googleLoopback.js";
 import { registerFilesIpc } from "./ipc/filesIpc.js";
 import { registerVoiceIpc } from "./ipc/voiceIpc.js";
 import { registerSyncIpc } from "./ipc/syncIpc.js";
@@ -153,12 +154,9 @@ try {
 
 installCrashLogging();
 
-// Google OAuth (and any future browser-based consent flow) redirects here —
-// same custom scheme mobile already registers an intent-filter for
-// (packages/tool-google/src/oauth.ts's DEFAULT_REDIRECT_URI). Desktop had no
-// handler for it at all until now: the browser opened by
-// connectors.google.authUrl had nowhere to hand the resulting `code` back
-// to. Must be requested before app.whenReady — Electron ignores it later.
+// yggdrasil://open-project deep links. (Google consent comes back over loopback
+// instead: googleLoopback.ts.) Must be requested before app.whenReady — Electron
+// ignores it later.
 const YGG_PROTOCOL = "yggdrasil";
 
 // Complementos ("plugins", plugins.ts) — a served scheme, unlike the
@@ -178,21 +176,6 @@ function extractDeepLinkUrl(argv: string[]): string | undefined {
   return argv.find((arg) => arg.startsWith(`${YGG_PROTOCOL}://`));
 }
 
-// Broadcast to every open project window rather than tracking "which window
-// started this auth flow" — each window's own gateway process holds its own
-// in-memory pending-state map (tool-google's consumePendingState), so only
-// the one that actually issued this `state` will succeed; every other
-// window's completeAuth call harmlessly errors with "unknown or expired
-// state" and its UI just ignores that (it wasn't waiting on this callback).
-function broadcastOAuthCallback(url: URL): void {
-  const code = url.searchParams.get("code");
-  const state = url.searchParams.get("state");
-  if (!code || !state) return;
-  for (const win of BrowserWindow.getAllWindows()) {
-    win.webContents.send("connectors:oauthCallback", { code, state });
-  }
-}
-
 /** Opens the project named by `?id=`, or the default workspace if absent/unknown — the
  * target of a `yggdrasil://open-project` deep link (see openDesktopProjectTool in
  * tool-system, used by app-avatar to jump here by voice/text). */
@@ -210,16 +193,14 @@ function handleDeepLink(url: string): void {
     return;
   }
   if (parsed.protocol !== `${YGG_PROTOCOL}:`) return;
-  if (parsed.hostname === "oauth") broadcastOAuthCallback(parsed);
-  else if (parsed.hostname === "open-project") void openProjectDeepLink(parsed);
+  if (parsed.hostname === "open-project") void openProjectDeepLink(parsed);
 }
 
 // Only one Electron process ever runs for this app (createProjectBrowserWindow
 // opens N BrowserWindows within it, not N app instances) — without this
 // lock, clicking a yggdrasil:// link while the app is already running would
 // spawn a second, window-less Electron process that immediately quits below
-// without ever delivering the link to the instance that's actually showing
-// the "Connect Google" button.
+// without ever delivering the link to the running instance.
 //
 // On macOS the app outlives its last window (see window-all-closed), so the
 // instance holding the lock may have no windows at all; a plain relaunch then
@@ -1347,6 +1328,21 @@ app.whenReady().then(async () => {
   installAboutMenu();
   installAutoUpdater();
   installUpdateCheck();
+  // Google consent (Settings -> Connectors): the answer goes back to the window that asked.
+  ipcMain.handle("connectors:googleListen", async (event, state: string) => {
+    const sender = event.sender;
+    await startGoogleLoopback(
+      String(state),
+      (callback) => {
+        if (sender.isDestroyed()) return;
+        sender.send("connectors:googleCallback", callback);
+        BrowserWindow.fromWebContents(sender)?.focus();
+      },
+      { message: mt("google.closeTab") },
+    );
+  });
+  ipcMain.handle("connectors:googleRedirectUri", () => googleRedirectUri());
+  ipcMain.handle("connectors:googleCancel", () => stopGoogleLoopback());
   registerIpc();
   registerTerminalIpc(
     (projectId) => projectWindows.get(projectId)?.window,

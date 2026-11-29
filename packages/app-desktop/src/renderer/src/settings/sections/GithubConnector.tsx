@@ -1,23 +1,24 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState, useSyncExternalStore } from "react";
 import { LockClosedIcon } from "@heroicons/react/20/solid";
 import { useGateway } from "@yggdrasil/client-web";
 import { useI18n } from "../../i18n/index.js";
 import { Button } from "../../ui/index.js";
 import { SettingsGroup } from "../layout.js";
 import { ipcErrorMessage } from "../../home/cloneRepo.js";
+import { githubDeviceFlow } from "./githubDeviceFlow.js";
 
 type GithubStatus = { connected: boolean; login?: string; connectedAt?: number };
-type DeviceStart = { deviceCode: string; userCode: string; verificationUri: string; expiresIn: number; interval: number };
-type PollResult = { status: "authorized"; login: string } | { status: "pending"; interval?: number } | { status: "error"; error: string };
 type Repo = { fullName: string; name: string; description: string | null; private: boolean; fork: boolean; cloneUrl: string; updatedAt: string };
 
-// Own connect/poll cycle for the same reason ConnectorsSection's Google block
-// has one — an immediate action, not part of SettingsView's batched Save.
+// An immediate action, not part of SettingsView's batched Save. The wait for the
+// user's authorization lives in githubDeviceFlow.ts so it outlasts this section.
 export function GithubConnector() {
   const { t } = useI18n();
   const { call } = useGateway();
   const [status, setStatus] = useState<GithubStatus | null>(null);
-  const [device, setDevice] = useState<DeviceStart | null>(null);
+  const flow = useSyncExternalStore(githubDeviceFlow.subscribe, githubDeviceFlow.get);
+  const busy = flow.phase === "starting" || flow.phase === "waiting";
+  const [copied, setCopied] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [repos, setRepos] = useState<Repo[] | null>(null);
   const [page, setPage] = useState(1);
@@ -25,7 +26,6 @@ export function GithubConnector() {
   const [loadingRepos, setLoadingRepos] = useState(false);
   const [cloning, setCloning] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
-  const cancelled = useRef(false);
 
   const fail = (err: unknown) => setError(err instanceof Error ? err.message : String(err));
 
@@ -37,13 +37,12 @@ export function GithubConnector() {
     }
   };
 
+  // On arriving, and again when a wait that may have finished elsewhere ends.
   useEffect(() => {
+    if (flow.phase === "connected") setRepos(null);
     void loadStatus();
-    return () => {
-      cancelled.current = true;
-    };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [flow.phase === "connected"]);
 
   const loadRepos = async (nextPage: number) => {
     setLoadingRepos(true);
@@ -64,42 +63,25 @@ export function GithubConnector() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [status?.connected]);
 
-  const connect = async () => {
+  const connect = () => {
     setError(null);
     setNotice(null);
-    cancelled.current = false;
-    try {
-      const d = await call<DeviceStart>("connectors.github.start");
-      setDevice(d);
-      window.open(d.verificationUri);
-      let interval = Math.max(d.interval, 5) * 1000;
-      const deadline = Date.now() + d.expiresIn * 1000;
-      while (!cancelled.current && Date.now() < deadline) {
-        await new Promise((r) => setTimeout(r, interval));
-        if (cancelled.current) return;
-        const res = await call<PollResult>("connectors.github.poll", { deviceCode: d.deviceCode });
-        if (res.status === "authorized") {
-          setDevice(null);
-          setRepos(null);
-          await loadStatus();
-          return;
-        }
-        if (res.status === "error") throw new Error(res.error);
-        if (res.interval) interval = res.interval * 1000;
-      }
-      throw new Error(t("set.connectors.githubExpired"));
-    } catch (err) {
-      fail(err);
-      setDevice(null);
-    }
+    setCopied(false);
+    void githubDeviceFlow.start(call, (url) => window.open(url));
   };
 
+  const copyCode = async (code: string) => {
+    await navigator.clipboard.writeText(code);
+    setCopied(true);
+  };
+
+  const flowError = flow.phase === "failed" ? (flow.error ?? t("set.connectors.githubExpired")) : null;
+
   const disconnect = async () => {
-    cancelled.current = true;
+    githubDeviceFlow.cancel();
     try {
       await call("connectors.github.disconnect");
       setRepos(null);
-      setDevice(null);
       await loadStatus();
     } catch (err) {
       fail(err);
@@ -129,7 +111,7 @@ export function GithubConnector() {
         <div className="set-row-text">
           <p className="set-hint">
             {status === null && t("set.connectors.loading")}
-            {status && !status.connected && !device && t("set.connectors.notConnected")}
+            {status && !status.connected && t("set.connectors.notConnected")}
             {status?.connected &&
               t("set.connectors.githubConnectedAs", {
                 login: status.login ?? "?",
@@ -142,20 +124,30 @@ export function GithubConnector() {
             {t("set.connectors.disconnect")}
           </Button>
         ) : (
-          <Button onClick={() => void connect()} disabled={device !== null}>
-            {device ? t("set.connectors.waiting") : t("set.connectors.connect")}
+          <Button onClick={connect} disabled={busy}>
+            {busy ? t("set.connectors.waiting") : t("set.connectors.connect")}
           </Button>
         )}
       </div>
 
-      {error && <p className="set-block error">{error}</p>}
+      {(error ?? flowError) && <p className="set-block error">{error ?? flowError}</p>}
       {notice && <p className="set-block muted">{notice}</p>}
 
-      {device && (
-        <p className="set-block muted">
-          {t("set.connectors.githubEnter")} <strong>{device.userCode}</strong>
-          {t("set.connectors.githubAt", { uri: device.verificationUri })}
-        </p>
+      {flow.phase === "waiting" && !status?.connected && (
+        <div className="set-block">
+          <p className="muted">
+            {t("set.connectors.githubEnter")} <strong>{flow.userCode}</strong>
+            {t("set.connectors.githubAt", { uri: flow.verificationUri })}
+          </p>
+          <div className="set-line">
+            <Button size="sm" onClick={() => void copyCode(flow.userCode)}>
+              {copied ? t("set.connectors.githubCopied") : t("set.connectors.githubCopy")}
+            </Button>
+            <Button size="sm" variant="ghost" onClick={() => githubDeviceFlow.cancel()}>
+              {t("set.connectors.githubCancel")}
+            </Button>
+          </div>
+        </div>
       )}
 
       {status?.connected && repos && (

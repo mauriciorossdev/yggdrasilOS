@@ -109,7 +109,9 @@ Nothing in this repository ships with secrets or a hosted backend:
 - **GitHub connector** — works out of the box: it ships the public Client ID of Yggdrasil's GitHub OAuth App (Device
   Flow, no client secret; each user authorizes with their own account and the token stays on their machine). To use
   your own OAuth App instead, set `GITHUB_OAUTH_CLIENT_ID` (with "Enable Device Flow" checked).
-- **Google connector** — create your own OAuth app and set `GOOGLE_OAUTH_CLIENT_ID` / `GOOGLE_OAUTH_CLIENT_SECRET`.
+- **Google connector** — create your own OAuth app and set `GOOGLE_OAUTH_CLIENT_ID` / `GOOGLE_OAUTH_CLIENT_SECRET`. The desktop app
+  receives the answer on `http://127.0.0.1:42813/oauth/google/callback`: a "Desktop app" client needs nothing else,
+  a "Web application" one must list that address.
 - **Phone link** — run your own link server to reach your desktops from any network ([guide](deploy/README.md)).
 - **Sync** — self-host `packages/sync-server` and enter its URL in the desktop app's settings.
 - **Mobile push** — add your own Firebase config, see [`mobile/app/README.md`](mobile/app/README.md).
