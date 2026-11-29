@@ -57,9 +57,14 @@ protocols:
   schemes:
     - yggdrasil
 
-# No `publish` block on purpose: there is no official update server. To ship
-# auto-updates for your own build, host the installers + `latest*.yml` and set
-# YGGDRASIL_UPDATE_URL at runtime (see src/main/autoUpdate.ts).
+# Where installed builds look for updates (written into the app as
+# app-update.yml; see src/main/updateCheck.ts). Nothing is uploaded from here:
+# the release workflow builds with `--publish never`. Forks that distribute
+# their own builds should point this at their repository.
+publish:
+  provider: github
+  owner: mauriciorossdev
+  repo: yggdrasilOS
 
 win:
   target: nsis

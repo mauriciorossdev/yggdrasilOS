@@ -1,3 +1,4 @@
+import { useUnsaved } from "../unsaved/registry.js";
 import { useEffect, useRef, useState } from "react";
 import { blocksToMarkdown, deckToMarkdown, LAYOUTS, parseBlocks, parseInline, runsToMarkdown, THEMES, type DeckModel, type DeckTheme, type SlideBlock, type SlideLayout } from "@yggdrasil/tool-office/browser";
 import { useI18n } from "../i18n/index.js";
@@ -64,6 +65,8 @@ function DeckSurface({ path, active, initial, lossy }: { path: string; active: b
   const deckRef = useRef(initial);
   const savedRef = useRef(JSON.stringify(initial));
   const dirtyRef = useRef(false);
+  // Edits to a file the editor can't write back: only "Save a copy" keeps them.
+  const lossyEditedRef = useRef(false);
   const timerRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
 
   /** Writes the deck now; resolves to whether what is on screen is on disk. */
@@ -95,12 +98,20 @@ function DeckSurface({ path, active, initial, lossy }: { path: string; active: b
     deckRef.current = next;
     setDeckState(next);
     if (external) setRev((r) => r + 1);
-    if (lossy.length > 0) return;
+    if (lossy.length > 0) {
+      lossyEditedRef.current = true;
+      return;
+    }
     dirtyRef.current = true;
     setSaveState("unsaved");
     clearTimeout(timerRef.current);
     timerRef.current = setTimeout(() => void save(), SAVE_DEBOUNCE_MS);
   };
+
+  useUnsaved(() => {
+    if (lossyEditedRef.current) return [{ name: path, save: null }];
+    return dirtyRef.current ? [{ name: path, save, auto: true }] : [];
+  });
 
   useEffect(() => {
     const controller: DeckController = {

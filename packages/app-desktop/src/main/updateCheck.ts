@@ -1,18 +1,24 @@
 import { app, BrowserWindow, ipcMain, net, shell } from "electron";
+// CommonJS: see autoUpdate.ts for why this comes off the default export.
+import electronUpdater from "electron-updater";
 import {
   DEFAULT_RELEASES_URL,
   RELEASE_PAGE_PREFIX,
   isNewerVersion,
   parseLatestRelease,
-  type AvailableUpdate,
 } from "./updateCheckCore.js";
+import { canSelfUpdate, createUpdateFlow, type Updater, type UpdateState } from "./updateFlow.js";
 
 /**
  * "A new version is available" notice. Asks the GitHub releases API for the
  * latest stable desktop release and, when it's newer than this build, tells
- * every window so it can show a banner whose button opens the release page.
- * Nothing is downloaded or installed; that's electron-updater's job
- * (autoUpdate.ts), and only when YGGDRASIL_UPDATE_URL is set.
+ * every window so it can show a banner.
+ *
+ * On the Windows installer and the Linux AppImage the banner can update the app
+ * (electron-updater against the same GitHub releases, downloading only the
+ * changed blocks when the release has blockmaps). Nothing is downloaded until
+ * the user asks. Elsewhere (macOS until the app is signed, .deb) the button
+ * opens the release page.
  *
  * Runs only in packaged builds. Environment:
  *   YGGDRASIL_UPDATE_CHECK=0        never check
@@ -24,8 +30,20 @@ const FIRST_CHECK_DELAY_MS = 10_000;
 const CHECK_INTERVAL_MS = 6 * 60 * 60 * 1000;
 const REQUEST_TIMEOUT_MS = 10_000;
 
-let available: AvailableUpdate | null = null;
-let dismissed = false;
+let flow: ReturnType<typeof createUpdateFlow>;
+
+function selfUpdater(): Updater | null {
+  // A custom URL means another endpoint, which electron-updater wouldn't follow.
+  if (process.env.YGGDRASIL_UPDATE_CHECK_URL?.trim()) return null;
+  const env = { isPackaged: app.isPackaged, platform: process.platform, appImage: process.env.APPIMAGE };
+  if (!canSelfUpdate(env)) return null;
+  const { autoUpdater } = electronUpdater;
+  autoUpdater.autoDownload = false;
+  // electron-updater sends a random per-install id with every check; send a constant instead.
+  autoUpdater.requestHeaders = { "x-user-staging-id": "00000000-0000-0000-0000-000000000000" };
+  autoUpdater.on("error", (error) => console.warn("[updateCheck] updater", error.message));
+  return autoUpdater;
+}
 
 function enabled(): boolean {
   const flag = process.env.YGGDRASIL_UPDATE_CHECK?.trim();
@@ -35,8 +53,7 @@ function enabled(): boolean {
   return app.isPackaged || flag === "1";
 }
 
-function broadcast(): void {
-  const payload = dismissed ? null : available;
+function broadcast(payload: UpdateState | null): void {
   for (const win of BrowserWindow.getAllWindows()) {
     if (!win.isDestroyed()) win.webContents.send("update:available", payload);
   }
@@ -59,26 +76,39 @@ async function check(): Promise<void> {
     }
     const latest = parseLatestRelease(await res.json());
     if (!latest || !isNewerVersion(latest.version, app.getVersion())) return;
-    if (latest.version === available?.version) return;
-    available = latest;
-    dismissed = false;
-    broadcast();
+    flow.found(latest);
   } catch (error) {
     console.warn("[updateCheck] check failed", error instanceof Error ? error.message : error);
   }
 }
 
+/** See createUpdateFlow().installOnQuit. */
+export function installUpdateOnQuit(): boolean {
+  return flow?.installOnQuit() ?? false;
+}
+
+export function cancelUpdateRestart(): void {
+  flow?.cancelRestart();
+}
+
 export function installUpdateCheck(): void {
-  ipcMain.handle("update:get", () => (dismissed ? null : available));
+  // electron-updater already handles updates from that feed.
+  const customFeed = Boolean(process.env.YGGDRASIL_UPDATE_URL?.trim());
+  flow = createUpdateFlow({
+    updater: customFeed ? null : selfUpdater(),
+    onChange: broadcast,
+    onError: (error) => console.warn("[updateCheck] update failed", error instanceof Error ? error.message : error),
+    quit: () => app.quit(),
+  });
+  ipcMain.handle("update:get", () => flow.current());
   // No URL argument on purpose: it only opens the page main fetched itself.
   ipcMain.handle("update:openRelease", async () => {
-    if (available?.url.startsWith(RELEASE_PAGE_PREFIX)) await shell.openExternal(available.url);
+    const url = flow.current()?.url;
+    if (url?.startsWith(RELEASE_PAGE_PREFIX)) await shell.openExternal(url);
   });
-  // "Later": hidden in every window until the app restarts or a newer version appears.
-  ipcMain.handle("update:dismiss", () => {
-    dismissed = true;
-    broadcast();
-  });
+  ipcMain.handle("update:download", () => flow.download());
+  ipcMain.handle("update:install", () => flow.install());
+  ipcMain.handle("update:dismiss", () => flow.dismiss());
 
   if (!enabled()) return;
   setTimeout(() => void check(), FIRST_CHECK_DELAY_MS);
