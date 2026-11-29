@@ -121,6 +121,15 @@ export function saveSecrets(instanceId: string, values: Record<string, StoredSec
   });
 }
 
+export function removeSecrets(instanceId: string): Promise<void> {
+  return serial(async () => {
+    const file = await readSecretsFile();
+    if (!(instanceId in file)) return;
+    delete file[instanceId];
+    await writeJson("dashboard-secrets.json", file);
+  });
+}
+
 export async function readSecret(instanceId: string, field: string): Promise<StoredSecret | undefined> {
   const stored = (await readSecretsFile())[instanceId]?.[field];
   if (!stored) return undefined;

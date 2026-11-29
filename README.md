@@ -55,9 +55,10 @@ between Yggdrasil's own agents. Workflows run tasks on a schedule.
 ### Organic Driven Development
 
 The Claude Code agents you run in a project get a short guide on how to work, with as much process as the task needs.
-Small work they just do. Larger work starts with a feature doc in `notes/`: your request quoted, acceptance criteria,
-tasks and a log. A task is ticked only with observed proof, helpers are spawned only for a stated reason, parallel
-workers get their own worktrees, and you do the merging.
+Small work they just do. They change code only when your request authorizes it, and close by saying what they did not
+verify. Larger work starts with a feature doc in `notes/`: your request quoted, acceptance criteria, tasks and a log.
+A task is ticked only with observed proof, helpers are spawned only for a stated reason, parallel workers get their
+own worktrees, and you do the merging.
 
 ### And the rest of the workbench
 

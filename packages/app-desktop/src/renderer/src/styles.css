@@ -11771,92 +11771,188 @@ textarea.repo-input.mono { font-family: var(--ygg-font-mono); font-size: 12px; }
 .dash-card.dash-size-s .dash-card-head { flex-wrap: wrap; row-gap: 0; padding-top: 2px; padding-bottom: 0; }
 .dash-card.dash-size-s .dash-card-meta { order: 1; flex-basis: 100%; margin: -4px 0 0; padding: 0; line-height: 1.2; }
 
-/* Component catalogue (catalog/CatalogModal.tsx). Above Settings, which is itself an overlay. */
-.catalog-overlay {
-  z-index: 60;
-}
-.modal.catalog-modal {
-  width: 980px;
-  height: 80vh;
-  display: flex;
-  flex-direction: column;
+/* Component catalogue (catalog/CatalogModal.tsx). */
+.ygg-modal.catalog-modal {
+  width: 1000px;
+  max-width: 92vw;
+  height: 82vh;
+  max-height: 82vh;
+  gap: 12px;
   overflow: hidden;
+}
+.catalog-intro {
+  margin: 0;
+  font-size: 12px;
+  color: var(--ygg-text-muted);
+}
+.catalog-modal .ygg-tabs {
+  flex-shrink: 0;
 }
 .catalog-filters {
   display: flex;
   gap: 8px;
-  margin: 8px 0;
 }
 .catalog-filters input {
   flex: 1;
 }
-.catalog-filters button[aria-pressed="true"] {
-  border-color: var(--ygg-accent);
+.catalog-filters select {
+  width: 220px;
 }
 .catalog-body {
   display: grid;
   grid-template-columns: 280px 1fr;
-  gap: 12px;
+  gap: 16px;
   min-height: 0;
   flex: 1;
 }
 .catalog-list {
   list-style: none;
   margin: 0;
-  padding: 0;
+  padding: 0 8px 0 0;
   overflow-y: auto;
+  border-right: 1px solid var(--ygg-border);
 }
 .catalog-list button {
-  background: transparent;
-  color: inherit;
-  border: 1px solid var(--ygg-border);
-  border-radius: 6px;
-  padding: 6px 8px;
-  cursor: pointer;
   display: flex;
   flex-direction: column;
   align-items: flex-start;
+  gap: 2px;
   width: 100%;
-  margin-bottom: 4px;
+  margin-bottom: 2px;
+  padding: 8px 10px;
+  border: 0;
+  border-radius: var(--ygg-radius-md);
+  background: transparent;
+  color: var(--ygg-text);
+  font: inherit;
   text-align: left;
+  cursor: pointer;
+}
+.catalog-list button:hover {
+  background: var(--ygg-border);
 }
 .catalog-list button[aria-current="true"] {
-  border-color: var(--ygg-accent);
   background: var(--ygg-accent-soft);
+}
+.catalog-list button strong {
+  font-size: 13px;
+  font-weight: 500;
+}
+.catalog-list button span {
+  font-size: 11px;
+  color: var(--ygg-text-muted);
+}
+.catalog-note {
+  margin: 0 0 8px;
+  font-size: 12px;
+  color: var(--ygg-text-muted);
 }
 .catalog-detail {
   min-width: 0;
   overflow-y: auto;
   padding-right: 6px;
 }
+.catalog-empty {
+  margin: 48px 0;
+  text-align: center;
+  color: var(--ygg-text-muted);
+}
+.catalog-title {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.catalog-title h3 {
+  margin: 0;
+  font-family: var(--ygg-font-serif);
+  font-size: 20px;
+}
 .catalog-description {
   white-space: pre-wrap;
   max-height: 120px;
   overflow-y: auto;
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--ygg-text-muted);
 }
-.catalog-review pre {
+.catalog-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+.catalog-done {
+  padding: 10px 12px;
+  border-radius: var(--ygg-radius-md);
+  background: var(--ygg-accent-soft);
+  font-size: 13px;
+}
+.catalog-review {
+  border-top: 1px solid var(--ygg-border);
+  padding-top: 12px;
+}
+.catalog-review h4 {
+  margin: 14px 0 8px;
+  font-size: 12px;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--ygg-text-muted);
+}
+.catalog-warning {
+  margin: 0 0 8px;
+  padding: 8px 12px;
+  border-left: 3px solid var(--ygg-accent);
+  border-radius: var(--ygg-radius-sm);
+  background: var(--ygg-bg);
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+.catalog-file {
+  margin-bottom: 8px;
+  border: 1px solid var(--ygg-border);
+  border-radius: var(--ygg-radius-md);
+  padding: 8px 12px;
+}
+.catalog-file summary {
+  cursor: pointer;
+  font-size: 12px;
+}
+.catalog-file summary span {
+  margin-left: 8px;
+  color: var(--ygg-text-muted);
+}
+.catalog-file pre {
   max-height: 320px;
   overflow: auto;
-  padding: 8px;
-  border: 1px solid var(--ygg-border);
-  border-radius: 6px;
+  margin: 8px 0 0;
+  padding: 10px;
+  border-radius: var(--ygg-radius-sm);
+  background: var(--ygg-bg);
   white-space: pre-wrap;
   overflow-wrap: anywhere;
   font-size: 12px;
 }
-.catalog-warning {
-  border-left: 3px solid var(--ygg-accent);
-  padding-left: 8px;
-  overflow-wrap: anywhere;
+.catalog-consent {
+  margin-top: 14px;
+  padding: 12px;
+  border: 1px solid var(--ygg-border-strong);
+  border-radius: var(--ygg-radius-md);
 }
-.catalog-role {
-  margin-left: 8px;
+.catalog-consent .catalog-actions {
+  margin: 0;
 }
 .catalog-check {
   display: flex;
   gap: 8px;
   align-items: flex-start;
-  margin: 10px 0;
+  margin: 0 0 12px;
+  font-size: 12px;
+  line-height: 1.5;
+}
+.catalog-check input {
+  margin-top: 3px;
+  accent-color: var(--ygg-accent);
 }
 .catalog-variables {
   margin-bottom: 10px;
@@ -12091,4 +12187,50 @@ textarea.repo-input.mono { font-family: var(--ygg-font-mono); font-size: 12px; }
 .set-block.sync-share-list {
   list-style: none;
   padding-left: 0;
+}
+
+/* Reviewing the Dashboard of a settings file (settings/sections/DashboardImportReview.tsx). */
+.ygg-modal.dash-import {
+  width: 720px;
+  max-width: 92vw;
+}
+.dash-import-widget {
+  border: 1px solid var(--ygg-border);
+  border-radius: var(--ygg-radius-md);
+  padding: 10px 12px;
+}
+.dash-import-head,
+.dash-import-cards li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 6px;
+}
+.dash-import-head select,
+.dash-import-cards select {
+  width: auto;
+  margin-left: auto;
+}
+.dash-import-cards-title {
+  margin: 0;
+  font-size: 12px;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--ygg-text-muted);
+}
+.dash-import-cards {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  font-size: 13px;
+}
+.dash-import-cards small {
+  color: var(--ygg-text-muted);
+}
+.dash-import .catalog-file pre {
+  max-height: 240px;
+}
+.ygg-modal.dash-import > * {
+  flex-shrink: 0;
 }

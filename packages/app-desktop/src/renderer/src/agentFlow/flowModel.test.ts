@@ -1,15 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { AgentFlow, AgentFlowNode } from "../types.js";
-import {
-  addRoleNode,
-  applyAutoCapture,
-  connectCommunication,
-  emptyFlow,
-  forgetAgent,
-  snapshotFlow,
-  teamEdges,
-  teamSaveTarget,
-} from "./flowModel.js";
+import { addRoleNode, applyAutoCapture, connectCommunication, emptyFlow, forgetAgent, snapshotFlow, teamEdges, teamSaveTarget } from "./flowModel.js";
 
 const claude = (id: string, name: string): AgentFlowNode => ({ id, name, position: { x: 0, y: 0 }, harness: { type: "claude" } });
 const flowOf = (nodes: AgentFlowNode[], edges: AgentFlow["edges"] = []): AgentFlow => ({ ...emptyFlow(), nodes, edges });
@@ -102,7 +93,15 @@ describe("teamEdges", () => {
       [claude("a", "A"), claude("b", "B")],
       [{ id: "1", from: "a", to: "b", label: "x" }, { id: "2", from: "a", to: "b" }, { id: "3", from: "a", to: "removed" }],
     );
-    expect(teamEdges(flow)).toEqual([{ from: "a", to: "b" }]);
+    expect(teamEdges(flow)).toEqual([{ from: "a", to: "b", label: "x" }]);
+  });
+
+  it("keeps what a connection says even when an unlabelled one came first", () => {
+    const flow = flowOf(
+      [claude("a", "A"), claude("b", "B")],
+      [{ id: "1", from: "a", to: "b" }, { id: "2", from: "a", to: "b", label: "hands over" }, { id: "3", from: "b", to: "a" }],
+    );
+    expect(teamEdges(flow)).toEqual([{ from: "a", to: "b", label: "hands over" }, { from: "b", to: "a" }]);
   });
 });
 

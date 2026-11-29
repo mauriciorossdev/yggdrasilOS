@@ -67,6 +67,9 @@ type Props = {
   onClearSelection: () => void;
 };
 
+
+/** Fitting leaves room at the bottom for the minimap, which would otherwise sit on top of the last node. */
+const FIT_PADDING = { top: "40px", right: "40px", bottom: "175px", left: "40px" } as const;
 export function AgentFlowCanvas({
   nodes,
   edges,
@@ -156,7 +159,7 @@ export function AgentFlowCanvas({
   const pendingFitRef = useRef(false);
   const fit = useCallback(() => {
     if (!canvasRef.current?.clientWidth) pendingFitRef.current = true;
-    else void instanceRef.current?.fitView({ padding: 0.3, duration: 300 });
+    else void instanceRef.current?.fitView({ padding: FIT_PADDING, duration: 300 });
   }, []);
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -228,6 +231,7 @@ export function AgentFlowCanvas({
           onInit={(instance) => (instanceRef.current = instance)}
           colorMode="dark"
           fitView
+          fitViewOptions={{ padding: FIT_PADDING }}
           minZoom={0.2}
         >
           <Background variant={BackgroundVariant.Dots} gap={16} size={1} color="var(--ygg-border)" />

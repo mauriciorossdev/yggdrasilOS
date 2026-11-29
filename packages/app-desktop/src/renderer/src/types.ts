@@ -674,7 +674,7 @@ export type AgentFlowNode = {
 // `edges` is populated only for auto-captured orchestrator/worker
 // relationships (create_pane's sourcePaneId) — a lighter shape than
 // AgentFlowEdge (no id/label), not the canvas's supervisor concept.
-export type AgentTeamEdge = { from: string; to: string };
+export type AgentTeamEdge = { from: string; to: string; label?: string };
 export type AgentTeam = { id: string; name: string; nodes: AgentFlowNode[]; edges?: AgentTeamEdge[] };
 
 export type AgentFlowEdge = { id: string; from: string; to: string; label?: string };
@@ -811,8 +811,28 @@ export type CatalogPreview = {
   ownedBy: string | null;
 };
 export type CatalogInstalled = { type: CatalogType; id: string; commit: string; installedAt: string };
-export type CatalogResult<T> = { ok: true; value: T } | { ok: false; error: string };
+export type CatalogFailure = { ok: false; error: string; code?: string; params?: Record<string, string | number> };
+export type CatalogResult<T> = { ok: true; value: T } | CatalogFailure;
 export type CatalogVariables = {
   canStore: boolean;
   variables: Array<{ name: string; saved: boolean; inEnvironment: boolean; used: boolean; storable: boolean }>;
 };
+
+export type DashboardImportStatus = "new" | "same" | "different";
+export type DashboardImportPreview = {
+  planId: string;
+  plugins: Array<{
+    id: string;
+    rejected?: string;
+    status: DashboardImportStatus;
+    name: string;
+    permissions: string[];
+    tools: string[];
+    files: Array<{ path: string; text: string | null; size: number }>;
+  }>;
+  instances: Array<{ instanceId: string; pluginId: string; title: string; status: DashboardImportStatus; missingPlugin: boolean }>;
+};
+export type DashboardImportChoices = { accepted: boolean; plugins: Record<string, "mine" | "theirs">; instances: Record<string, "mine" | "theirs"> };
+export type DashboardImportResult =
+  | { ok: true; result: { addedWidgets: string[]; replacedWidgets: string[]; addedCards: number; replacedCards: number } }
+  | { ok: false; error: string };

@@ -4,6 +4,7 @@ import { createVariableStore } from "../catalog/variables.js";
 import { saveCatalogRole } from "../flowTemplates.js";
 import { canStoreSecrets } from "../dashboardStore.js";
 import { projectRootFor, setPaneVariables } from "../terminals.js";
+import { CatalogError } from "../catalog/errors.js";
 import { createCatalogService } from "../catalog/service.js";
 import type { ComponentType } from "../catalog/source.js";
 import { getProject } from "../projects.js";
@@ -28,17 +29,22 @@ export function registerCatalogIpc(): void {
     return root ? variables().envFor(root) : {};
   });
 
-  const answer = async <T>(run: () => Promise<T>): Promise<{ ok: true; value: T } | { ok: false; error: string }> => {
+  type Failure = { ok: false; error: string; code?: string; params?: Record<string, string | number> };
+  const answer = async <T>(run: () => Promise<T>): Promise<{ ok: true; value: T } | Failure> => {
     try {
       return { ok: true, value: await run() };
     } catch (err) {
-      return { ok: false, error: err instanceof Error ? err.message : String(err) };
+      const error = err instanceof Error ? err.message : String(err);
+      if (err instanceof CatalogError) return { ok: false, error, code: err.code, params: err.params };
+      // A request that never got through: no network, a proxy or a timeout.
+      const offline = err instanceof Error && (err.name === "TimeoutError" || /fetch failed/i.test(err.message));
+      return { ok: false, error, ...(offline ? { code: "offline" } : {}) };
     }
   };
   const inProject = <T>(projectId: string, run: (path: string) => Promise<T>) =>
     answer(async () => {
       const project = await getProject(projectId);
-      if (!project) throw new Error("Project not found.");
+      if (!project) throw new CatalogError("noProject", "Project not found.");
       return run(project.path);
     });
 
