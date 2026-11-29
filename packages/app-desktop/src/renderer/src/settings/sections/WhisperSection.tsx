@@ -1,6 +1,8 @@
 import { useEffect, useState } from "react";
 import { ExclamationTriangleIcon } from "@heroicons/react/20/solid";
 import { useI18n } from "../../i18n/index.js";
+import { Button, Input, Select } from "../../ui/index.js";
+import { SettingRow, SettingsGroup } from "../layout.js";
 import type { SttCloudProvider, SttSettings, WhisperBackend, WhisperModelName, WhisperSettings } from "../../types.js";
 
 type Props = {
@@ -104,73 +106,50 @@ export function WhisperSection({ settings, setSettings, sttSettings, setSttSetti
   };
 
   return (
-    <section className="settings-section">
-      <h3>{t("set.whisper.title")}</h3>
-
-      <label>
-        {t("set.whisper.source")}
-        <div className="input-with-button">
-          <button
-            type="button"
-            className={sttSettings.source === "local" ? "active" : ""}
-            onClick={() => setSttSettings({ ...sttSettings, source: "local" })}
-          >
-            {t("set.whisper.sourceLocal")}
-          </button>
-          <button
-            type="button"
-            className={sttSettings.source === "cloud" ? "active" : ""}
-            onClick={() => setSttSettings({ ...sttSettings, source: "cloud" })}
-          >
-            {t("set.whisper.sourceCloud")}
-          </button>
+    <SettingsGroup title={t("set.whisper.title")}>
+      <div className="set-row">
+        <span className="set-label">{t("set.whisper.source")}</span>
+        <div className="set-choices" role="group" aria-label={t("set.whisper.source")}>
+              <Button variant={sttSettings.source === "local" ? "primary" : "secondary"} aria-pressed={sttSettings.source === "local"} onClick={() => setSttSettings({ ...sttSettings, source: "local" })}>
+                {t("set.whisper.sourceLocal")}
+              </Button>
+              <Button variant={sttSettings.source === "cloud" ? "primary" : "secondary"} aria-pressed={sttSettings.source === "cloud"} onClick={() => setSttSettings({ ...sttSettings, source: "cloud" })}>
+                {t("set.whisper.sourceCloud")}
+              </Button>
         </div>
-      </label>
+      </div>
 
       {sttSettings.source === "cloud" && (
         <>
-          <label>
-            {t("set.whisper.provider")}
-            <select
-              value={sttSettings.cloud.provider}
-              onChange={(e) => switchCloudProvider(e.target.value as SttCloudProvider)}
-            >
-              <option value="openai">OpenAI</option>
-              <option value="replicate">Replicate</option>
-              <option value="custom">{t("set.whisper.providerCustom")}</option>
-            </select>
-          </label>
-          <label>
-            {t("set.whisper.baseUrl")}
-            <input
-              type="text"
-              value={sttSettings.cloud.baseUrl}
-              onChange={(e) => setSttSettings({ ...sttSettings, cloud: { ...sttSettings.cloud, baseUrl: e.target.value } })}
-              placeholder="https://…"
-            />
-          </label>
-          <label>
-            {t("set.whisper.model")}
-            <input
-              type="text"
-              value={sttSettings.cloud.model}
-              onChange={(e) => setSttSettings({ ...sttSettings, cloud: { ...sttSettings.cloud, model: e.target.value } })}
-              placeholder="whisper-large-v3-turbo"
-            />
-          </label>
-          <label>
-            {t("set.whisper.apiKey")}
-            <input
-              type="password"
-              value={sttSettings.cloud.apiKey}
-              onChange={(e) => setSttSettings({ ...sttSettings, cloud: { ...sttSettings.cloud, apiKey: e.target.value } })}
-              autoComplete="off"
-            />
-          </label>
+          <SettingRow label={t("set.whisper.provider")}>
+            {(ids) => (
+              <Select {...ids} value={sttSettings.cloud.provider} onChange={(e) => switchCloudProvider(e.target.value as SttCloudProvider)}>
+                <option value="openai">OpenAI</option>
+                <option value="replicate">Replicate</option>
+                <option value="custom">{t("set.whisper.providerCustom")}</option>
+              </Select>
+            )}
+          </SettingRow>
+          <SettingRow label={t("set.whisper.baseUrl")}>
+              {(ids) => <Input {...ids} type="text" value={sttSettings.cloud.baseUrl} onChange={(e) => setSttSettings({ ...sttSettings, cloud: { ...sttSettings.cloud, baseUrl: e.target.value } })} placeholder="https://…" />}
+            </SettingRow>
+          <SettingRow label={t("set.whisper.model")}>
+              {(ids) => <Input {...ids} type="text" value={sttSettings.cloud.model} onChange={(e) => setSttSettings({ ...sttSettings, cloud: { ...sttSettings.cloud, model: e.target.value } })} placeholder="whisper-large-v3-turbo" />}
+            </SettingRow>
+          <SettingRow label={t("set.whisper.apiKey")}>
+            {(ids) => (
+              <Input
+                {...ids}
+                type="password"
+                value={sttSettings.cloud.apiKey}
+                onChange={(e) => setSttSettings({ ...sttSettings, cloud: { ...sttSettings.cloud, apiKey: e.target.value } })}
+                autoComplete="off"
+              />
+            )}
+          </SettingRow>
           {!sttSettings.cloud.apiKey && (
-            <p className="provider-warning">
-              <ExclamationTriangleIcon className="hero-icon" />{" "}
-              {t("set.whisper.noApiKey")}
+            <p className="set-block provider-warning">
+              <ExclamationTriangleIcon className="hero-icon" /> {t("set.whisper.noApiKey")}
             </p>
           )}
         </>
@@ -178,84 +157,65 @@ export function WhisperSection({ settings, setSettings, sttSettings, setSttSetti
 
       {sttSettings.source === "local" && (
         <>
-          <label>
-            {t("set.whisper.backend")}
-            <div className="input-with-button">
-              <button
-                type="button"
-                className={settings.backend === "cpu" ? "active" : ""}
-                onClick={() => void switchBackend("cpu")}
-              >
+          <div className="set-row">
+            <div className="set-row-text">
+              <span className="set-label">{t("set.whisper.backend")}</span>
+              <p className="set-hint">{t("set.whisper.backendHint")}</p>
+            </div>
+            <div className="set-choices" role="group" aria-label={t("set.whisper.backend")}>
+              <Button variant={settings.backend === "cpu" ? "primary" : "secondary"} aria-pressed={settings.backend === "cpu"} onClick={() => void switchBackend("cpu")}>
                 CPU
-              </button>
-              <button
-                type="button"
-                className={settings.backend === "gpu" ? "active" : ""}
-                onClick={() => void switchBackend("gpu")}
-              >
+              </Button>
+              <Button variant={settings.backend === "gpu" ? "primary" : "secondary"} aria-pressed={settings.backend === "gpu"} onClick={() => void switchBackend("gpu")}>
                 GPU
-              </button>
+              </Button>
             </div>
-          </label>
+          </div>
           {settings.backend === "gpu" && !bundledBackends.gpu && (
-            <p className="provider-warning">
-              <ExclamationTriangleIcon className="hero-icon" />{" "}
-              {t("set.whisper.noGpu")}
+            <p className="set-block provider-warning">
+              <ExclamationTriangleIcon className="hero-icon" /> {t("set.whisper.noGpu")}
             </p>
           )}
-          <p className="muted">
-            {t("set.whisper.backendHint")}
-          </p>
-
-          <label>
-            {t("set.whisper.serverPath")}
-            <div className="input-with-button">
-              <input
-                type="text"
-                value={settings.binaryPath}
-                onChange={(e) => setSettings({ ...settings, binaryPath: e.target.value })}
-                placeholder={t("set.whisper.serverPathPlaceholder")}
-              />
-              <button type="button" onClick={() => void pickBinary()}>
-                {t("set.whisper.browse")}
-              </button>
-            </div>
-          </label>
-          <p className="muted">
-            {t("set.whisper.serverHintA")} <code>whisper-server</code>
-            {t("set.whisper.serverHintB")} <code>whisper-cli</code>.
-          </p>
+          <SettingRow
+            stacked
+            label={t("set.whisper.serverPath")}
+            hint={t("set.whisper.serverHint")}
+          >
+            {(ids) => (
+              <div className="set-path">
+                <Input
+                  {...ids}
+                  type="text"
+                  value={settings.binaryPath}
+                  onChange={(e) => setSettings({ ...settings, binaryPath: e.target.value })}
+                  placeholder={t("set.whisper.serverPathPlaceholder")}
+                />
+                <Button onClick={() => void pickBinary()}>{t("set.whisper.browse")}</Button>
+              </div>
+            )}
+          </SettingRow>
           {!settings.binaryPath && (
-            <p className="provider-warning">
-              <ExclamationTriangleIcon className="hero-icon" />{" "}
-              {t("set.whisper.noBinary")}
+            <p className="set-block provider-warning">
+              <ExclamationTriangleIcon className="hero-icon" /> {t("set.whisper.noBinary")}
             </p>
           )}
+          <SettingRow stacked label={t("set.whisper.modelsFolder")}>
+              {(ids) => <Input {...ids} type="text" value={settings.modelsDir} onChange={(e) => setSettings({ ...settings, modelsDir: e.target.value })} />}
+            </SettingRow>
+          <SettingRow label={t("set.whisper.language")}>
+            {(ids) => (
+              <Select {...ids} value={settings.language} onChange={(e) => setSettings({ ...settings, language: e.target.value })}>
+                {LANGUAGES.map((l) => (
+                  <option key={l.code} value={l.code}>
+                    {l.code === "auto" ? t("set.whisper.autoDetect") : l.label}
+                  </option>
+                ))}
+              </Select>
+            )}
+          </SettingRow>
 
-          <label>
-            {t("set.whisper.modelsFolder")}
-            <input
-              type="text"
-              value={settings.modelsDir}
-              onChange={(e) => setSettings({ ...settings, modelsDir: e.target.value })}
-            />
-          </label>
-
-          <label>
-            {t("set.whisper.language")}
-            <select value={settings.language} onChange={(e) => setSettings({ ...settings, language: e.target.value })}>
-              {LANGUAGES.map((l) => (
-                <option key={l.code} value={l.code}>
-                  {l.code === "auto" ? t("set.whisper.autoDetect") : l.label}
-                </option>
-              ))}
-            </select>
-          </label>
-
-          <div className="whisper-models">
-            <p className="muted">
-              {t("set.whisper.modelHint")}
-            </p>
+          <div className="set-block whisper-models">
+            <p className="set-hint">{t("set.whisper.modelHint")}</p>
             {availableModels.map((name) => {
               const isDownloaded = downloaded.has(name);
               const progress = downloadProgress[name];
@@ -274,13 +234,13 @@ export function WhisperSection({ settings, setSettings, sttSettings, setSttSetti
                   {progress !== undefined ? (
                     <span className="muted">{t("set.whisper.downloading", { pct: Math.round(progress * 100) })}</span>
                   ) : isDownloaded ? (
-                    <button type="button" onClick={() => void remove(name)}>
+                    <Button size="sm" onClick={() => void remove(name)}>
                       {t("set.whisper.delete")}
-                    </button>
+                    </Button>
                   ) : (
-                    <button type="button" onClick={() => void download(name)}>
+                    <Button size="sm" onClick={() => void download(name)}>
                       {t("set.whisper.download")}
-                    </button>
+                    </Button>
                   )}
                 </div>
               );
@@ -288,6 +248,6 @@ export function WhisperSection({ settings, setSettings, sttSettings, setSttSetti
           </div>
         </>
       )}
-    </section>
+    </SettingsGroup>
   );
 }

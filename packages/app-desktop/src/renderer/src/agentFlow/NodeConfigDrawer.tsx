@@ -263,6 +263,7 @@ export function NodeConfigDrawer({
                   value={claude.initialPrompt ?? ""}
                   onChange={(v) => setHarness({ ...claude, initialPrompt: v })}
                   onCreateRoleNode={onCreateRoleNode}
+                  system={{ value: claude.systemPromptAppend ?? "", onChange: (v) => setHarness({ ...claude, systemPromptAppend: v || undefined }) }}
                 />
                 <label>
                   {t("flow.drawer.systemPrompt")}
@@ -477,6 +478,7 @@ export function NodeConfigDrawer({
                   value={omp.initialPrompt ?? ""}
                   onChange={(v) => setHarness({ ...omp, initialPrompt: v })}
                   onCreateRoleNode={onCreateRoleNode}
+                  system={{ value: omp.systemPromptAppend ?? "", onChange: (v) => setHarness({ ...omp, systemPromptAppend: v || undefined }) }}
                 />
                 <label>
                   {t("flow.drawer.systemPrompt")}

@@ -1,5 +1,7 @@
 import { useEffect, useState } from "react";
 import { useI18n } from "../../i18n/index.js";
+import { Button, Input } from "../../ui/index.js";
+import { SettingRow, SettingsGroup } from "../layout.js";
 import type { DetectedIde, IdeSettings } from "../../types.js";
 
 type Props = {
@@ -48,106 +50,93 @@ export function IdeSection({ ideSettings, setIdeSettings }: Props) {
   };
 
   return (
-    <section className="settings-section">
-      <h3>IDE</h3>
-      <p className="muted">
-        {t("set.ide.intro")}
-      </p>
-
-      <label>
-        {t("set.ide.search")}
-        <input
-          type="text"
-          value={query}
-          onChange={(e) => setQuery(e.target.value)}
-          placeholder={t("set.ide.filterPh")}
-        />
-      </label>
-
-      {detectError && <p className="error">{detectError}</p>}
-
-      <div className="ide-option-list">
-        {detected === null && !detectError && <p className="muted">{t("set.ide.detecting")}</p>}
-        {filtered.map((ide) => (
-          <label key={ide.id} className={`ide-option-row ${!ide.installed ? "disabled" : ""}`}>
-            <input
-              type="radio"
-              name="ide-configured"
-              checked={ideSettings.configuredId === ide.id}
-              disabled={!ide.installed}
-              onChange={() => setIdeSettings({ ...ideSettings, configuredId: ide.id })}
-            />
-            {ide.label}
-            <span className={`ide-option-status ${ide.installed ? "installed" : ""}`}>
-              {ide.installed ? t("set.ide.installed") : t("set.ide.notFound")}
-            </span>
-          </label>
-        ))}
-        {detected !== null && filtered.length === 0 && <p className="muted">{t("set.ide.noMatch", { query })}</p>}
-      </div>
-
-      <label className="ide-option-row">
-        <input
-          type="radio"
-          name="ide-configured"
-          checked={ideSettings.configuredId === "custom"}
-          onChange={() => setIdeSettings({ ...ideSettings, configuredId: "custom" })}
-        />
-        {t("set.ide.custom")}
-      </label>
-
-      {ideSettings.configuredId === "custom" && (
-        <>
-          <label>
-            {t("set.ide.label")}
-            <input
-              type="text"
-              value={ideSettings.customLabel ?? ""}
-              onChange={(e) => setIdeSettings({ ...ideSettings, customLabel: e.target.value })}
-              placeholder={t("set.ide.labelPh")}
-            />
-          </label>
-          <label>
-            {window.yggdrasil.platform === "darwin" ? t("set.ide.exeApp") : t("set.ide.exe")}
-            <div className="input-with-button">
+    <>
+      <SettingsGroup title={t("set.ide.groupButton")} intro={t("set.ide.intro")}>
+        <div className="set-block">
+          <Input type="text" aria-label={t("set.ide.search")} value={query} onChange={(e) => setQuery(e.target.value)} placeholder={t("set.ide.filterPh")} />
+          {detectError && <p className="error">{detectError}</p>}
+          <div className="ide-option-list">
+            {detected === null && !detectError && <p className="muted">{t("set.ide.detecting")}</p>}
+            {filtered.map((ide) => (
+              <label key={ide.id} className={`ide-option-row ${!ide.installed ? "disabled" : ""}`}>
+                <input
+                  type="radio"
+                  name="ide-configured"
+                  checked={ideSettings.configuredId === ide.id}
+                  disabled={!ide.installed}
+                  onChange={() => setIdeSettings({ ...ideSettings, configuredId: ide.id })}
+                />
+                {ide.label}
+                <span className={`ide-option-status ${ide.installed ? "installed" : ""}`}>
+                  {ide.installed ? t("set.ide.installed") : t("set.ide.notFound")}
+                </span>
+              </label>
+            ))}
+            {detected !== null && filtered.length === 0 && <p className="muted">{t("set.ide.noMatch", { query })}</p>}
+            <label className="ide-option-row">
               <input
-                type="text"
-                value={ideSettings.customPath ?? ""}
-                onChange={(e) => setIdeSettings({ ...ideSettings, customPath: e.target.value })}
-                placeholder={t("set.ide.pathPh")}
+                type="radio"
+                name="ide-configured"
+                checked={ideSettings.configuredId === "custom"}
+                onChange={() => setIdeSettings({ ...ideSettings, configuredId: "custom" })}
               />
-              <button type="button" onClick={() => void pickCustomPath()}>
-                {t("set.ide.browse")}
-              </button>
-            </div>
-          </label>
-        </>
-      )}
-
-      <h3>Blender</h3>
-      <p className="muted">
-        {t("set.ide.blenderHelp")}
-        {detectedBlender
-          ? t("set.ide.blenderFound", { path: detectedBlender })
-          : detectedBlender === null
-            ? t("set.ide.blenderNone")
-            : ""}
-        .
-      </p>
-      <label>
-        {window.yggdrasil.platform === "darwin" ? t("set.ide.blenderExeApp") : t("set.ide.blenderExe")}
-        <div className="input-with-button">
-          <input
-            type="text"
-            value={ideSettings.blenderPath ?? ""}
-            onChange={(e) => setIdeSettings({ ...ideSettings, blenderPath: e.target.value || undefined })}
-            placeholder={t("set.ide.autodetect")}
-          />
-          <button type="button" onClick={() => void pickBlenderPath()}>
-            {t("set.ide.browse")}
-          </button>
+              {t("set.ide.custom")}
+            </label>
+          </div>
         </div>
-      </label>
-    </section>
+
+        {ideSettings.configuredId === "custom" && (
+          <>
+            <SettingRow label={t("set.ide.label")}>
+              {(ids) => (
+                <Input
+                  {...ids}
+                  type="text"
+                  value={ideSettings.customLabel ?? ""}
+                  onChange={(e) => setIdeSettings({ ...ideSettings, customLabel: e.target.value })}
+                  placeholder={t("set.ide.labelPh")}
+                />
+              )}
+            </SettingRow>
+            <SettingRow label={window.yggdrasil.platform === "darwin" ? t("set.ide.exeApp") : t("set.ide.exe")}>
+              {(ids) => (
+                <div className="set-path">
+                  <Input
+                    {...ids}
+                    type="text"
+                    value={ideSettings.customPath ?? ""}
+                    onChange={(e) => setIdeSettings({ ...ideSettings, customPath: e.target.value })}
+                    placeholder={t("set.ide.pathPh")}
+                  />
+                  <Button onClick={() => void pickCustomPath()}>{t("set.ide.browse")}</Button>
+                </div>
+              )}
+            </SettingRow>
+          </>
+        )}
+      </SettingsGroup>
+
+      <SettingsGroup title="Blender">
+        <SettingRow
+          label={window.yggdrasil.platform === "darwin" ? t("set.ide.blenderExeApp") : t("set.ide.blenderExe")}
+          hint={`${t("set.ide.blenderHelp")}${
+            detectedBlender ? t("set.ide.blenderFound", { path: detectedBlender }) : detectedBlender === null ? t("set.ide.blenderNone") : ""
+          }.`}
+        >
+          {(ids) => (
+            <div className="set-path">
+              <Input
+                {...ids}
+                type="text"
+                value={ideSettings.blenderPath ?? ""}
+                onChange={(e) => setIdeSettings({ ...ideSettings, blenderPath: e.target.value || undefined })}
+                placeholder={t("set.ide.autodetect")}
+              />
+              <Button onClick={() => void pickBlenderPath()}>{t("set.ide.browse")}</Button>
+            </div>
+          )}
+        </SettingRow>
+      </SettingsGroup>
+    </>
   );
 }

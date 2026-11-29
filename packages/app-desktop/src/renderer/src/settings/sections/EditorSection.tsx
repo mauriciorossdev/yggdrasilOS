@@ -1,5 +1,7 @@
 import { useEffect, useState } from "react";
 import { updateEditorPrefs, useEditorPrefs } from "../../files/editorPrefs.js";
+import { Input, Select } from "../../ui/index.js";
+import { SettingRow, SettingsGroup, Switch } from "../layout.js";
 import { fetchLspStatus, type LspStatus } from "../../files/lsp/status.js";
 import { useI18n, type MessageKey } from "../../i18n/index.js";
 
@@ -23,78 +25,75 @@ export function EditorSection() {
     if (inProject) void fetchLspStatus().then(setLsp);
   }, [inProject]);
   return (
-    <section className="settings-section">
-      <h3>{t("set.editor.title")}</h3>
-      <p className="muted">{t("set.editor.intro")}</p>
-      <label>
-        {t("set.editor.fontSize")}
-        <input
-          type="number"
-          min={8}
-          max={32}
-          value={prefs.fontSize}
-          onChange={(e) => {
-            const size = Number(e.target.value);
-            if (size >= 8 && size <= 32) updateEditorPrefs({ fontSize: size });
-          }}
-        />
-      </label>
-      <label>
-        {t("set.editor.tabSize")}
-        <select value={prefs.tabSize} onChange={(e) => updateEditorPrefs({ tabSize: Number(e.target.value) })}>
-          {TAB_SIZES.map((size) => (
-            <option key={size} value={size}>
-              {size}
-            </option>
-          ))}
-        </select>
-      </label>
-      <p className="muted">{t("set.editor.tabSizeHelp")}</p>
-      <label className="settings-check">
-        <input type="checkbox" checked={prefs.wordWrap} onChange={(e) => updateEditorPrefs({ wordWrap: e.target.checked })} />
-        {t("set.editor.wordWrap")}
-      </label>
-      <label className="settings-check">
-        <input type="checkbox" checked={prefs.minimap} onChange={(e) => updateEditorPrefs({ minimap: e.target.checked })} />
-        {t("set.editor.minimap")}
-      </label>
-      <label className="settings-check">
-        <input type="checkbox" checked={prefs.formatOnSave} onChange={(e) => updateEditorPrefs({ formatOnSave: e.target.checked })} />
-        {t("set.editor.formatOnSave")}
-      </label>
-      <p className="muted">{t("set.editor.formatOnSaveHelp")}</p>
-      <label className="settings-check">
-        <input type="checkbox" checked={prefs.fixOnSave} onChange={(e) => updateEditorPrefs({ fixOnSave: e.target.checked })} />
-        {t("set.editor.fixOnSave")}
-      </label>
-      {lsp && (
-        <>
-          <h3>{t("set.editor.lsp.title")}</h3>
-          <p className="muted">{t("set.editor.lsp.intro")}</p>
-          <label className="settings-check">
-            <input
-              type="checkbox"
-              checked={lsp.trusted}
+    <>
+      <SettingsGroup title={t("set.editor.groupView")} intro={t("set.editor.intro")}>
+        <SettingRow label={t("set.editor.fontSize")}>
+          {(ids) => (
+            <Input
+              {...ids}
+              type="number"
+              className="set-number"
+              min={8}
+              max={32}
+              value={prefs.fontSize}
               onChange={(e) => {
-                const trusted = e.target.checked;
-                void window.yggdrasil.lsp.setTrusted(trusted).then(() => fetchLspStatus().then(setLsp));
+                const size = Number(e.target.value);
+                if (size >= 8 && size <= 32) updateEditorPrefs({ fontSize: size });
               }}
             />
-            {t("set.editor.lsp.trust")}
-          </label>
-          <p className="muted">{t("set.editor.lsp.trustHelp")}</p>
+          )}
+        </SettingRow>
+        <SettingRow label={t("set.editor.tabSize")} hint={t("set.editor.tabSizeHelp")}>
+          {(ids) => (
+            <Select {...ids} className="set-number" value={prefs.tabSize} onChange={(e) => updateEditorPrefs({ tabSize: Number(e.target.value) })}>
+              {TAB_SIZES.map((size) => (
+                <option key={size} value={size}>
+                  {size}
+                </option>
+              ))}
+            </Select>
+          )}
+        </SettingRow>
+        <SettingRow label={t("set.editor.wordWrap")}>
+          {(ids) => <Switch {...ids} checked={prefs.wordWrap} onChange={(wordWrap) => updateEditorPrefs({ wordWrap })} />}
+        </SettingRow>
+        <SettingRow label={t("set.editor.minimap")}>
+          {(ids) => <Switch {...ids} checked={prefs.minimap} onChange={(minimap) => updateEditorPrefs({ minimap })} />}
+        </SettingRow>
+      </SettingsGroup>
+
+      <SettingsGroup title={t("set.editor.groupSave")}>
+        <SettingRow label={t("set.editor.formatOnSave")} hint={t("set.editor.formatOnSaveHelp")}>
+          {(ids) => <Switch {...ids} checked={prefs.formatOnSave} onChange={(formatOnSave) => updateEditorPrefs({ formatOnSave })} />}
+        </SettingRow>
+        <SettingRow label={t("set.editor.fixOnSave")}>
+          {(ids) => <Switch {...ids} checked={prefs.fixOnSave} onChange={(fixOnSave) => updateEditorPrefs({ fixOnSave })} />}
+        </SettingRow>
+      </SettingsGroup>
+
+      {lsp && (
+        <SettingsGroup title={t("set.editor.lsp.title")} intro={t("set.editor.lsp.intro")}>
+          <SettingRow label={t("set.editor.lsp.trust")} hint={t("set.editor.lsp.trustHelp")}>
+            {(ids) => (
+              <Switch
+                {...ids}
+                checked={lsp.trusted}
+                onChange={(trusted) => void window.yggdrasil.lsp.setTrusted(trusted).then(() => fetchLspStatus().then(setLsp))}
+              />
+            )}
+          </SettingRow>
           {lsp.servers
             .filter((s) => s.status !== "notApplicable")
             .map((s) => (
-              <div key={s.id} className="lsp-trust-row">
+              <div key={s.id} className="set-block lsp-trust-row">
                 <code>{s.id}</code>
                 <span>{s.error ? t("set.editor.lsp.failed") : t(STATUS_LABEL[s.status])}</span>
                 {(s.status === "missing" || s.error) && s.installHint && <code className="muted">{s.installHint}</code>}
                 {s.error && <span className="muted lsp-trust-error" title={s.error}>{s.error}</span>}
               </div>
             ))}
-        </>
+        </SettingsGroup>
       )}
-    </section>
+    </>
   );
 }

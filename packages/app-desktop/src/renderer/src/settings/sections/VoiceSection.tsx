@@ -1,5 +1,7 @@
 import { useEffect, useState } from "react";
 import { useI18n } from "../../i18n/index.js";
+import { Input, Select } from "../../ui/index.js";
+import { SettingRow, SettingsGroup, Switch } from "../layout.js";
 import type { TtsSettings } from "../../types.js";
 
 // Confirmed preset voice_ids for Replicate's minimax/speech-2.8-turbo model
@@ -61,72 +63,61 @@ export function VoiceSection() {
   };
 
   return (
-    <section className="settings-section">
-      <h3>{t("set.voice.title")}</h3>
-      <p className="muted">
-        {t("set.voice.intro")}
-      </p>
-
-      {error && <p className="error">{error}</p>}
-      {!settings && !error && <p className="muted">{t("set.voice.loading")}</p>}
-
+    <SettingsGroup title={t("set.voice.title")} intro={t("set.voice.intro")}>
+      {error && <p className="set-block error">{error}</p>}
+      {!settings && !error && <p className="set-block muted">{t("set.voice.loading")}</p>}
       {settings && (
         <>
-          <label className="settings-check">
-            <input
-              type="checkbox"
-              checked={settings.enabled}
-              disabled={saving}
-              onChange={(e) => void save({ ...settings, enabled: e.target.checked })}
-            />
-            {t("set.voice.enable")}
-          </label>
-
-          <label>
-            {t("set.voice.voice")}
-            <select
-              value={PRESET_VOICES.includes(settings.voiceId) ? settings.voiceId : ""}
-              disabled={saving || !settings.enabled}
-              onChange={(e) => {
-                if (e.target.value) void save({ ...settings, voiceId: e.target.value });
-              }}
-            >
-              <option value="">
-                {settings.voiceId && !PRESET_VOICES.includes(settings.voiceId) ? t("set.voice.customBelow") : t("set.voice.default")}
-              </option>
-              {PRESET_VOICES.map((v) => (
-                <option key={v} value={v}>
-                  {v}
+          <SettingRow label={t("set.voice.enable")}>
+            {(ids) => <Switch {...ids} checked={settings.enabled} onChange={(enabled) => void save({ ...settings, enabled })} />}
+          </SettingRow>
+          <SettingRow label={t("set.voice.voice")}>
+            {(ids) => (
+              <Select
+                {...ids}
+                value={PRESET_VOICES.includes(settings.voiceId) ? settings.voiceId : ""}
+                disabled={saving || !settings.enabled}
+                onChange={(e) => {
+                  if (e.target.value) void save({ ...settings, voiceId: e.target.value });
+                }}
+              >
+                <option value="">
+                  {settings.voiceId && !PRESET_VOICES.includes(settings.voiceId) ? t("set.voice.customBelow") : t("set.voice.default")}
                 </option>
-              ))}
-            </select>
-          </label>
-          <label>
-            {t("set.voice.voiceId")}
-            <input
-              type="text"
-              value={settings.voiceId}
-              placeholder="Spanish_FrankLady"
-              disabled={saving || !settings.enabled}
-              onChange={(e) => void save({ ...settings, voiceId: e.target.value })}
-            />
-          </label>
-
-          <label>
-            Replicate API token (REPLICATE_API_TOKEN)
-            <input
-              type="password"
-              value={settings.apiToken}
-              placeholder={t("set.voice.tokenPlaceholder")}
-              disabled={saving || !settings.enabled}
-              onChange={(e) => void save({ ...settings, apiToken: e.target.value })}
-            />
-          </label>
-          <p className="muted">
-            {t("set.voice.tokenHint")}
-          </p>
+                {PRESET_VOICES.map((v) => (
+                  <option key={v} value={v}>
+                    {v}
+                  </option>
+                ))}
+              </Select>
+            )}
+          </SettingRow>
+          <SettingRow label="Voice id" hint={t("set.voice.voiceId")}>
+            {(ids) => (
+              <Input
+                {...ids}
+                type="text"
+                value={settings.voiceId}
+                placeholder="Spanish_FrankLady"
+                disabled={saving || !settings.enabled}
+                onChange={(e) => void save({ ...settings, voiceId: e.target.value })}
+              />
+            )}
+          </SettingRow>
+          <SettingRow label="Replicate API token" hint={t("set.voice.tokenHint")}>
+            {(ids) => (
+              <Input
+                {...ids}
+                type="password"
+                value={settings.apiToken}
+                placeholder={t("set.voice.tokenPlaceholder")}
+                disabled={saving || !settings.enabled}
+                onChange={(e) => void save({ ...settings, apiToken: e.target.value })}
+              />
+            )}
+          </SettingRow>
         </>
       )}
-    </section>
+    </SettingsGroup>
   );
 }

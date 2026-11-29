@@ -3532,17 +3532,131 @@ body {
   cursor: not-allowed;
 }
 
-.settings-view {
-  min-width: 80vw;
-  height: 80vh;
-  max-height: 80vh;
+/* Settings takes the window below the title bar (settings/SettingsView.tsx). */
+.settings-screen {
+  position: fixed;
+  inset: 36px 0 0 0;
+  z-index: 10;
   display: flex;
   flex-direction: column;
-  /* .modal's own overflow-y:auto would scroll the whole modal (header
-     included) — settings-body's children (nav/panel) scroll independently
-     instead, so the header/nav stay put while only the long panel content
-     (or, in principle, a long nav list) moves. */
-  overflow: hidden;
+  background: var(--ygg-bg);
+}
+
+.settings-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 10px 16px;
+  border-bottom: 1px solid var(--ygg-border);
+}
+
+.settings-head h2 {
+  margin: 0;
+  font-size: 14px;
+}
+
+.settings-screen > .error,
+.settings-screen > .banner,
+.settings-screen > .muted {
+  margin: 8px 16px 0;
+}
+
+.settings-screen .settings-nav {
+  width: 220px;
+  padding: 12px;
+  background: var(--ygg-sidebar);
+}
+
+.settings-column {
+  max-width: 720px;
+  margin: 0 auto;
+  padding: 24px 24px 40px;
+}
+
+.settings-title {
+  margin: 0 0 20px;
+  font-family: var(--ygg-font-serif);
+  font-size: 24px;
+}
+
+.settings-screen .settings-unsaved {
+  padding: 8px 16px;
+  margin: 0;
+  border-top: 1px solid var(--ygg-border);
+}
+
+.set-group {
+  margin-bottom: 24px;
+}
+
+.set-card.ygg-card {
+  gap: 0;
+  padding: 0 16px;
+}
+
+.set-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px 24px;
+  padding: 14px 0;
+}
+
+.set-row + .set-row {
+  border-top: 1px solid var(--ygg-border);
+}
+
+.set-row-text {
+  flex: 1 1 260px;
+}
+
+.set-row-text label {
+  font-size: 13px;
+  color: var(--ygg-text);
+}
+
+.set-row-text p {
+  margin: 3px 0 0;
+  font-size: 12px;
+  line-height: 1.45;
+  color: var(--ygg-text-muted);
+}
+
+.set-row-control {
+  flex: 0 1 240px;
+  margin-left: auto;
+  display: flex;
+  justify-content: flex-end;
+}
+
+.set-switch {
+  width: 36px;
+  height: 20px;
+  padding: 2px;
+  border: 1px solid var(--ygg-border-strong);
+  border-radius: 10px;
+  background: var(--ygg-border);
+  cursor: pointer;
+}
+
+.set-switch span {
+  display: block;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: var(--ygg-text);
+  transition: transform 0.12s;
+}
+
+.set-switch[aria-checked="true"] {
+  background: var(--ygg-accent);
+  border-color: var(--ygg-accent);
+}
+
+.set-switch[aria-checked="true"] span {
+  transform: translateX(16px);
+  background: var(--ygg-accent-fg);
 }
 
 .settings-gateway-url {
@@ -5616,6 +5730,57 @@ body {
   flex-direction: column;
   gap: 16px;
   overflow-y: auto;
+}
+
+/* The sidebar scrolls down, never sideways: long names wrap and form controls take the width they have. */
+.agent-flow-sidebar > * {
+  min-width: 0;
+}
+.agent-flow-sidebar select,
+.agent-flow-sidebar input[type="text"],
+.agent-flow-sidebar textarea {
+  max-width: 100%;
+  min-width: 0;
+}
+.agent-flow-sidebar textarea {
+  resize: vertical;
+}
+.agent-flow-sidebar .flow-connections-list {
+  list-style: none;
+  margin: 0 0 8px;
+  padding: 0;
+}
+.agent-flow-sidebar .flow-connection-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.agent-flow-sidebar .flow-connection-row span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.agent-flow-sidebar .flow-connection-form {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.agent-flow-sidebar .flow-connection-form > * {
+  width: 100%;
+}
+.agent-flow-sidebar .user-mcp-list label {
+  flex-wrap: wrap;
+}
+.agent-flow-sidebar .user-mcp-list span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.agent-flow-sidebar .agent-template-chip {
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+.agent-flow-sidebar .agent-template-chip-group {
+  max-width: 100%;
 }
 
 /* Terminal Canvas view (TerminalCanvasView.tsx / TerminalFlowNode.tsx) —
@@ -11605,3 +11770,325 @@ textarea.repo-input.mono { font-family: var(--ygg-font-mono); font-size: 12px; }
 /* A small card has no room for the age next to the title: it goes on its own line. */
 .dash-card.dash-size-s .dash-card-head { flex-wrap: wrap; row-gap: 0; padding-top: 2px; padding-bottom: 0; }
 .dash-card.dash-size-s .dash-card-meta { order: 1; flex-basis: 100%; margin: -4px 0 0; padding: 0; line-height: 1.2; }
+
+/* Component catalogue (catalog/CatalogModal.tsx). Above Settings, which is itself an overlay. */
+.catalog-overlay {
+  z-index: 60;
+}
+.modal.catalog-modal {
+  width: 980px;
+  height: 80vh;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+.catalog-filters {
+  display: flex;
+  gap: 8px;
+  margin: 8px 0;
+}
+.catalog-filters input {
+  flex: 1;
+}
+.catalog-filters button[aria-pressed="true"] {
+  border-color: var(--ygg-accent);
+}
+.catalog-body {
+  display: grid;
+  grid-template-columns: 280px 1fr;
+  gap: 12px;
+  min-height: 0;
+  flex: 1;
+}
+.catalog-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  overflow-y: auto;
+}
+.catalog-list button {
+  background: transparent;
+  color: inherit;
+  border: 1px solid var(--ygg-border);
+  border-radius: 6px;
+  padding: 6px 8px;
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  width: 100%;
+  margin-bottom: 4px;
+  text-align: left;
+}
+.catalog-list button[aria-current="true"] {
+  border-color: var(--ygg-accent);
+  background: var(--ygg-accent-soft);
+}
+.catalog-detail {
+  min-width: 0;
+  overflow-y: auto;
+  padding-right: 6px;
+}
+.catalog-description {
+  white-space: pre-wrap;
+  max-height: 120px;
+  overflow-y: auto;
+}
+.catalog-review pre {
+  max-height: 320px;
+  overflow: auto;
+  padding: 8px;
+  border: 1px solid var(--ygg-border);
+  border-radius: 6px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font-size: 12px;
+}
+.catalog-warning {
+  border-left: 3px solid var(--ygg-accent);
+  padding-left: 8px;
+  overflow-wrap: anywhere;
+}
+.catalog-role {
+  margin-left: 8px;
+}
+.catalog-check {
+  display: flex;
+  gap: 8px;
+  align-items: flex-start;
+  margin: 10px 0;
+}
+.catalog-variables {
+  margin-bottom: 10px;
+  padding-bottom: 8px;
+  border-bottom: 1px solid var(--ygg-border);
+}
+.catalog-variable {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+  margin: 6px 0;
+}
+.catalog-variable input {
+  flex: 1;
+  min-width: 160px;
+}
+.agent-template-chip-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+}
+.agent-template-chip-delete {
+  background: none;
+  border: 0;
+  color: var(--ygg-text-muted);
+  cursor: pointer;
+  padding: 2px 4px;
+  font-size: 11px;
+}
+.agent-template-chip-delete:hover {
+  color: var(--ygg-danger);
+}
+
+/* Settings rows (settings/layout.tsx): blocks that aren't a name and a control. */
+.settings-screen input[type="checkbox"],
+.settings-screen input[type="radio"] {
+  accent-color: var(--ygg-accent);
+}
+.set-group-intro {
+  margin: 0 0 8px;
+  font-size: 12px;
+  color: var(--ygg-text-muted);
+}
+.set-block {
+  padding: 14px 0;
+}
+.set-row + .set-block,
+.set-block + .set-row,
+.set-block + .set-block {
+  border-top: 1px solid var(--ygg-border);
+}
+.set-block.appearance-presets {
+  margin: 0;
+}
+.set-block .ide-option-list {
+  margin-top: 10px;
+}
+.set-color,
+.set-path {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  width: 100%;
+}
+.set-color input[type="color"] {
+  width: 36px;
+  height: 30px;
+  padding: 0;
+  border: 1px solid var(--ygg-border-strong);
+  border-radius: var(--ygg-radius-sm);
+  background: none;
+}
+.set-color .ygg-input {
+  width: 96px;
+}
+.set-row-control .set-number {
+  width: 88px;
+}
+.set-actions {
+  margin-bottom: 24px;
+}
+.settings-screen .ide-option-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.settings-screen .ide-option-status {
+  margin-left: auto;
+}
+.set-row-control:has(.set-path) {
+  flex-basis: 360px;
+}
+.set-row[data-stacked] .set-row-text,
+.set-row[data-stacked] .set-row-control {
+  flex-basis: 100%;
+}
+.set-row-control > textarea {
+  resize: vertical;
+  font-family: var(--ygg-font-mono);
+}
+.set-label {
+  font-size: 13px;
+  color: var(--ygg-text);
+}
+.set-hint {
+  margin: 3px 0 8px;
+  font-size: 12px;
+  line-height: 1.45;
+  color: var(--ygg-text-muted);
+}
+.set-block.muted,
+.set-block.error,
+.set-block.provider-warning {
+  margin: 0;
+  font-size: 12px;
+}
+.set-choices {
+  display: flex;
+  gap: 6px;
+  margin-left: auto;
+}
+.set-toolbar {
+  display: flex;
+  gap: 8px;
+  margin-bottom: 16px;
+}
+.set-toolbar .ygg-input {
+  flex: 1;
+}
+.settings-screen .user-mcp-picker select {
+  padding: 8px 12px;
+  background: var(--ygg-surface);
+  border: 1px solid var(--ygg-border-strong);
+  border-radius: var(--ygg-radius-md);
+  color: var(--ygg-text);
+  font: inherit;
+  font-size: 13px;
+}
+.settings-screen .mcp-add-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.settings-screen .mcp-card {
+  background: var(--ygg-surface);
+  border-radius: var(--ygg-radius-lg);
+}
+.set-group-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 8px;
+}
+.set-group-head h3 {
+  margin: 0;
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--ygg-text-muted);
+}
+.kit-settings .set-block.muted,
+.kit-settings .set-block.provider-warning {
+  margin: 0;
+  font-size: 12px;
+}
+.kit-settings .set-block.provider-scope,
+.kit-settings .set-block.provider-card-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+}
+.kit-settings .set-block > summary {
+  cursor: pointer;
+  font-size: 12px;
+  color: var(--ygg-text-muted);
+}
+.kit-settings .set-block .agent-list {
+  margin-bottom: 12px;
+}
+.kit-settings .set-block .agent-row {
+  border: 1px solid var(--ygg-border);
+}
+.kit-settings > .set-group-intro {
+  margin-bottom: 20px;
+}
+.kit-settings .settings-provider {
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.set-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.settings-screen .phone-intro {
+  margin-bottom: 20px;
+}
+.set-block .set-hint:last-child {
+  margin-bottom: 0;
+}
+.set-row > .set-row-text + button {
+  margin-left: auto;
+}
+.set-block img {
+  display: block;
+  margin: 10px 0;
+}
+.set-line .muted {
+  margin: 0;
+  padding: 0;
+}
+.settings-screen .settings-lead {
+  margin-bottom: 20px;
+}
+.set-pre {
+  white-space: pre-wrap;
+}
+.set-block.workspace-list,
+.set-block.sync-share-list,
+.set-block.github-repos {
+  margin: 0;
+  font-size: 12px;
+}
+.set-block.sync-share-list {
+  list-style: none;
+  padding-left: 0;
+}

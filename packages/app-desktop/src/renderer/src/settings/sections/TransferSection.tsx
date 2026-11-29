@@ -1,6 +1,8 @@
 import { useState } from "react";
 import { useGateway } from "@yggdrasil/client-web";
 import { useI18n } from "../../i18n/index.js";
+import { Button } from "../../ui/index.js";
+import { SettingRow, SettingsGroup, Switch } from "../layout.js";
 import type { ConfigGetResult } from "../../types.js";
 
 /**
@@ -66,29 +68,20 @@ export function TransferSection({ beforeImport, onImported }: Props) {
     });
 
   return (
-    <section className="settings-section">
-      <h3>{t("set.transfer.title")}</h3>
-      <p className="muted">
-        {t("set.transfer.intro")}
-      </p>
-
-      <label className="settings-check">
-        <input type="checkbox" checked={includeSecrets} disabled={busy} onChange={(e) => setIncludeSecrets(e.target.checked)} />
-        {t("set.transfer.secrets")}
-      </label>
-      {includeSecrets && <p className="error">{t("set.transfer.secretsWarn")}</p>}
-
-      <div className="agent-form-actions">
-        <button type="button" disabled={busy} onClick={() => void exportSettings()}>
+    <SettingsGroup title={t("set.transfer.group")} intro={t("set.transfer.intro")}>
+      <SettingRow label={t("set.transfer.secrets")} hint={includeSecrets ? t("set.transfer.secretsWarn") : undefined}>
+        {(ids) => <Switch {...ids} checked={includeSecrets} onChange={(include) => !busy && setIncludeSecrets(include)} />}
+      </SettingRow>
+      <div className="set-block set-line">
+        <Button disabled={busy} onClick={() => void exportSettings()}>
           {t("set.transfer.export")}
-        </button>
-        <button type="button" disabled={busy} onClick={() => void importSettings()}>
+        </Button>
+        <Button disabled={busy} onClick={() => void importSettings()}>
           {t("set.transfer.import")}
-        </button>
+        </Button>
       </div>
-
-      {message && <p className="muted" style={{ whiteSpace: "pre-wrap" }}>{message}</p>}
-      {error && <p className="error">{error}</p>}
-    </section>
+      {message && <p className="set-block muted set-pre">{message}</p>}
+      {error && <p className="set-block error">{error}</p>}
+    </SettingsGroup>
   );
 }

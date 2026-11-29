@@ -2,6 +2,7 @@ import { useState } from "react";
 import { CheckIcon, ChevronRightIcon, ExclamationTriangleIcon, XMarkIcon } from "@heroicons/react/20/solid";
 import { useI18n, type MessageKey } from "../../i18n/index.js";
 import { Chip } from "@yggdrasil/ui-kit";
+import { Button } from "../../ui/index.js";
 import type { ConfigMcpServer, ConfigShape, McpServerStatus, McpTestResult } from "../../types.js";
 
 type Props = {
@@ -207,11 +208,8 @@ export function McpSection({ config, setConfig, mcpStatus, onMcpAction, onMcpTes
   };
 
   return (
-    <section className="settings-section">
-      <h3>{t("set.mcp.title")}</h3>
-      <p className="muted">
-        {t("set.mcp.intro")}
-      </p>
+    <section className="settings-section mcp-section">
+      <p className="set-group-intro">{t("set.mcp.intro")}</p>
       {showImport ? (
         <div className="mcp-import">
           <label>
@@ -246,12 +244,10 @@ export function McpSection({ config, setConfig, mcpStatus, onMcpAction, onMcpTes
         </div>
       ) : (
         <div className="mcp-add-actions">
-          <button type="button" className="new-chat" onClick={addServer}>
+          <Button variant="primary" onClick={addServer}>
             {t("set.mcp.addServer")}
-          </button>
-          <button type="button" className="new-chat" onClick={() => setShowImport(true)}>
-            {t("set.mcp.importJson")}
-          </button>
+          </Button>
+          <Button onClick={() => setShowImport(true)}>{t("set.mcp.importJson")}</Button>
           {entries.length > 1 && (
             <>
               <button type="button" className="mcp-small-btn" onClick={() => setAllOpen(true)}>

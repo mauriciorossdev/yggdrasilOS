@@ -5,6 +5,9 @@ import { buildProvidersPatch } from "./providersPatch.js";
 import { useI18n } from "../i18n/index.js";
 import { useKitHost } from "../host.js";
 import { Chip } from "../ui/Chip.js";
+import { Button } from "../ui/Button.js";
+import { Input, Select } from "../ui/Field.js";
+import { SettingRow, SettingsGroup, Switch } from "./layout.js";
 
 type Props = {
   config: ConfigShape;
@@ -151,22 +154,26 @@ export function ProvidersSection({
   };
 
   return (
-    <section className="settings-section">
-      <h3>{t("set.providers.title")}</h3>
-      <p className="muted">{t("set.prov.intro")}</p>
-      <label className="settings-preferred-provider">
-        {t("set.prov.preferred")}
-        <select value={config.preferredProvider ?? ""} onChange={(e) => void setPreferred(e.target.value)}>
-          <option value="">{t("set.prov.preferredNone")}</option>
-          {sortProviders(providers).map((p) => (
-            <option key={p.id} value={p.id}>
-              {p.label}
-            </option>
-          ))}
-        </select>
-      </label>
-      <p className="muted">{t("set.prov.preferredHint")}</p>
-      {preferredError && <p className="error">{preferredError}</p>}
+    <div className="kit-settings">
+      <p className="set-group-intro">{t("set.prov.intro")}</p>
+      <SettingsGroup title={t("set.prov.groupPreferred")}>
+        <div className="settings-preferred-provider">
+          <SettingRow label={t("set.prov.preferred")} hint={t("set.prov.preferredHint")}>
+            {(ids) => (
+              <Select {...ids} value={config.preferredProvider ?? ""} onChange={(e) => void setPreferred(e.target.value)}>
+                <option value="">{t("set.prov.preferredNone")}</option>
+                {sortProviders(providers).map((p) => (
+                  <option key={p.id} value={p.id}>
+                    {p.label}
+                  </option>
+                ))}
+              </Select>
+            )}
+          </SettingRow>
+        </div>
+        {preferredError && <p className="set-block error">{preferredError}</p>}
+      </SettingsGroup>
+
       {sortProviders(providers).map((p) => {
         const meta = PROVIDER_META[p.id] ?? { defaultBaseUrl: "https://…", needsKey: false };
         const needsKey = p.needsKey ?? meta.needsKey;
@@ -174,92 +181,85 @@ export function ProvidersSection({
         const hasKey = p.configured ?? Boolean(config.providers?.[p.id]?.apiKey);
         const pendingKey = Boolean(apiKeyEdits[p.id]);
         const customUrl = Boolean(config.providers?.[p.id]?.baseUrl);
+        const sources = providerSources[p.id] ?? {};
+        const own = (["baseUrl", "apiKey", "defaultModel"] as const).filter((f) => sources[f] === "project");
+        const status = p.error ? (
+          <Chip tone="danger">{t("set.prov.statusError")}</Chip>
+        ) : needsKey && !hasKey && !pendingKey ? (
+          <Chip tone="neutral">{t("set.prov.statusNoKey")}</Chip>
+        ) : pendingKey ? (
+          <Chip tone="attention">{t("set.prov.statusUnsaved")}</Chip>
+        ) : (
+          <Chip tone="ready">{t("set.prov.statusConnected", { count: p.models.length })}</Chip>
+        );
         return (
           <div key={p.id} className="settings-provider">
-            <div className="provider-card-head">
-              <strong>{p.label}</strong>
-              {p.error ? (
-                <Chip tone="danger">{t("set.prov.statusError")}</Chip>
-              ) : needsKey && !hasKey && !pendingKey ? (
-                <Chip tone="neutral">{t("set.prov.statusNoKey")}</Chip>
-              ) : pendingKey ? (
-                <Chip tone="attention">{t("set.prov.statusUnsaved")}</Chip>
-              ) : (
-                <Chip tone="ready">{t("set.prov.statusConnected", { count: p.models.length })}</Chip>
-              )}
-            </div>
-            {(() => {
-              const sources = providerSources[p.id] ?? {};
-              const own = (["baseUrl", "apiKey", "defaultModel"] as const).filter((f) => sources[f] === "project");
-              return own.length > 0 ? (
-                <div className="provider-scope provider-scope--project">
+            <SettingsGroup title={p.label} aside={status}>
+              {own.length > 0 ? (
+                <div className="set-block provider-scope provider-scope--project">
                   <span>{t("set.prov.scopeProject", { fields: own.map((f) => t(`set.prov.field.${f}`)).join(", ") })}</span>
-                  <button type="button" onClick={() => void scope(p.id, "moveToGlobal")} disabled={testing === p.id}>
+                  <Button size="sm" onClick={() => void scope(p.id, "moveToGlobal")} disabled={testing === p.id}>
                     {t("set.prov.moveToGlobal")}
-                  </button>
-                  <button type="button" onClick={() => void scope(p.id, "useGlobal")} disabled={testing === p.id}>
+                  </Button>
+                  <Button size="sm" onClick={() => void scope(p.id, "useGlobal")} disabled={testing === p.id}>
                     {t("set.prov.useGlobal")}
-                  </button>
+                  </Button>
                 </div>
               ) : (
-                <p className="muted provider-scope">{t("set.prov.scopeGlobal")}</p>
-              );
-            })()}
-            {providerSources[p.id]?.apiKey === "env" && <p className="muted">{t("set.prov.keyFromEnv")}</p>}
-            {p.error && (
-              <p className="provider-warning">{t("set.providers.unreachable", { error: p.error })}</p>
-            )}
-            {needsKey && (
-              <label>
-                {t("set.providers.apiKey", { label: p.label })}
-                <input
-                  type="password"
-                  value={apiKeyEdits[p.id] ?? ""}
-                  onChange={(e) => setApiKeyEdits({ ...apiKeyEdits, [p.id]: e.target.value })}
-                  placeholder={hasKey ? t("set.prov.keySavedPlaceholder") : (meta.keyPlaceholder ?? "")}
-                  autoComplete="off"
-                />
-                {meta.keyUrl && (
-                  <button
-                    type="button"
-                    className="onboarding-link"
-                    onClick={() => host.openExternal?.(meta.keyUrl!)}
-                  >
-                    {t("set.prov.getKey")}
-                  </button>
+                <p className="set-block muted">{t("set.prov.scopeGlobal")}</p>
+              )}
+              {sources.apiKey === "env" && <p className="set-block muted">{t("set.prov.keyFromEnv")}</p>}
+              {p.error && <p className="set-block provider-warning">{t("set.providers.unreachable", { error: p.error })}</p>}
+              {needsKey && (
+                <SettingRow stacked label={t("set.providers.apiKey", { label: p.label })}>
+                  {(ids) => (
+                    <div className="set-path">
+                      <Input
+                        {...ids}
+                        type="password"
+                        value={apiKeyEdits[p.id] ?? ""}
+                        onChange={(e) => setApiKeyEdits({ ...apiKeyEdits, [p.id]: e.target.value })}
+                        placeholder={hasKey ? t("set.prov.keySavedPlaceholder") : (meta.keyPlaceholder ?? "")}
+                        autoComplete="off"
+                      />
+                      {meta.keyUrl && (
+                        <Button variant="ghost" onClick={() => host.openExternal?.(meta.keyUrl!)}>
+                          {t("set.prov.getKey")}
+                        </Button>
+                      )}
+                    </div>
+                  )}
+                </SettingRow>
+              )}
+              <details className="set-block" open={customUrl || !needsKey}>
+                <summary>{t("set.prov.advanced")}</summary>
+                <SettingRow stacked label={t("set.providers.baseUrl", { label: p.label })} hint={needsKey ? undefined : t("set.prov.hostHint")}>
+                  {(ids) => (
+                    <Input
+                      {...ids}
+                      type="text"
+                      value={config.providers?.[p.id]?.baseUrl ?? ""}
+                      onChange={(e) => updateBaseUrl(p.id, e.target.value)}
+                      placeholder={meta.defaultBaseUrl}
+                    />
+                  )}
+                </SettingRow>
+              </details>
+              <SettingRow label={t("set.prov.projectOnly")}>
+                {(ids) => (
+                  <Switch {...ids} checked={Boolean(projectOnly[p.id])} onChange={(only) => setProjectOnly({ ...projectOnly, [p.id]: only })} />
                 )}
-              </label>
-            )}
-            <details open={customUrl || !needsKey}>
-              <summary>{t("set.prov.advanced")}</summary>
-              <label>
-                {t("set.providers.baseUrl", { label: p.label })}
-                <input
-                  type="text"
-                  value={config.providers?.[p.id]?.baseUrl ?? ""}
-                  onChange={(e) => updateBaseUrl(p.id, e.target.value)}
-                  placeholder={meta.defaultBaseUrl}
-                />
-              </label>
-              {!needsKey && <p className="muted">{t("set.prov.hostHint")}</p>}
-            </details>
-            <label className="provider-project-only">
-              <input
-                type="checkbox"
-                checked={Boolean(projectOnly[p.id])}
-                onChange={(e) => setProjectOnly({ ...projectOnly, [p.id]: e.target.checked })}
-              />
-              {t("set.prov.projectOnly")}
-            </label>
-            <div className="provider-card-actions">
-              <button type="button" onClick={() => void saveAndTest(p.id)} disabled={testing === p.id}>
-                {testing === p.id ? t("set.prov.testing") : t("set.prov.saveTest")}
-              </button>
-              {justTested[p.id] && !p.error && !testing && <span className="muted">{t("set.prov.nextStep")}</span>}
-            </div>
+              </SettingRow>
+              <div className="set-block provider-card-actions">
+                <Button onClick={() => void saveAndTest(p.id)} disabled={testing === p.id}>
+                  {testing === p.id ? t("set.prov.testing") : t("set.prov.saveTest")}
+                </Button>
+                {justTested[p.id] && !p.error && !testing && <span className="muted">{t("set.prov.nextStep")}</span>}
+              </div>
+            </SettingsGroup>
           </div>
         );
       })}
-    </section>
+    </div>
   );
 }
