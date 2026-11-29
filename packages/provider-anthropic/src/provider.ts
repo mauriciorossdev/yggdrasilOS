@@ -29,6 +29,8 @@ export type AnthropicResolvedConfig = {
   apiKey?: string;
   defaultModel?: string;
   contextWindow?: number;
+  /** Retries of a failed request. Default 10; 0 turns it off. */
+  maxRetries?: number;
 };
 
 function resolveApiKeyFromEnv(): string | undefined {
@@ -88,6 +90,7 @@ export function createAnthropicProvider(options?: {
     return {
       baseUrl: cfg.baseUrl ?? DEFAULT_BASE_URL,
       apiKey: cfg.apiKey ?? resolveApiKeyFromEnv(),
+      retry: { maxRetries: cfg.maxRetries },
     };
   };
 

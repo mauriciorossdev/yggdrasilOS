@@ -244,7 +244,7 @@ export function AgentFlowView() {
         version: 1,
         name: team.name,
         nodes: team.nodes,
-        edges: (team.edges ?? []).map((e) => ({ id: crypto.randomUUID(), from: e.from, to: e.to })),
+        edges: (team.edges ?? []).map((e) => ({ id: crypto.randomUUID(), from: e.from, to: e.to, label: e.label })),
         supervisor: { type: "human" },
         updatedAt: Date.now(),
         teamId: team.id,

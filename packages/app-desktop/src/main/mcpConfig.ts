@@ -320,6 +320,19 @@ review, read, create, or edit documents/notes (e.g. "revisa los documentos de X"
 esto en X carpeta de documents") — your own tools still work on \`notes/...\` paths too, but the \`documents\`
 tools are the ones actually meant for this and match what the in-app Chat tab uses for the same feature.
 
+## How to work here
+
+Use as much process as the task needs and no more: do small work directly.
+
+**Change code only when the request authorizes it.** Asking you to look, explain, review, investigate or evaluate is
+not permission to edit: report what you found and ask. Asking you to fix, build or change something is permission for
+that, so don't ask again; a task assigned to you in a feature doc counts too. If you can't tell, ask before editing.
+Anything beyond what was asked, or hard to undo (deleting, committing, pushing, publishing), needs its own yes.
+
+**Close by saying what you did not verify.** End with what changed, what you checked and how (the command or what you
+observed), and what you did not check or could not run. Never present something you didn't run as working, and
+report a failing check as failing.
+
 ## Feature docs
 
 A feature doc is the shared brief for work split across agents: \`notes/features/<slug>.md\`, handed to workers

@@ -8,12 +8,14 @@ type Props = {
   title: string;
   onClose: () => void;
   children: ReactNode;
+  /** Extra class on the dialog, e.g. for a wider one. */
+  className?: string;
   /** Right-aligned action row (usually a secondary Cancel and a primary action). */
   footer?: ReactNode;
 };
 
 /** A centered dialog. Closes on Escape, the close button, or a click on the dim backdrop. */
-export function Modal({ title, onClose, children, footer }: Props) {
+export function Modal({ title, onClose, children, footer, className }: Props) {
   const { t } = useI18n();
   const ref = useRef<HTMLDivElement>(null);
 
@@ -29,7 +31,7 @@ export function Modal({ title, onClose, children, footer }: Props) {
   return createPortal(
     <div className="ygg-modal-overlay" onClick={onClose}>
       <div
-        className="ygg-modal"
+        className={className ? `ygg-modal ${className}` : "ygg-modal"}
         ref={ref}
         role="dialog"
         aria-modal="true"
