@@ -11,6 +11,7 @@ import { enGroupI } from "./en.groupI.js";
 import { enGroupJ } from "./en.groupJ.js";
 import { enGroupK } from "./en.groupK.js";
 import { enGroupL } from "./en.groupL.js";
+import { enCatalog } from "./en.catalog.js";
 import { enDashboard } from "./en.dashboard.js";
 
 export const en = {
@@ -23,6 +24,7 @@ export const en = {
   ...enGroupJ,
   ...enGroupK,
   ...enGroupL,
+  ...enCatalog,
   ...enDashboard,
   ...enSettingsA,
   ...enSettingsB,
@@ -106,6 +108,7 @@ export const en = {
   "ob.sum.agentsUse": "agents will use {provider}",
   "ob.sum.skipped": "skipped",
 
+  "ob.settings.group": "Setup assistant",
   "ob.settings.title": "Setup",
   "ob.settings.desc": "Choose your agent CLIs, models and editor again.",
   "ob.settings.open": "Open setup wizard",
@@ -365,7 +368,7 @@ export const en = {
   "chat.mainNav.plugin": "Plugin",
   "set.general.uiLanguage": "Interface language",
   "set.general.uiLanguageSystem": "System default",
-  "set.general.uiLanguageHelp": "Changes the app's menus, buttons and dialogs right away. Agents keep replying in the response language below.",
+  "set.general.uiLanguageHelp": "Menus, buttons and dialogs. Applies right away.",
   "set.mcp.error": "Error",
   "set.mcp.serverName": "Server name",
   "set.savedRestart": "Saved. Channel changes take effect after the channel is stopped and started again (or the gateway restarts).",
@@ -381,6 +384,8 @@ export const en = {
   "set.mcp.testOk": "Connection OK — {count} tools · {ms} ms",
   "set.mcp.testFailed": "Connection failed: {error}",
   "set.nav.editor": "Code editor",
+  "set.editor.groupView": "View",
+  "set.editor.groupSave": "On save",
   "set.editor.title": "Code editor",
   "set.editor.intro": "Applies right away to every open editor.",
   "set.editor.fontSize": "Font size",
@@ -389,7 +394,7 @@ export const en = {
   "set.editor.wordWrap": "Wrap long lines",
   "set.editor.minimap": "Show minimap",
   "set.editor.formatOnSave": "Format on save",
-  "set.editor.formatOnSaveHelp": "For languages with a formatter, when saving from the Files tab or the file panel. Documents autosave isn't formatted.",
+  "set.editor.formatOnSaveHelp": "For languages with a formatter. Autosave in Documents doesn't format.",
   "doc.status.problems": "Problems",
   "doc.status.noProblems": "No problems in this file.",
   "doc.status.position": "Ln {line}, Col {column}",

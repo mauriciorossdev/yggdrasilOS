@@ -62,13 +62,27 @@ type OllamaChatResponse = {
   eval_count?: number;
 };
 
-type OllamaTagsResponse = {
-  models: Array<{
-    name: string;
-    model: string;
-    size: number;
-  }>;
+export type OllamaTagsModel = {
+  name: string;
+  model: string;
+  size: number;
+  /** What the model can do; older Ollama versions don't say. */
+  capabilities?: string[];
+  details?: { family?: string };
 };
+
+type OllamaTagsResponse = {
+  models: OllamaTagsModel[];
+};
+
+/**
+ * Whether a model can answer a chat. Embedding models (nomic-embed-text, bge, all-minilm…) can't, and one listed first
+ * would be preselected for a new agent. Without `capabilities`, their family or name gives them away.
+ */
+export function isChatModel(model: OllamaTagsModel): boolean {
+  if (model.capabilities) return model.capabilities.includes("completion");
+  return !/bert/i.test(model.details?.family ?? "") && !/embed|minilm|(^|\/)bge-/i.test(model.name);
+}
 
 // A plain fetch() has no timeout — pointed at a dropped/unreachable host
 // (dead LAN IP, wrong port, firewall silently discarding packets) it can

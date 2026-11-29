@@ -9,6 +9,7 @@ import {
 import { useGateway } from "@yggdrasil/client-web";
 import { useI18n } from "../i18n/index.js";
 import { useKitHost } from "../host.js";
+import { Button } from "../ui/Button.js";
 import type { AgentInfo, CreateAgentResult, CustomRole, GetAgentResult, ProviderInfo } from "../types.js";
 import { BUILTIN_ROLES, type Role } from "./roles.js";
 import { EMPTY_TOOLS_FORM, toolsPayload, toolsToForm, type ToolsFormState } from "./toolsForm.js";
@@ -272,9 +273,9 @@ export function AgentManager({ agents, onCreated, onDeleted, defaultAgentId, onS
               ))}
               {agents.length === 0 && <li className="muted">{t("agents.manager.none")}</li>}
             </ul>
-            <button type="button" className="new-chat" onClick={startNew}>
+            <Button variant="primary" onClick={startNew}>
               {t("agents.manager.new")}
-            </button>
+            </Button>
           </>
         )}
 
@@ -483,12 +484,12 @@ export function AgentManager({ agents, onCreated, onDeleted, defaultAgentId, onS
             {error && <p className="error">{error}</p>}
 
             <div className="agent-form-actions">
-              <button type="button" onClick={cancelForm} disabled={submitting}>
+              <Button variant="ghost" onClick={cancelForm} disabled={submitting}>
                 {t("agents.manager.cancel")}
-              </button>
-              <button type="submit" disabled={submitting || !form.label.trim()}>
+              </Button>
+              <Button variant="primary" type="submit" disabled={submitting || !form.label.trim()}>
                 {submitting ? t("agents.manager.saving") : editingId ? t("agents.manager.saveChanges") : t("agents.manager.saveAgent")}
-              </button>
+              </Button>
             </div>
           </form>
         )}

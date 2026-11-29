@@ -1,6 +1,8 @@
 import { useEffect, useState } from "react";
 import type { ClaudePaneSettings, UserMcpServer } from "../../types.js";
 import { UserMcpPicker } from "../UserMcpPicker.js";
+import { Input, Select, Textarea } from "../../ui/index.js";
+import { SettingRow, SettingsGroup, Switch } from "../layout.js";
 import { useI18n } from "../../i18n/index.js";
 
 /**
@@ -46,143 +48,128 @@ export function CliAgentsSection() {
   };
 
   return (
-    <section className="settings-section">
-      <h3>{t("set.cliAgents.title")}</h3>
-      <p className="muted">{t("set.cliAgents.intro")}</p>
-
-      <h4>Claude Code</h4>
-
-      {cavemanInstalled ? (
-        <>
-          <label>
-            {t("set.cliAgents.caveman")}
-            <select
-              value={settings.caveman}
-              onChange={(e) => void save({ caveman: e.target.value as ClaudePaneSettings["caveman"] })}
+    <>
+      <SettingsGroup title="Claude Code" intro={t("set.cliAgents.intro")}>
+        {cavemanInstalled ? (
+          <SettingRow label={t("set.cliAgents.caveman")} hint={t("set.cliAgents.cavemanHelp")}>
+            {(ids) => (
+              <Select {...ids} value={settings.caveman} onChange={(e) => void save({ caveman: e.target.value as ClaudePaneSettings["caveman"] })}>
+                <option value="inherit">{t("set.cliAgents.inherit")}</option>
+                <option value="full">full</option>
+                <option value="lite">lite</option>
+                <option value="ultra">ultra</option>
+                <option value="off">{t("set.cliAgents.off")}</option>
+              </Select>
+            )}
+          </SettingRow>
+        ) : (
+          <p className="set-block muted">{t("set.cliAgents.cavemanMissing")}</p>
+        )}
+        <SettingRow label={t("set.cliAgents.advisor")}>
+          {(ids) => (
+            <Select
+              {...ids}
+              value={settings.advisor}
+              onChange={(e) => {
+                const advisor = e.target.value as ClaudePaneSettings["advisor"];
+                // "model" with no model yet stays local until one is typed (main would reset it to inherit).
+                if (advisor === "model" && !modelDraft.trim()) setSettings({ ...settings, advisor });
+                else void save({ advisor, advisorModel: modelDraft.trim() });
+              }}
             >
               <option value="inherit">{t("set.cliAgents.inherit")}</option>
-              <option value="full">full</option>
-              <option value="lite">lite</option>
-              <option value="ultra">ultra</option>
+              <option value="off">{t("set.cliAgents.advisorOff")}</option>
+              <option value="model">{t("set.cliAgents.advisorModel")}</option>
+            </Select>
+          )}
+        </SettingRow>
+        {settings.advisor === "model" && (
+          <SettingRow label={t("set.cliAgents.advisorModelName")}>
+            {(ids) => (
+              <Input
+                {...ids}
+                type="text"
+                value={modelDraft}
+                placeholder="opus"
+                onChange={(e) => setModelDraft(e.target.value)}
+                onBlur={() => {
+                  if (modelDraft.trim()) void save({ advisor: "model", advisorModel: modelDraft.trim() });
+                }}
+              />
+            )}
+          </SettingRow>
+        )}
+        <SettingRow label={t("set.cliAgents.promptSuggestions")}>
+          {(ids) => (
+            <Select
+              {...ids}
+              value={settings.promptSuggestions}
+              onChange={(e) => void save({ promptSuggestions: e.target.value as ClaudePaneSettings["promptSuggestions"] })}
+            >
+              <option value="inherit">{t("set.cliAgents.inherit")}</option>
+              <option value="on">{t("set.cliAgents.on")}</option>
               <option value="off">{t("set.cliAgents.off")}</option>
-            </select>
-          </label>
-          <p className="muted">{t("set.cliAgents.cavemanHelp")}</p>
-        </>
-      ) : (
-        <p className="muted">{t("set.cliAgents.cavemanMissing")}</p>
-      )}
+            </Select>
+          )}
+        </SettingRow>
+      </SettingsGroup>
 
-      <label>
-        {t("set.cliAgents.advisor")}
-        <select
-          value={settings.advisor}
-          onChange={(e) => {
-            const advisor = e.target.value as ClaudePaneSettings["advisor"];
-            // "model" with no model yet stays local until one is typed (main would reset it to inherit).
-            if (advisor === "model" && !modelDraft.trim()) setSettings({ ...settings, advisor });
-            else void save({ advisor, advisorModel: modelDraft.trim() });
-          }}
-        >
-          <option value="inherit">{t("set.cliAgents.inherit")}</option>
-          <option value="off">{t("set.cliAgents.advisorOff")}</option>
-          <option value="model">{t("set.cliAgents.advisorModel")}</option>
-        </select>
-      </label>
-      {settings.advisor === "model" && (
-        <label>
-          {t("set.cliAgents.advisorModelName")}
-          <input
-            type="text"
-            value={modelDraft}
-            placeholder="opus"
-            onChange={(e) => setModelDraft(e.target.value)}
-            onBlur={() => {
-              if (modelDraft.trim()) void save({ advisor: "model", advisorModel: modelDraft.trim() });
-            }}
+      <SettingsGroup title={t("set.cliAgents.groupAttention")}>
+        <SettingRow label={t("set.cliAgents.attention")} hint={t("set.cliAgents.attentionHelp")}>
+          {(ids) => (
+            <Switch {...ids} checked={settings.attention.enabled} onChange={(enabled) => void save({ attention: { ...settings.attention, enabled } })} />
+          )}
+        </SettingRow>
+        {settings.attention.enabled && (
+          <>
+        <SettingRow label={t("set.cliAgents.notifyWaiting")} hint={t("set.cliAgents.notifyHelp")}>
+          {(ids) => (
+            <Switch {...ids} checked={settings.attention.notifyWaiting} onChange={(notifyWaiting) => void save({ attention: { ...settings.attention, notifyWaiting } })} />
+          )}
+        </SettingRow>
+        <SettingRow label={t("set.cliAgents.notifyDone")}>
+          {(ids) => (
+            <Switch {...ids} checked={settings.attention.notifyDone} onChange={(notifyDone) => void save({ attention: { ...settings.attention, notifyDone } })} />
+          )}
+        </SettingRow>
+        <SettingRow label={t("set.cliAgents.holdMessages")} hint={t("set.cliAgents.holdMessagesHelp")}>
+          {(ids) => (
+            <Switch {...ids} checked={settings.attention.holdMessages} onChange={(holdMessages) => void save({ attention: { ...settings.attention, holdMessages } })} />
+          )}
+        </SettingRow>
+          </>
+        )}
+      </SettingsGroup>
+
+      <SettingsGroup title={t("set.cliAgents.groupAdvanced")}>
+        <div className="set-block">
+          <span className="set-label">{t("set.cliAgents.userMcp")}</span>
+          <p className="set-hint">{t("set.cliAgents.userMcpHelp")}</p>
+          <UserMcpPicker
+            value={settings.userMcp}
+            servers={userMcpServers}
+            onChange={(userMcp) => void save({ userMcp: userMcp ?? { mode: "all", allowed: [] } })}
           />
-        </label>
-      )}
-
-      <label>
-        {t("set.cliAgents.promptSuggestions")}
-        <select
-          value={settings.promptSuggestions}
-          onChange={(e) => void save({ promptSuggestions: e.target.value as ClaudePaneSettings["promptSuggestions"] })}
-        >
-          <option value="inherit">{t("set.cliAgents.inherit")}</option>
-          <option value="on">{t("set.cliAgents.on")}</option>
-          <option value="off">{t("set.cliAgents.off")}</option>
-        </select>
-      </label>
-
-      <label className="settings-check">
-        <input
-          type="checkbox"
-          checked={settings.attention.enabled}
-          onChange={(e) => void save({ attention: { ...settings.attention, enabled: e.target.checked } })}
-        />
-        {t("set.cliAgents.attention")}
-      </label>
-      <p className="muted">{t("set.cliAgents.attentionHelp")}</p>
-      {settings.attention.enabled && (
-        <>
-          <label className="settings-check">
-            <input
-              type="checkbox"
-              checked={settings.attention.notifyWaiting}
-              onChange={(e) => void save({ attention: { ...settings.attention, notifyWaiting: e.target.checked } })}
+        </div>
+        <SettingRow stacked label={t("set.cliAgents.extra")} hint={t("set.cliAgents.extraHelp")}>
+          {(ids) => (
+            <Textarea
+              {...ids}
+              rows={5}
+              spellCheck={false}
+              value={extraDraft}
+              placeholder={'{\n  "alwaysThinkingEnabled": true\n}'}
+              onChange={(e) => setExtraDraft(e.target.value)}
+              onBlur={() => {
+                if (extraDraft !== settings.extraSettings) void save({ extraSettings: extraDraft });
+              }}
             />
-            {t("set.cliAgents.notifyWaiting")}
-          </label>
-          <label className="settings-check">
-            <input
-              type="checkbox"
-              checked={settings.attention.notifyDone}
-              onChange={(e) => void save({ attention: { ...settings.attention, notifyDone: e.target.checked } })}
-            />
-            {t("set.cliAgents.notifyDone")}
-          </label>
-          <label className="settings-check">
-            <input
-              type="checkbox"
-              checked={settings.attention.holdMessages}
-              onChange={(e) => void save({ attention: { ...settings.attention, holdMessages: e.target.checked } })}
-            />
-            {t("set.cliAgents.holdMessages")}
-          </label>
-          <p className="muted">{t("set.cliAgents.notifyHelp")}</p>
-          <p className="muted">{t("set.cliAgents.holdMessagesHelp")}</p>
-        </>
-      )}
-
-      <div className="settings-field">
-        <span>{t("set.cliAgents.userMcp")}</span>
-        <UserMcpPicker
-          value={settings.userMcp}
-          servers={userMcpServers}
-          onChange={(userMcp) => void save({ userMcp: userMcp ?? { mode: "all", allowed: [] } })}
-        />
-      </div>
-      <p className="muted">{t("set.cliAgents.userMcpHelp")}</p>
-
-      <label>
-        {t("set.cliAgents.extra")}
-        <textarea
-          rows={5}
-          spellCheck={false}
-          value={extraDraft}
-          placeholder={'{\n  "alwaysThinkingEnabled": true\n}'}
-          onChange={(e) => setExtraDraft(e.target.value)}
-          onBlur={() => {
-            if (extraDraft !== settings.extraSettings) void save({ extraSettings: extraDraft });
-          }}
-        />
-      </label>
-      <p className="muted">{t("set.cliAgents.extraHelp")}</p>
+          )}
+        </SettingRow>
+      </SettingsGroup>
 
       {error && <p className="error">{error}</p>}
       {saved && !error && <p className="muted">{t("set.cliAgents.saved")}</p>}
-    </section>
+    </>
   );
 }

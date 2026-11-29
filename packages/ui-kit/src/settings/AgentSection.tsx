@@ -4,6 +4,7 @@ import type { AgentInfo, ConfigGetResult, ConfigShape, ProviderInfo } from "../t
 import { useI18n } from "../i18n/index.js";
 import { AgentManager } from "../agents/AgentManager.js";
 import { emitAgentsChanged } from "../agents/agentsEvents.js";
+import { SettingsGroup } from "./layout.js";
 
 type Props = {
   config: ConfigShape;
@@ -52,27 +53,28 @@ export function AgentSection({ config, setConfig, onGoToProviders }: Props) {
   };
 
   return (
-    <section className="settings-section">
-      <h3>{t("set.agent.title")}</h3>
-      <h4>{t("set.agent.listTitle")}</h4>
-      <p className="muted">{t("set.agent.listIntro")}</p>
-      {listError && <p className="error">{listError}</p>}
-      <AgentManager
-        agents={agents}
-        defaultAgentId={config.defaultAgent ?? config.agents?.[0]?.id}
-        onSetDefault={(id) => void setDefaultAgent(id)}
-        onGoToProviders={onGoToProviders}
-        onCreated={(next, id) => {
-          setAgents(next);
-          emitAgentsChanged({ kind: "saved", agents: next, agentId: id });
-          void resyncConfig();
-        }}
-        onDeleted={(next, id) => {
-          setAgents(next);
-          emitAgentsChanged({ kind: "deleted", agents: next, agentId: id });
-          void resyncConfig();
-        }}
-      />
-    </section>
+    <div className="kit-settings">
+      <SettingsGroup title={t("set.agent.listTitle")} intro={t("set.agent.listIntro")}>
+        <div className="set-block">
+          {listError && <p className="error">{listError}</p>}
+          <AgentManager
+            agents={agents}
+            defaultAgentId={config.defaultAgent ?? config.agents?.[0]?.id}
+            onSetDefault={(id) => void setDefaultAgent(id)}
+            onGoToProviders={onGoToProviders}
+            onCreated={(next, id) => {
+              setAgents(next);
+              emitAgentsChanged({ kind: "saved", agents: next, agentId: id });
+              void resyncConfig();
+            }}
+            onDeleted={(next, id) => {
+              setAgents(next);
+              emitAgentsChanged({ kind: "deleted", agents: next, agentId: id });
+              void resyncConfig();
+            }}
+          />
+        </div>
+      </SettingsGroup>
+    </div>
   );
 }

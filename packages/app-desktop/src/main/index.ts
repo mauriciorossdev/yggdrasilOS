@@ -24,6 +24,7 @@ import {
   setAttentionHooks,
   setSubmitGate,
   submitToTerminal,
+  setPanePromptDir,
 } from "./terminals.js";
 import { openGatewaysPath, registerOpenGateway, resetOpenGateways, unregisterOpenGateway } from "./openGateways.js";
 import { gatewayAuthForNewProject, notifyPhoneLinkChanged, registerPhoneLinkIpc, startPhoneLink, stopPhoneLink } from "./phoneLink.js";
@@ -114,6 +115,7 @@ import { registerSyncIpc } from "./ipc/syncIpc.js";
 import { registerIdeIpc } from "./ipc/ideIpc.js";
 import { registerPreferencesIpc } from "./ipc/preferencesIpc.js";
 import { registerAgentsIpc } from "./ipc/agentsIpc.js";
+import { registerCatalogIpc } from "./ipc/catalogIpc.js";
 import { registerPluginsIpc } from "./ipc/pluginsIpc.js";
 import { registerBrowserIpc } from "./ipc/browserIpc.js";
 
@@ -1268,6 +1270,8 @@ function registerIpc(): void {
   registerIdeIpc();
   registerPreferencesIpc();
   registerAgentsIpc();
+  registerCatalogIpc();
+  setPanePromptDir(join(app.getPath("userData"), "pane-prompts"));
   registerPluginsIpc({ pendingPluginToolCalls });
   registerBrowserIpc({ resolveBrowserTab, projectWindows, commentPaneTitles, commentProviders, codeCommentsHostFor });
 }

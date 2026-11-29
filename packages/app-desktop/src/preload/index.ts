@@ -29,6 +29,12 @@ import type {
   ResourceStatus,
   ShareMember,
   SkillInfo,
+  CatalogEntry,
+  CatalogInstalled,
+  CatalogPreview,
+  CatalogResult,
+  CatalogType,
+  CatalogVariables,
   SharedResourceRole,
   CreatePaneSpec,
   ImportFilesResult,
@@ -849,6 +855,24 @@ const api = {
     /** Shows any existing absolute path in the OS file explorer (selected, never opened/executed). */
     revealAbsolutePath: (abs: string): Promise<{ opened: boolean; error?: string }> =>
       ipcRenderer.invoke("paths:reveal", abs),
+  },
+  catalog: {
+    list: (type: CatalogType): Promise<CatalogResult<CatalogEntry[]>> => ipcRenderer.invoke("catalog:list", type),
+    /** Downloads a component and says what installing it would change; main keeps the reviewed copy. */
+    preview: (type: CatalogType, id: string): Promise<CatalogResult<CatalogPreview>> =>
+      ipcRenderer.invoke("catalog:preview", readArg("--ygg-project-id"), type, id),
+    install: (planId: string, accepted: boolean, replaceExisting: boolean): Promise<CatalogResult<void>> =>
+      ipcRenderer.invoke("catalog:install", readArg("--ygg-project-id"), planId, accepted, replaceExisting),
+    /** Keeps a reviewed agent as an Agent Flow role, without installing it. */
+    saveRole: (planId: string, accepted: boolean): Promise<CatalogResult<void>> =>
+      ipcRenderer.invoke("catalog:saveRole", readArg("--ygg-project-id"), planId, accepted),
+    variables: (): Promise<CatalogResult<CatalogVariables>> => ipcRenderer.invoke("catalog:variables", readArg("--ygg-project-id")),
+    /** Saves a value for this project (empty deletes it). Values are never sent back. */
+    setVariable: (name: string, value: string): Promise<CatalogResult<void>> =>
+      ipcRenderer.invoke("catalog:setVariable", readArg("--ygg-project-id"), name, value),
+    installed: (): Promise<CatalogResult<CatalogInstalled[]>> => ipcRenderer.invoke("catalog:installed", readArg("--ygg-project-id")),
+    remove: (type: CatalogType, id: string): Promise<CatalogResult<{ kept: string[] }>> =>
+      ipcRenderer.invoke("catalog:remove", readArg("--ygg-project-id"), type, id),
   },
   skills: {
     /** Project, user and installed-plugin skills Claude Code would see for this project window. */

@@ -31,7 +31,7 @@ export const esGroupK: Record<keyof typeof enGroupK, string> = {
   "set.general.scriptsOpenIn": "Ejecutar los scripts de la barra lateral en",
   "set.general.scriptsInApp": "Una terminal dentro de la app",
   "set.general.scriptsInSystem": "La terminal del sistema (ventana aparte)",
-  "set.general.scriptsOpenInHelp": "Scripts de la sección Scripts de la barra lateral. Dentro de la app muestran su estado y se pueden detener o reiniciar desde la barra lateral.",
+  "set.general.scriptsOpenInHelp": "Dentro de la app muestran su estado y se pueden detener o reiniciar.",
   "claudeUsage.session": "La sesión se reinicia {time}",
   "claudeUsage.week": "La semana se reinicia {time}",
   "home.title": "Proyectos",

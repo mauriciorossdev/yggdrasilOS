@@ -249,6 +249,7 @@ export type CustomFlowTemplate = {
   label: string;
   summary?: string;
   prompt: string;
+  source?: { id: string; repo: string; commit: string };
 };
 
 // Mirrors main/ideSettings.ts — same "main and renderer keep separate
@@ -788,4 +789,30 @@ export type PhoneLinkInfo = {
   needsReopen: string[];
   /** Same-network link without a link server (only usable while no hub URL is set). */
   localLink: { enabled: boolean; active: boolean; url?: string; error?: string };
+};
+
+export type CatalogType = "agent" | "skill" | "mcp" | "hook";
+export type CatalogEntry = { id: string; type: CatalogType; name: string; category: string; description: string; downloads: number };
+export type CatalogFileView = { path: string; text: string | null; previousText: string | null; isNew: boolean; executable: boolean; script: boolean; size: number; merge: boolean };
+export type CatalogPreview = {
+  planId: string;
+  type: CatalogType;
+  id: string;
+  repo: string;
+  commit: string;
+  sourceUrl: string;
+  files: CatalogFileView[];
+  conflicts: string[];
+  commands: string[];
+  replacesEarlierHooks: boolean;
+  envVars: string[];
+  toEdit: string[];
+  installed: boolean;
+  ownedBy: string | null;
+};
+export type CatalogInstalled = { type: CatalogType; id: string; commit: string; installedAt: string };
+export type CatalogResult<T> = { ok: true; value: T } | { ok: false; error: string };
+export type CatalogVariables = {
+  canStore: boolean;
+  variables: Array<{ name: string; saved: boolean; inEnvironment: boolean; used: boolean; storable: boolean }>;
 };

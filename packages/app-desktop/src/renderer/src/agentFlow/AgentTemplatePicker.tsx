@@ -1,5 +1,7 @@
 import { useEffect, useState } from "react";
+import { ROLES_CHANGED } from "../catalog/rolesChanged.js";
 import { AGENT_TEMPLATES, GAME_DEV_TEMPLATES } from "./agentTemplates.js";
+import { roleMarker, toggleRole } from "./rolePrompt.js";
 import type { CustomFlowTemplate } from "../types.js";
 import { useI18n, type MessageKey } from "../i18n/index.js";
 
@@ -8,15 +10,12 @@ type Props = {
   onChange: (next: string) => void;
   /** Selecting a role also drops a connected node for it onto the canvas (AgentFlowView.tsx) — omit to keep this picker text-only (block insertion into `value` alone). */
   onCreateRoleNode?: (role: { label: string; prompt: string }) => void;
+  /**
+   * Where a catalogue agent goes: the node's own system instructions, for the CLIs that have them. Omitted, it goes
+   * into the prompt like the rest.
+   */
+  system?: { value: string; onChange: (next: string) => void };
 };
-
-function markerFor(label: string): string {
-  return `--- Role: ${label} ---`;
-}
-
-function blockFor(label: string, prompt: string): string {
-  return `\n\n${markerFor(label)}\n${prompt}\n`;
-}
 
 /**
  * Row of selectable role-template chips rendered below a node's Initial
@@ -35,15 +34,22 @@ function blockFor(label: string, prompt: string): string {
  * node's own prompt. Un-toggling only removes the text block; it never
  * deletes that node (it may have been renamed/edited/extended since).
  */
-export function AgentTemplatePicker({ value, onChange, onCreateRoleNode }: Props) {
+export function AgentTemplatePicker({ value, onChange, onCreateRoleNode, system }: Props) {
   const { t: tr } = useI18n();
   const [customTemplates, setCustomTemplates] = useState<CustomFlowTemplate[]>([]);
   const [savingCustom, setSavingCustom] = useState(false);
   const [newCustomLabel, setNewCustomLabel] = useState("");
 
   useEffect(() => {
-    void window.yggdrasil.flowTemplates.listCustom().then(setCustomTemplates);
+    const load = () => void window.yggdrasil.flowTemplates.listCustom().then(setCustomTemplates);
+    load();
+    window.addEventListener(ROLES_CHANGED, load);
+    return () => window.removeEventListener(ROLES_CHANGED, load);
   }, []);
+
+  const own = customTemplates.filter((t) => !t.source);
+  const fromCatalog = customTemplates.filter((t) => t.source);
+  const target = system ?? { value, onChange };
 
   type PickableTemplate = { id: string; label: string; summaryKey?: MessageKey; prompt: string };
   const allTemplates: PickableTemplate[] = [...AGENT_TEMPLATES, ...GAME_DEV_TEMPLATES, ...customTemplates];
@@ -51,21 +57,29 @@ export function AgentTemplatePicker({ value, onChange, onCreateRoleNode }: Props
   const toggle = (id: string) => {
     const template = allTemplates.find((t) => t.id === id);
     if (!template) return;
-    const marker = markerFor(template.label);
-    const markerIndex = value.indexOf(marker);
-    if (markerIndex === -1) {
-      onChange(value + blockFor(template.label, template.prompt));
-      onCreateRoleNode?.({ label: template.label, prompt: template.prompt });
-      return;
-    }
-    const block = blockFor(template.label, template.prompt);
-    const blockIndex = value.indexOf(block);
-    if (blockIndex !== -1) {
-      onChange(value.slice(0, blockIndex) + value.slice(blockIndex + block.length));
-    }
-    // Marker present but block doesn't match verbatim (user edited it) —
-    // leave their edit alone rather than guessing what to remove.
+    const adding = !value.includes(roleMarker(template.label));
+    onChange(toggleRole(value, template.label, template.prompt));
+    if (adding) onCreateRoleNode?.({ label: template.label, prompt: template.prompt });
   };
+
+  const remove = async (role: CustomFlowTemplate) => {
+    if (!window.confirm(tr("flow.picker.deleteConfirm", { name: role.label }))) return;
+    await window.yggdrasil.flowTemplates.deleteCustom(role.id);
+    // The text already added to a node stays; only the saved role goes.
+    window.dispatchEvent(new Event(ROLES_CHANGED));
+  };
+
+  const deleteButton = (role: CustomFlowTemplate) => (
+    <button
+      type="button"
+      className="agent-template-chip-delete"
+      aria-label={tr("flow.picker.delete", { name: role.label })}
+      title={tr("flow.picker.delete", { name: role.label })}
+      onClick={() => void remove(role)}
+    >
+      ✕
+    </button>
+  );
 
   const confirmSaveCustom = async () => {
     const label = newCustomLabel.trim();
@@ -83,17 +97,20 @@ export function AgentTemplatePicker({ value, onChange, onCreateRoleNode }: Props
         <span className="agent-template-picker-label">{label}</span>
         <div className="agent-template-chip-row">
           {templates.map((t) => {
-            const active = value.includes(markerFor(t.label));
+            const active = value.includes(roleMarker(t.label));
+            const saved = customTemplates.find((c) => c.id === t.id);
             return (
-              <button
-                key={t.id}
-                type="button"
-                className={`agent-template-chip${active ? " active" : ""}`}
-                onClick={() => toggle(t.id)}
-                title={t.summaryKey ? tr(t.summaryKey) : undefined}
-              >
-                {t.label}
-              </button>
+              <span key={t.id} className="agent-template-chip-group">
+                <button
+                  type="button"
+                  className={`agent-template-chip${active ? " active" : ""}`}
+                  onClick={() => toggle(t.id)}
+                  title={t.summaryKey ? tr(t.summaryKey) : undefined}
+                >
+                  {t.label}
+                </button>
+                {saved && deleteButton(saved)}
+              </span>
             );
           })}
         </div>
@@ -105,7 +122,32 @@ export function AgentTemplatePicker({ value, onChange, onCreateRoleNode }: Props
     <div className="agent-template-picker-groups">
       {renderChipRow(tr("flow.picker.general"), AGENT_TEMPLATES)}
       {renderChipRow(tr("flow.picker.gameDev"), GAME_DEV_TEMPLATES)}
-      {renderChipRow(tr("flow.picker.custom"), customTemplates)}
+      {renderChipRow(tr("flow.picker.custom"), own)}
+      {fromCatalog.length > 0 && (
+        <div className="agent-template-picker">
+          <span className="agent-template-picker-label">{tr("flow.picker.catalog")}</span>
+          <div className="agent-template-chip-row">
+            {fromCatalog.map((role) => {
+              const active = target.value.includes(roleMarker(role.label));
+              return (
+                <span key={role.id} className="agent-template-chip-group">
+                  <button
+                    type="button"
+                    className={`agent-template-chip${active ? " active" : ""}`}
+                    aria-pressed={active}
+                    title={`${role.source!.id} · ${role.source!.commit.slice(0, 7)}`}
+                    onClick={() => target.onChange(toggleRole(target.value, role.label, role.prompt))}
+                  >
+                    {role.label}
+                  </button>
+                  {deleteButton(role)}
+                </span>
+              );
+            })}
+          </div>
+          <span className="muted">{tr(system ? "flow.picker.catalogSystem" : "flow.picker.catalogPrompt")}</span>
+        </div>
+      )}
 
       {!savingCustom ? (
         <button

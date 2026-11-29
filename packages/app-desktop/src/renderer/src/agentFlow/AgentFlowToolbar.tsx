@@ -1,3 +1,4 @@
+import { CatalogModal } from "../catalog/CatalogModal.js";
 import { useRef, useState } from "react";
 import { useI18n } from "../i18n/index.js";
 import { TeamsMenu } from "../terminal/TeamsMenu.js";
@@ -29,6 +30,7 @@ export function AgentFlowToolbar(props: Props) {
   // confirm) — it throws — so "Save as Team…" needs its own inline input.
   // null = closed; a string = the draft name being typed.
   const [teamNameDraft, setTeamNameDraft] = useState<string | null>(null);
+  const [catalogOpen, setCatalogOpen] = useState(false);
   const submittingRef = useRef(false);
   const submitTeamName = async (value: string, askAgain: boolean) => {
     // The confirm dialog blurs the input, which would submit a second time.
@@ -48,6 +50,10 @@ export function AgentFlowToolbar(props: Props) {
       <button type="button" className="agent-flow-toolbar-btn" onClick={onAddNode}>
         {t("flow.view.addNode")}
       </button>
+      <button type="button" className="agent-flow-toolbar-btn" onClick={() => setCatalogOpen(true)}>
+        {t("catalog.open")}
+      </button>
+      {catalogOpen && <CatalogModal onClose={() => setCatalogOpen(false)} />}
       <button type="button" className="agent-flow-toolbar-btn" onClick={onSave} disabled={saving}>
         {saving ? t("flow.view.saving") : t("flow.view.save")}
       </button>
