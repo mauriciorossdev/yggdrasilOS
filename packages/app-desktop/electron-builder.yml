@@ -49,11 +49,10 @@ extraResources:
 asar: false
 
 # Registers the yggdrasil:// scheme with the OS (Info.plist CFBundleURLTypes
-# on mac, registry on Windows) so a browser redirect from Google's OAuth
-# consent screen (connectors.google.authUrl) can hand back into this app —
+# on mac, registry on Windows) for open-project deep links —
 # see main/index.ts's app.on("open-url"/"second-instance").
 protocols:
-  name: Yggdrasil OAuth Callback
+  name: Yggdrasil links
   schemes:
     - yggdrasil
 

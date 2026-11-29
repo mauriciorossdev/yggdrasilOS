@@ -2,6 +2,9 @@ import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import {
   buildAuthUrl,
   consumePendingState,
+  isGoogleConfigured,
+  isLoopbackRedirect,
+  takePendingState,
   createPendingState,
   exchangeCodeForTokens,
   getGoogleOAuthCredentials,
@@ -144,5 +147,34 @@ describe("token exchange", () => {
     await expect(
       exchangeCodeForTokens({ clientId: "id", clientSecret: "sec", redirectUri: "yggdrasil://cb" }, "bad-code"),
     ).rejects.toThrow(/invalid_grant/);
+  });
+});
+
+describe("desktop loopback", () => {
+  it("only accepts a 127.0.0.1 callback", () => {
+    expect(isLoopbackRedirect("http://127.0.0.1:42813/oauth/google/callback")).toBe(true);
+    for (const uri of ["http://evil.test/oauth/google/callback", "http://127.0.0.1.evil.test:80/oauth/google/callback", "https://127.0.0.1:42813/oauth/google/callback", "http://127.0.0.1:42813/other"]) {
+      expect(isLoopbackRedirect(uri)).toBe(false);
+    }
+  });
+
+  it("sends a PKCE challenge and gives back what the exchange needs, once", () => {
+    const url = new URL(buildAuthUrl({ clientId: "id", clientSecret: "s", redirectUri: "http://127.0.0.1:1234/oauth/google/callback" }, "st", "verifier"));
+    expect(url.searchParams.get("code_challenge_method")).toBe("S256");
+    expect(url.searchParams.get("code_challenge")).not.toContain("verifier");
+    const state = createPendingState({ redirectUri: "r", codeVerifier: "v" });
+    expect(takePendingState(state)).toEqual({ redirectUri: "r", codeVerifier: "v" });
+    expect(takePendingState(state)).toBeNull();
+  });
+});
+
+describe("isGoogleConfigured", () => {
+  it("needs both the client id and the secret", () => {
+    vi.stubEnv("GOOGLE_OAUTH_CLIENT_ID", "id");
+    vi.stubEnv("GOOGLE_OAUTH_CLIENT_SECRET", "");
+    expect(isGoogleConfigured()).toBe(false);
+    vi.stubEnv("GOOGLE_OAUTH_CLIENT_SECRET", "secret");
+    expect(isGoogleConfigured()).toBe(true);
+    vi.unstubAllEnvs();
   });
 });
