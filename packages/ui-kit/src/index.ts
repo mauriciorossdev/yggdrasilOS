@@ -33,6 +33,7 @@ export { Markdown } from "./chat/Markdown.js";
 export { ApprovalBar } from "./chat/ApprovalBar.js";
 export * from "./chat/toolFormat.js";
 
+export { SettingRow, SettingsGroup, Switch } from "./settings/layout.js";
 export { ProvidersSection } from "./settings/ProvidersSection.js";
 export { buildProvidersPatch, splitProvidersPatch } from "./settings/providersPatch.js";
 export { AgentSection } from "./settings/AgentSection.js";

@@ -8,9 +8,20 @@ import * as pty from "node-pty";
 import { submitText, type SubmitOptions } from "./terminalSubmit.js";
 import { attentionEnabled, claudePaneLaunchExtras, sanitizeUserMcpChoice, type UserMcpChoice } from "./claudePaneSettings.js";
 import { inputEvent, type AttentionEvent } from "./attention.js";
+import { promptToFile } from "./panePrompt.js";
 
 /** Where a project's attention hooks report to (its paneControlServer) — set by main/index.ts. */
 let attentionTarget: ((projectId: string) => { url: string; token: string } | undefined) | undefined;
+/** Where a pane's system instructions are written (panePrompt.ts) — set by main/index.ts. */
+let promptDir: string | undefined;
+export function setPanePromptDir(dir: string): void {
+  promptDir = dir;
+}
+/** Extra environment for a project's claude panes: the keys saved from the catalogue (ipc/catalogIpc.ts). */
+let paneVariables: ((projectId: string) => Record<string, string>) | undefined;
+export function setPaneVariables(provider: typeof paneVariables): void {
+  paneVariables = provider;
+}
 /** Told about every real input written into a pane — see attention.ts's "input" event. */
 let inputListener: ((projectId: string, id: TerminalId, event: AttentionEvent) => void) | undefined;
 
@@ -289,7 +300,7 @@ function isClaudeCommand(command: string | undefined): boolean {
 }
 
 /** Project id → its root folder, for panes whose saved folder is gone. Set by registerTerminalIpc. */
-let projectRootFor: (projectId: string) => string | undefined = () => undefined;
+export let projectRootFor: (projectId: string) => string | undefined = () => undefined;
 
 export function createTerminal(
   params: CreateTerminalParams,
@@ -308,6 +319,9 @@ export function createTerminal(
         ? { command: resolveWindowsExecutable(params.command), args: params.args ?? [], env: params.env }
         : { command: defaultShell(), args: params.args ?? [], env: params.env };
 
+  // Never added to params.args: the saved layout keeps the text, and the file is made again on each spawn.
+  if (!params.yggdrasilAgentId && promptDir) resolved.args = promptToFile(params.command, resolved.args, promptDir);
+
   // Settings -> Agent CLIs -> Claude Code (claudePaneSettings.ts), for every
   // local `claude` pane whatever opened it: Agent Flow/teams, create_pane,
   // plugins, Studio, the CLI picker. Not for cloud nodes (no local claude
@@ -315,10 +329,13 @@ export function createTerminal(
   // persisted into the saved layout and a settings change applies on the
   // next spawn. The pane's own env (params.env) still wins.
   let claudeEnv: Record<string, string> = {};
+  // Keys the user saved for this project's MCP servers (catalog/variables.ts).
+  let savedVariables: Record<string, string> = {};
   if (!params.yggdrasilAgentId && isClaudeCommand(params.command) && !resolved.args.includes("--cloud")) {
     const extras = claudePaneLaunchExtras(sanitizeUserMcpChoice(params.claudeUserMcp));
     resolved.args = [...resolved.args, ...extras.args];
     claudeEnv = extras.env;
+    savedVariables = paneVariables?.(params.projectId) ?? {};
     // What attentionBridge.ts (run by the hooks above) needs to report back.
     const target = attentionEnabled() ? attentionTarget?.(params.projectId) : undefined;
     if (target) {
@@ -344,7 +361,7 @@ export function createTerminal(
     cols: params.cols,
     rows: params.rows,
     cwd: spawnCwd.cwd,
-    env: { ...process.env, ...claudeEnv, ...resolved.env } as Record<string, string>,
+    env: { ...process.env, ...savedVariables, ...claudeEnv, ...resolved.env } as Record<string, string>,
   });
 
   const handle: TerminalHandle = {

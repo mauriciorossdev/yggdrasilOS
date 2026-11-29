@@ -11,6 +11,7 @@ import {
   chatComplete as clientChatComplete,
   chatCompleteStream as clientChatCompleteStream,
   listModels as clientListModels,
+  isChatModel,
 } from "./client.js";
 
 export const OLLAMA_PROVIDER_ID = "ollama";
@@ -63,7 +64,7 @@ export function createOllamaProvider(options?: {
       // providers.list handler catches this per-provider and surfaces it as
       // a real "unreachable" warning instead.
       const tags = await clientListModels({ baseUrl, apiKey: apiKeyOf(cfg) });
-      return tags.models.map((m): ProviderModel => ({
+      return tags.models.filter(isChatModel).map((m): ProviderModel => ({
         id: m.name,
         label: m.name,
         provider: OLLAMA_PROVIDER_ID,

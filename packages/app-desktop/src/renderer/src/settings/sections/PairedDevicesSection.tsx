@@ -1,6 +1,8 @@
 import { useEffect, useState } from "react";
 import { useGateway } from "@yggdrasil/client-web";
 import { useI18n } from "../../i18n/index.js";
+import { Button } from "../../ui/index.js";
+import { SettingsGroup } from "../layout.js";
 
 type ApiKeyEntry = {
   name: string;
@@ -54,39 +56,32 @@ export function PairedDevicesSection() {
   };
 
   return (
-    <section className="settings-section">
-      <h3>{t("set.paired.title")}</h3>
-      <p className="muted">
-        {t("set.paired.intro")}
-      </p>
-
-      {error && <p className="error">{error}</p>}
-      {apiKeys === null && !error && <p className="muted">{t("set.paired.loading")}</p>}
-      {apiKeys?.length === 0 && <p className="muted">{t("set.paired.none")}</p>}
+    <SettingsGroup title={t("set.paired.groupTitle")} intro={t("set.paired.intro")}>
+      {error && <p className="set-block error">{error}</p>}
+      {apiKeys === null && !error && <p className="set-block muted">{t("set.paired.loading")}</p>}
+      {apiKeys?.length === 0 && <p className="set-block muted">{t("set.paired.none")}</p>}
 
       {apiKeys?.map((k) => (
-        <div key={k.name} className="settings-provider">
-          <div className="mcp-server-header">
-            <strong>{k.name}</strong>
-            <button
-              type="button"
-              className="icon-btn"
-              onClick={() => void revoke(k.name)}
-              disabled={revoking === k.name}
-              title={t("set.paired.revokeTitle", { name: k.name })}
-            >
-              {revoking === k.name ? t("set.paired.revoking") : t("set.paired.revoke")}
-            </button>
+        <div key={k.name} className="set-row">
+          <div className="set-row-text">
+            <span className="set-label">{k.name}</span>
+            <p className="set-hint">
+              {t("set.paired.keyEnding")} <code>{k.keyPreview ?? "····"}</code>
+              {" · "}
+              {k.expiresAt ? t("set.paired.expires", { date: new Date(k.expiresAt).toLocaleDateString() }) : t("set.paired.neverExpires")}
+            </p>
           </div>
-          <p className="muted">
-            {t("set.paired.keyEnding")} <code>{k.keyPreview ?? "····"}</code>
-            {" · "}
-            {k.expiresAt
-              ? t("set.paired.expires", { date: new Date(k.expiresAt).toLocaleDateString() })
-              : t("set.paired.neverExpires")}
-          </p>
+          <Button
+            size="sm"
+            variant="danger"
+            onClick={() => void revoke(k.name)}
+            disabled={revoking === k.name}
+            title={t("set.paired.revokeTitle", { name: k.name })}
+          >
+            {revoking === k.name ? t("set.paired.revoking") : t("set.paired.revoke")}
+          </Button>
         </div>
       ))}
-    </section>
+    </SettingsGroup>
   );
 }

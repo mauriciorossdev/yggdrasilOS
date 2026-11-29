@@ -20,6 +20,12 @@ import type {
   DetectedCli,
   DetectedIde,
   SkillInfo,
+  CatalogEntry,
+  CatalogInstalled,
+  CatalogPreview,
+  CatalogResult,
+  CatalogType,
+  CatalogVariables,
   DocumentTabsLayout,
   CreatePaneSpec,
   IdeCatalogEntry,
@@ -486,6 +492,16 @@ declare global {
         revealAbsolutePath: (abs: string) => Promise<{ opened: boolean; error?: string }>;
         openInBlender: (relativePath: string) => Promise<{ opened: boolean; error?: string }>;
         detectBlender: () => Promise<string | null>;
+      };
+      catalog: {
+        list: (type: CatalogType) => Promise<CatalogResult<CatalogEntry[]>>;
+        preview: (type: CatalogType, id: string) => Promise<CatalogResult<CatalogPreview>>;
+        install: (planId: string, accepted: boolean, replaceExisting: boolean) => Promise<CatalogResult<void>>;
+        saveRole: (planId: string, accepted: boolean) => Promise<CatalogResult<void>>;
+        variables: () => Promise<CatalogResult<CatalogVariables>>;
+        setVariable: (name: string, value: string) => Promise<CatalogResult<void>>;
+        installed: () => Promise<CatalogResult<CatalogInstalled[]>>;
+        remove: (type: CatalogType, id: string) => Promise<CatalogResult<{ kept: string[] }>>;
       };
       skills: {
         list: () => Promise<SkillInfo[]>;

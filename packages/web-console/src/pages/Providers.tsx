@@ -40,22 +40,20 @@ export function ProvidersPage() {
       {!config ? (
         <p className="muted">{t("common.loading")}</p>
       ) : (
-        <div className="card">
-          <ProvidersSection
-            config={config}
-            setConfig={setConfig}
-            providers={providers}
-            apiKeyEdits={apiKeyEdits}
-            setApiKeyEdits={setApiKeyEdits}
-            onProvidersChanged={setProviders}
-            loadedProviders={loadedProviders}
-            setLoadedProviders={setLoadedProviders}
-            providerSources={providerSources}
-            setProviderSources={setProviderSources}
-            projectOnly={projectOnly}
-            setProjectOnly={setProjectOnly}
-          />
-        </div>
+        <ProvidersSection
+          config={config}
+          setConfig={setConfig}
+          providers={providers}
+          apiKeyEdits={apiKeyEdits}
+          setApiKeyEdits={setApiKeyEdits}
+          onProvidersChanged={setProviders}
+          loadedProviders={loadedProviders}
+          setLoadedProviders={setLoadedProviders}
+          providerSources={providerSources}
+          setProviderSources={setProviderSources}
+          projectOnly={projectOnly}
+          setProjectOnly={setProjectOnly}
+        />
       )}
     </div>
   );

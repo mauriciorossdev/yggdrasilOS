@@ -2,6 +2,8 @@ import { useEffect, useRef, useState } from "react";
 import { LockClosedIcon } from "@heroicons/react/20/solid";
 import { useGateway } from "@yggdrasil/client-web";
 import { useI18n } from "../../i18n/index.js";
+import { Button } from "../../ui/index.js";
+import { SettingsGroup } from "../layout.js";
 import { ipcErrorMessage } from "../../home/cloneRepo.js";
 
 type GithubStatus = { connected: boolean; login?: string; connectedAt?: number };
@@ -122,44 +124,42 @@ export function GithubConnector() {
   };
 
   return (
-    <div className="settings-provider">
-      <div className="mcp-server-header">
-        <strong>GitHub</strong>
+    <SettingsGroup title="GitHub">
+      <div className="set-row">
+        <div className="set-row-text">
+          <p className="set-hint">
+            {status === null && t("set.connectors.loading")}
+            {status && !status.connected && !device && t("set.connectors.notConnected")}
+            {status?.connected &&
+              t("set.connectors.githubConnectedAs", {
+                login: status.login ?? "?",
+                since: status.connectedAt ? t("set.connectors.since", { date: new Date(status.connectedAt).toLocaleDateString() }) : "",
+              })}
+          </p>
+        </div>
         {status?.connected ? (
-          <button type="button" className="icon-btn" onClick={() => void disconnect()}>
+          <Button variant="danger" onClick={() => void disconnect()}>
             {t("set.connectors.disconnect")}
-          </button>
+          </Button>
         ) : (
-          <button type="button" className="icon-btn" onClick={() => void connect()} disabled={device !== null}>
+          <Button onClick={() => void connect()} disabled={device !== null}>
             {device ? t("set.connectors.waiting") : t("set.connectors.connect")}
-          </button>
+          </Button>
         )}
       </div>
 
-      {error && <p className="error">{error}</p>}
-      {notice && <p className="muted">{notice}</p>}
+      {error && <p className="set-block error">{error}</p>}
+      {notice && <p className="set-block muted">{notice}</p>}
 
       {device && (
-        <p className="muted">
+        <p className="set-block muted">
           {t("set.connectors.githubEnter")} <strong>{device.userCode}</strong>
           {t("set.connectors.githubAt", { uri: device.verificationUri })}
         </p>
       )}
 
-      <p className="muted">
-        {status === null && t("set.connectors.loading")}
-        {status && !status.connected && !device && t("set.connectors.notConnected")}
-        {status?.connected &&
-          t("set.connectors.githubConnectedAs", {
-            login: status.login ?? "?",
-            since: status.connectedAt
-              ? t("set.connectors.since", { date: new Date(status.connectedAt).toLocaleDateString() })
-              : "",
-          })}
-      </p>
-
       {status?.connected && repos && (
-        <ul className="github-repos">
+        <ul className="set-block github-repos">
           {repos.map((repo) => (
             <li key={repo.fullName} className="github-repo">
               <span className="github-repo-text">
@@ -178,19 +178,21 @@ export function GithubConnector() {
                   </span>
                 )}
               </span>
-              <button type="button" className="icon-btn" onClick={() => void clone(repo)} disabled={cloning !== null}>
+              <Button size="sm" onClick={() => void clone(repo)} disabled={cloning !== null}>
                 {cloning === repo.fullName ? t("set.connectors.cloning") : t("set.connectors.clone")}
-              </button>
+              </Button>
             </li>
           ))}
           {repos.length === 0 && <li className="muted">{t("set.connectors.noRepos")}</li>}
         </ul>
       )}
       {status?.connected && hasMore && (
-        <button type="button" className="icon-btn" onClick={() => void loadRepos(page + 1)} disabled={loadingRepos}>
-          {loadingRepos ? t("set.connectors.loadingMore") : t("set.connectors.loadMore")}
-        </button>
+        <div className="set-block">
+          <Button onClick={() => void loadRepos(page + 1)} disabled={loadingRepos}>
+            {loadingRepos ? t("set.connectors.loadingMore") : t("set.connectors.loadMore")}
+          </Button>
+        </div>
       )}
-    </div>
+    </SettingsGroup>
   );
 }

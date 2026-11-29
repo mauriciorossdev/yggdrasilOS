@@ -30,7 +30,7 @@ export const enGroupK = {
   "set.general.scriptsOpenIn": "Run sidebar scripts in",
   "set.general.scriptsInApp": "A terminal inside the app",
   "set.general.scriptsInSystem": "The system terminal (separate window)",
-  "set.general.scriptsOpenInHelp": "Scripts from the sidebar's Scripts section. Inside the app they show their status and can be stopped or restarted from the sidebar.",
+  "set.general.scriptsOpenInHelp": "Inside the app they show their status and can be stopped or restarted.",
   "claudeUsage.session": "Session resets {time}",
   "claudeUsage.week": "Week resets {time}",
   "home.title": "Projects",

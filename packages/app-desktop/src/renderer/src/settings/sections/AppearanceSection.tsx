@@ -5,6 +5,8 @@ import { resolveCore, themeWarnings } from "@yggdrasil/ui-kit";
 import { applyTheme } from "@yggdrasil/ui-kit";
 import { useI18n } from "../../i18n/index.js";
 import { Catalog } from "../../ui/Catalog.js";
+import { Button, Input, Select } from "../../ui/index.js";
+import { SettingRow, SettingsGroup } from "../layout.js";
 import { CORE_KEYS, CORE_LABELS, type CoreKey, type ThemeSettings } from "@yggdrasil/ui-kit";
 
 const PERSIST_DELAY_MS = 150;
@@ -48,70 +50,63 @@ export function AppearanceSection() {
   };
 
   return (
-    <section className="settings-section">
-      <h3>{t("set.appearance.title")}</h3>
-      <p className="muted">
-        {t("set.appearance.intro")}
-      </p>
-
-      <div className="appearance-presets">
-        {PRESETS.map((preset) => (
-          <button
-            key={preset.id}
-            type="button"
-            className={`appearance-preset${preset.id === theme.presetId ? " active" : ""}`}
-            onClick={() => commit({ ...theme, presetId: preset.id, overrides: {} })}
-          >
-            <span className="appearance-swatches">
-              {CORE_KEYS.map((key) => (
-                <span key={key} style={{ background: preset.core[key] }} />
-              ))}
-            </span>
-            {t(preset.name)}
-          </button>
-        ))}
-      </div>
-
-      <div className="appearance-colors">
+    <>
+      <SettingsGroup title={t("set.appearance.groupTheme")} intro={t("set.appearance.intro")}>
+        <div className="set-block appearance-presets">
+          {PRESETS.map((preset) => (
+            <button
+              key={preset.id}
+              type="button"
+              className={`appearance-preset${preset.id === theme.presetId ? " active" : ""}`}
+              aria-pressed={preset.id === theme.presetId}
+              onClick={() => commit({ ...theme, presetId: preset.id, overrides: {} })}
+            >
+              <span className="appearance-swatches">
+                {CORE_KEYS.map((key) => (
+                  <span key={key} style={{ background: preset.core[key] }} />
+                ))}
+              </span>
+              {t(preset.name)}
+            </button>
+          ))}
+        </div>
         {CORE_KEYS.map((key) => (
-          <div key={key} className="appearance-color-row">
-            <span className="appearance-color-label">{t(CORE_LABELS[key])}</span>
-            <input
-              type="color"
-              aria-label={t(CORE_LABELS[key])}
-              value={core[key]}
-              onChange={(e) => setColor(key, e.target.value)}
-            />
-            <input
-              type="text"
-              aria-label={t("set.appearance.hex", { label: t(CORE_LABELS[key]) })}
-              value={core[key]}
-              maxLength={7}
-              onChange={(e) => setColor(key, e.target.value)}
-            />
-            {core[key] !== presetCore[key] && (
-              <button type="button" onClick={() => clearColor(key)}>
-                {t("set.appearance.restore")}
-              </button>
+          <SettingRow key={key} label={t(CORE_LABELS[key])}>
+            {(ids) => (
+              <div className="set-color">
+                {core[key] !== presetCore[key] && (
+                  <Button size="sm" variant="ghost" onClick={() => clearColor(key)}>
+                    {t("set.appearance.restore")}
+                  </Button>
+                )}
+                <input {...ids} type="color" value={core[key]} onChange={(e) => setColor(key, e.target.value)} />
+                <Input
+                  type="text"
+                  aria-label={t("set.appearance.hex", { label: t(CORE_LABELS[key]) })}
+                  value={core[key]}
+                  maxLength={7}
+                  onChange={(e) => setColor(key, e.target.value)}
+                />
+              </div>
             )}
-          </div>
+          </SettingRow>
         ))}
-      </div>
-
-      <div className="appearance-color-row">
-        <span className="appearance-color-label">{t("set.appearance.paneCorners")}</span>
-        <select
-          aria-label={t("set.appearance.paneCorners")}
-          value={theme.paneCorners ?? "rounded"}
-          onChange={(e) => {
-            const { paneCorners: _drop, ...rest } = theme;
-            commit(e.target.value === "square" ? { ...rest, paneCorners: "square" } : rest);
-          }}
-        >
-          <option value="rounded">{t("set.appearance.paneCorners.rounded")}</option>
-          <option value="square">{t("set.appearance.paneCorners.square")}</option>
-        </select>
-      </div>
+        <SettingRow label={t("set.appearance.paneCorners")}>
+          {(ids) => (
+            <Select
+              {...ids}
+              value={theme.paneCorners ?? "rounded"}
+              onChange={(e) => {
+                const { paneCorners: _drop, ...rest } = theme;
+                commit(e.target.value === "square" ? { ...rest, paneCorners: "square" } : rest);
+              }}
+            >
+              <option value="rounded">{t("set.appearance.paneCorners.rounded")}</option>
+              <option value="square">{t("set.appearance.paneCorners.square")}</option>
+            </Select>
+          )}
+        </SettingRow>
+      </SettingsGroup>
 
       {warnings.length > 0 && (
         <ul className="appearance-warnings">
@@ -121,11 +116,11 @@ export function AppearanceSection() {
         </ul>
       )}
 
-      <button type="button" onClick={() => void window.yggdrasil.theme.reset()}>
-        {t("set.appearance.reset")}
-      </button>
+      <div className="set-actions">
+        <Button onClick={() => void window.yggdrasil.theme.reset()}>{t("set.appearance.reset")}</Button>
+      </div>
 
       <Catalog />
-    </section>
+    </>
   );
 }

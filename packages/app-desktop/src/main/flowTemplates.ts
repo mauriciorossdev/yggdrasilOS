@@ -6,7 +6,11 @@ export type CustomFlowTemplate = {
   label: string;
   summary?: string;
   prompt: string;
+  /** Set for roles taken from the component catalogue: which agent, at which commit. */
+  source?: CatalogRoleSource;
 };
+
+export type CatalogRoleSource = { id: string; repo: string; commit: string };
 
 /**
  * desktop-settings.json also holds Agent Flow's custom role-template list
@@ -40,6 +44,21 @@ export async function deleteCustomFlowTemplate(userDataDir: string, id: string):
   await updateSettingsFile(userDataDir, (existing) => {
     const current = (existing as { customFlowTemplates?: CustomFlowTemplate[] }).customFlowTemplates ?? [];
     updated = current.filter((t) => t.id !== id);
+    return { ...existing, customFlowTemplates: updated };
+  });
+  return updated;
+}
+
+/** Saving the same catalogue agent again updates it instead of adding a twin. */
+export async function saveCatalogRole(
+  userDataDir: string,
+  role: { label: string; summary?: string; prompt: string; source: CatalogRoleSource },
+): Promise<CustomFlowTemplate[]> {
+  let updated: CustomFlowTemplate[] = [];
+  await updateSettingsFile(userDataDir, (existing) => {
+    const current = (existing as { customFlowTemplates?: CustomFlowTemplate[] }).customFlowTemplates ?? [];
+    const same = current.find((t) => t.source?.id === role.source.id);
+    updated = [...current.filter((t) => t !== same), { id: same?.id ?? randomUUID(), ...role }];
     return { ...existing, customFlowTemplates: updated };
   });
   return updated;

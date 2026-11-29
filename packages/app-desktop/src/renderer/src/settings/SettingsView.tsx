@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { XMarkIcon } from "@heroicons/react/20/solid";
+import { Button } from "../ui/index.js";
 import { useGateway } from "@yggdrasil/client-web";
 import type {
   ConfigGetResult,
@@ -350,10 +350,12 @@ export function SettingsView({ onClose, initialSection }: Props) {
 
   if (!config) {
     return (
-      <div className="modal-overlay" onClick={onClose}>
-        <div className="modal" onClick={(e) => e.stopPropagation()}>
-          {error ? <p className="error">{error}</p> : <p className="muted">{t("ui.loading")}</p>}
+      <div className="settings-screen" role="dialog" aria-label={t("set.title")}>
+        <div className="settings-head">
+          <h2>{t("set.title")}</h2>
+          <Button onClick={onClose}>{t("ui.close")}</Button>
         </div>
+        {error ? <p className="error">{error}</p> : <p className="muted">{t("ui.loading")}</p>}
       </div>
     );
   }
@@ -365,13 +367,10 @@ export function SettingsView({ onClose, initialSection }: Props) {
   };
 
   return (
-    <div className="modal-overlay" onClick={requestClose}>
-      <div className="modal settings-view" onClick={(e) => e.stopPropagation()}>
-        <div className="modal-header">
+    <div className="settings-screen" role="dialog" aria-label={t("set.title")}>
+        <div className="settings-head">
           <h2>{t("set.title")}</h2>
-          <button type="button" className="icon-btn" onClick={requestClose}>
-            <XMarkIcon className="hero-icon" />
-          </button>
+          <Button onClick={requestClose}>{t("ui.close")}</Button>
         </div>
         {requiresRestart && <p className="banner">{t("set.savedRestart")}</p>}
         {error && <p className="error">{error}</p>}
@@ -405,6 +404,8 @@ export function SettingsView({ onClose, initialSection }: Props) {
           </nav>
 
           <div className="settings-panel">
+            <div className="settings-column">
+              <h1 className="settings-title">{t(`set.nav.${section}` as MessageKey)}</h1>
             {section === "general" && <GeneralSection config={config} setConfig={setConfig} />}
             {section === "appearance" && <AppearanceSection />}
             {section === "editor" && <EditorSection />}
@@ -471,6 +472,7 @@ export function SettingsView({ onClose, initialSection }: Props) {
             {section === "skills" && <SkillsSection />}
             {section === "automation" && <AutomationSection />}
             {section === "transfer" && <TransferSection beforeImport={() => flush(ALL_PARTS)} onImported={reloadAfterImport} />}
+            </div>
           </div>
         </div>
 
@@ -497,12 +499,8 @@ export function SettingsView({ onClose, initialSection }: Props) {
                     ? t("set.autosave.saved")
                     : t("set.autosave.idle")}
             </span>
-            <button type="button" onClick={requestClose}>
-              {t("ui.close")}
-            </button>
           </div>
         )}
-      </div>
     </div>
   );
 }

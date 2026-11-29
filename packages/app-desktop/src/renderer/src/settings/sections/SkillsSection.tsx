@@ -1,5 +1,8 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { CatalogModal } from "../../catalog/CatalogModal.js";
 import { useI18n } from "../../i18n/index.js";
+import { Button, Input } from "../../ui/index.js";
+import { SettingRow, SettingsGroup } from "../layout.js";
 import type { SkillInfo } from "../../types.js";
 
 const FOLD_ABOVE = 8;
@@ -16,6 +19,7 @@ export function SkillsSection() {
   const [error, setError] = useState<string | null>(null);
   const [query, setQuery] = useState("");
   const [creating, setCreating] = useState(false);
+  const [catalogOpen, setCatalogOpen] = useState(false);
   const [newName, setNewName] = useState("");
   const [newDescription, setNewDescription] = useState("");
   const [message, setMessage] = useState<string | null>(null);
@@ -71,47 +75,34 @@ export function SkillsSection() {
   };
 
   return (
-    <section className="settings-section">
-      <h3>Skills</h3>
-      <p className="muted">
+    <>
+      <p className="set-group-intro">
         {t("set.skills.intro")} <code>~/.claude/skills</code>.
       </p>
-
-      <div className="input-with-button">
-        <input type="text" value={query} onChange={(e) => setQuery(e.target.value)} placeholder={t("set.skills.filterPh")} />
-        <button type="button" onClick={() => void reload()}>
-          {t("set.skills.refresh")}
-        </button>
-        <button type="button" onClick={() => setCreating((c) => !c)}>
-          {t("set.skills.new")}
-        </button>
+      <div className="set-toolbar">
+        <Input type="text" aria-label={t("set.skills.filterPh")} value={query} onChange={(e) => setQuery(e.target.value)} placeholder={t("set.skills.filterPh")} />
+        <Button onClick={() => void reload()}>{t("set.skills.refresh")}</Button>
+        <Button onClick={() => setCreating((c) => !c)}>{t("set.skills.new")}</Button>
+        <Button variant="primary" onClick={() => setCatalogOpen(true)}>
+          {t("catalog.open")}
+        </Button>
       </div>
+      {catalogOpen && <CatalogModal onClose={() => setCatalogOpen(false)} onChanged={() => void reload()} />}
 
       {creating && (
-        <div className="skill-new">
-          <label>
-            {t("set.skills.name")}
-            <input
-              type="text"
-              autoFocus
-              value={newName}
-              onChange={(e) => setNewName(e.target.value)}
-              placeholder="code-review"
-            />
-          </label>
-          <label>
-            {t("set.skills.desc")}
-            <input
-              type="text"
-              value={newDescription}
-              onChange={(e) => setNewDescription(e.target.value)}
-              placeholder={t("set.skills.descPh")}
-            />
-          </label>
-          <button type="button" onClick={() => void create()} disabled={!newName.trim()}>
-            {t("set.skills.create")}
-          </button>
-        </div>
+        <SettingsGroup title={t("set.skills.new")}>
+          <SettingRow label={t("set.skills.name")}>
+            {(ids) => <Input {...ids} type="text" autoFocus value={newName} onChange={(e) => setNewName(e.target.value)} placeholder="code-review" />}
+          </SettingRow>
+          <SettingRow stacked label={t("set.skills.desc")}>
+            {(ids) => <Input {...ids} type="text" value={newDescription} onChange={(e) => setNewDescription(e.target.value)} placeholder={t("set.skills.descPh")} />}
+          </SettingRow>
+          <div className="set-block">
+            <Button variant="primary" onClick={() => void create()} disabled={!newName.trim()}>
+              {t("set.skills.create")}
+            </Button>
+          </div>
+        </SettingsGroup>
       )}
 
       {message && <p className="error">{message}</p>}
@@ -138,17 +129,17 @@ export function SkillsSection() {
                 </span>
               </div>
               <div className="skill-row-actions">
-                <button type="button" onClick={() => void open(skill, false)}>
+                <Button size="sm" onClick={() => void open(skill, false)}>
                   {t("set.skills.open")}
-                </button>
-                <button type="button" onClick={() => void open(skill, true)}>
+                </Button>
+                <Button size="sm" variant="ghost" onClick={() => void open(skill, true)}>
                   {t("set.skills.reveal")}
-                </button>
+                </Button>
               </div>
             </div>
           ))}
         </details>
       ))}
-    </section>
+    </>
   );
 }

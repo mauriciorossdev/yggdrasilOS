@@ -1,5 +1,7 @@
 import { useEffect, useState } from "react";
 import { useI18n, type MessageKey } from "../../i18n/index.js";
+import { Button } from "../../ui/index.js";
+import { SettingsGroup } from "../layout.js";
 import type { AutomationSettings, DesktopPermissions, PermissionKind, PermissionState } from "../../types.js";
 
 const PERMISSION_LABEL: Record<PermissionKind, MessageKey> = {
@@ -75,55 +77,46 @@ export function AutomationSection() {
   };
 
   return (
-    <section className="settings-section">
-      <h3>{t("set.automation.title")}</h3>
-      <p className="muted">
-        {t("set.automation.intro")}
-      </p>
-
+    <>
+      <p className="set-group-intro settings-lead">{t("set.automation.intro")}</p>
       {error && <p className="error">{error}</p>}
       {!permissions && !settings && !error && <p className="muted">{t("set.automation.loading")}</p>}
 
+      {settings && (
+        <SettingsGroup title={t("set.automation.kill")}>
+          <div className="set-row">
+            <div className="set-row-text">
+              <span className="set-label">{settings.paused ? t("set.automation.paused") : t("set.automation.running")}</span>
+              <p className="set-hint">{t("set.automation.killHelp")}</p>
+            </div>
+            <Button variant={settings.paused ? "primary" : "danger"} onClick={() => void togglePaused()} disabled={saving}>
+              {saving ? t("set.automation.saving") : settings.paused ? t("set.automation.resume") : t("set.automation.pauseAll")}
+            </Button>
+          </div>
+        </SettingsGroup>
+      )}
+
       {permissions && (
-        <>
-          <h4>{t("set.automation.macPerms")}</h4>
+        <SettingsGroup title={t("set.automation.macPerms")} intro={t("set.automation.permsNote")}>
           {(Object.keys(PERMISSION_LABEL) as PermissionKind[]).map((kind) => (
-            <div key={kind} className="settings-provider">
-              <div className="mcp-server-header">
-                <strong>{t(PERMISSION_LABEL[kind])}</strong>
-                <span className="muted">{t(statusLabel(permissions[kind]))}</span>
+            <div key={kind} className="set-row">
+              <div className="set-row-text">
+                <span className="set-label">{t(PERMISSION_LABEL[kind])}</span>
+                <p className="set-hint">{t(statusLabel(permissions[kind]))}</p>
               </div>
               {permissions[kind] !== "granted" && permissions[kind] !== "unsupported" && (
-                <button type="button" className="link-btn" onClick={() => void requestPermission(kind)}>
+                <Button size="sm" onClick={() => void requestPermission(kind)}>
                   {t("set.automation.openSettings")}
-                </button>
+                </Button>
               )}
             </div>
           ))}
-        </>
+        </SettingsGroup>
       )}
 
-      {settings && (
-        <>
-          <h4>{t("set.automation.kill")}</h4>
-          <div className="settings-provider">
-            <div className="mcp-server-header">
-              <strong>{settings.paused ? t("set.automation.paused") : t("set.automation.running")}</strong>
-              <button type="button" className="icon-btn" onClick={() => void togglePaused()} disabled={saving}>
-                {saving ? t("set.automation.saving") : settings.paused ? t("set.automation.resume") : t("set.automation.pauseAll")}
-              </button>
-            </div>
-            <p className="muted">
-              {t("set.automation.killHelp")}
-            </p>
-          </div>
-        </>
-      )}
-
-      <h4>{t("set.automation.webhook")}</h4>
-      <p className="muted">
-        {t("set.automation.webhookHelp")}
-      </p>
-    </section>
+      <SettingsGroup title={t("set.automation.webhook")}>
+        <p className="set-block muted">{t("set.automation.webhookHelp")}</p>
+      </SettingsGroup>
+    </>
   );
 }

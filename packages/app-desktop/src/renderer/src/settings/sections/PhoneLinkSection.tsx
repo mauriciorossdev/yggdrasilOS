@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useGateway } from "@yggdrasil/client-web";
 import { useI18n } from "../../i18n/index.js";
+import { Button, Input } from "../../ui/index.js";
+import { SettingRow, SettingsGroup, Switch } from "../layout.js";
 import type { HubTestResult, HubUrlCheck, PhoneLinkInfo } from "../../types.js";
 import { EMPTY_WIZARD_DRAFT, LinkServerWizard, type WizardDraft } from "./LinkServerWizard.js";
 import { hubTestMessage } from "./phoneLinkMessages.js";
@@ -150,177 +152,177 @@ export function PhoneLinkSection() {
   const keyNeeded = info.hasHubKey && !!hubUrl.trim() && hubUrl.trim() !== info.hubUrl && !hubKey.trim();
 
   return (
-    <section className="settings-section">
-      <h3>{t("set.phone.title")}</h3>
-      <p className="muted">
-        {t("set.phone.intro")}
-      </p>
+    <>
+      <p className="set-group-intro phone-intro">{t("set.phone.intro")}</p>
 
       {/* Same network, no link server (connection-ux-review-2026-11-25.md §E). */}
-      <h4 style={{ marginTop: 12 }}>{t("set.phone.local.title")}</h4>
-      <p className="muted">{t("set.phone.local.intro")}</p>
-      {info.hubUrl ? (
-        <p className="muted">{t("set.phone.local.hubWins")}</p>
-      ) : (
-        <>
-          <label className="settings-check">
-            <input
-              type="checkbox"
-              checked={info.localLink.enabled}
-              disabled={busy}
-              onChange={(e) => {
-                setLocalQr(null);
-                void run(() => window.yggdrasil.phoneLink.save({ localLink: e.target.checked }));
+      <SettingsGroup title={t("set.phone.local.title")} intro={t("set.phone.local.intro")}>
+        {info.hubUrl ? (
+          <p className="set-block muted">{t("set.phone.local.hubWins")}</p>
+        ) : (
+          <>
+            <SettingRow label={t("set.phone.local.enable")}>
+              {(ids) => (
+                <Switch
+                  {...ids}
+                  checked={info.localLink.enabled}
+                  onChange={(localLink) => {
+                    if (busy) return;
+                    setLocalQr(null);
+                    void run(() => window.yggdrasil.phoneLink.save({ localLink }));
+                  }}
+                />
+              )}
+            </SettingRow>
+            {info.localLink.error && <p className="set-block error">{t("set.phone.local.error", { error: info.localLink.error })}</p>}
+            {info.localLink.active && !info.localLink.url && !info.localLink.error && <p className="set-block error">{t("set.phone.local.noAddress")}</p>}
+            {info.localLink.active && info.needsReopen.length > 0 && (
+              <p className="set-block error">{t("set.phone.needsReopen", { names: info.needsReopen.join(", ") })}</p>
+            )}
+            {info.localLink.active && info.localLink.url && (
+              <div className="set-block set-line">
+                <Button onClick={() => (localQr ? setLocalQr(null) : void showLocalQr())}>
+                  {localQr ? t("set.phone.hideQr") : t("set.phone.showQr")}
+                </Button>
+                <span className="muted">{info.localLink.url}</span>
+              </div>
+            )}
+            {localQr && (
+              <div className="set-block">
+                <img src={localQr} alt={t("set.phone.qrAlt")} width={240} height={240} />
+                <p className="set-hint">{t("set.phone.local.qrHint")}</p>
+              </div>
+            )}
+          </>
+        )}
+      </SettingsGroup>
+
+      <SettingsGroup title={t("set.phone.hub.title")}>
+        <div className="set-block set-line">
+          <Button variant="primary" onClick={() => setWizardOpen(true)}>
+            {t("set.phone.wiz.open")}
+          </Button>
+          <span className="muted">{t("set.phone.wiz.openHint")}</span>
+        </div>
+        {wizardOpen && (
+          <LinkServerWizard
+            info={info}
+            draft={wizardDraft}
+            onDraft={setWizardDraft}
+            onClose={() => setWizardOpen(false)}
+            onFinished={(next) => {
+              apply(next);
+              setWizardDraft(EMPTY_WIZARD_DRAFT);
+            }}
+          />
+        )}
+        <SettingRow stacked label={t("set.phone.hubUrl")}>
+          {(ids) => <Input {...ids} type="text" value={hubUrl} placeholder={t("set.phone.hubUrlPlaceholder")} onChange={(e) => setHubUrl(e.target.value)} />}
+        </SettingRow>
+        {urlCheck === "insecure-public" && <p className="set-block error">{t("set.phone.urlInsecurePublic")}</p>}
+        {urlCheck === "invalid" && <p className="set-block error">{t("set.phone.urlInvalid")}</p>}
+        {urlCheck === "insecure-local" && <p className="set-block muted">{t("set.phone.urlInsecureLocal")}</p>}
+        <SettingRow stacked label={t("set.phone.hubKey")}>
+          {(ids) => (
+            <div className="set-path">
+              <Input
+                {...ids}
+                type={keyGenerated ? "text" : "password"}
+                value={hubKey}
+                placeholder={info.hasHubKey ? t("set.phone.keySaved") : t("set.phone.keyPaste")}
+                onChange={(e) => setHubKey(e.target.value)}
+              />
+              <Button disabled={busy} onClick={() => void generateKey()}>
+                {t("set.phone.generateKey")}
+              </Button>
+              {keyGenerated && <Button onClick={() => void copyKey()}>{copied ? t("set.phone.copied") : t("set.phone.copyKey")}</Button>}
+            </div>
+          )}
+        </SettingRow>
+        {keyGenerated && <p className="set-block muted">{t("set.phone.generatedHint")}</p>}
+        {keyNeeded && !urlBlocked && <p className="set-block muted">{t("set.phone.keyNeededForUrl")}</p>}
+        <div className="set-block set-line">
+          <Button disabled={busy || urlBlocked || keyNeeded} onClick={() => void run(() => window.yggdrasil.phoneLink.save({ hubUrl, hubKey }))}>
+            {t("set.phone.save")}
+          </Button>
+          <Button disabled={testing || urlBlocked || urlCheck === "empty"} onClick={() => void testConnection()}>
+            {testing ? t("set.phone.testing") : t("set.phone.test")}
+          </Button>
+          {testResult && (
+            <span className={testResult.ok ? "muted" : "error"} role="status">
+              {hubTestMessage(t, testResult)}
+            </span>
+          )}
+        </div>
+        <SettingRow label={t("set.phone.publish")}>
+          {(ids) => (
+            <Switch
+              {...ids}
+              checked={info.publish}
+              onChange={(publish) => {
+                if (busy || urlBlocked || keyNeeded) return;
+                void run(() => window.yggdrasil.phoneLink.save({ hubUrl, hubKey, publish }));
               }}
             />
-            {t("set.phone.local.enable")}
-          </label>
-          {info.localLink.error && <p className="error">{t("set.phone.local.error", { error: info.localLink.error })}</p>}
-          {info.localLink.active && !info.localLink.url && !info.localLink.error && <p className="error">{t("set.phone.local.noAddress")}</p>}
-          {info.localLink.active && info.needsReopen.length > 0 && (
-            <p className="error">{t("set.phone.needsReopen", { names: info.needsReopen.join(", ") })}</p>
           )}
-          {info.localLink.active && info.localLink.url && (
-            <div className="ide-option-row">
-              <button type="button" onClick={() => (localQr ? setLocalQr(null) : void showLocalQr())}>
-                {localQr ? t("set.phone.hideQr") : t("set.phone.showQr")}
-              </button>
-              <span className="muted">{info.localLink.url}</span>
-            </div>
-          )}
-          {localQr && (
-            <div style={{ marginTop: 12 }}>
-              <img src={localQr} alt={t("set.phone.qrAlt")} width={240} height={240} />
-              <p className="muted">{t("set.phone.local.qrHint")}</p>
-            </div>
-          )}
-        </>
-      )}
-      <h4 style={{ marginTop: 16 }}>{t("set.phone.hub.title")}</h4>
+        </SettingRow>
+      </SettingsGroup>
 
-      <div className="ide-option-row">
-        <button type="button" onClick={() => setWizardOpen(true)}>
-          {t("set.phone.wiz.open")}
-        </button>
-        <span className="muted">{t("set.phone.wiz.openHint")}</span>
-      </div>
-      {wizardOpen && (
-        <LinkServerWizard
-          info={info}
-          draft={wizardDraft}
-          onDraft={setWizardDraft}
-          onClose={() => setWizardOpen(false)}
-          onFinished={(next) => {
-            apply(next);
-            setWizardDraft(EMPTY_WIZARD_DRAFT);
-          }}
-        />
-      )}
-
-      <label>
-        {t("set.phone.hubUrl")}
-        <input type="text" value={hubUrl} placeholder={t("set.phone.hubUrlPlaceholder")} onChange={(e) => setHubUrl(e.target.value)} />
-      </label>
-      {urlCheck === "insecure-public" && <p className="error">{t("set.phone.urlInsecurePublic")}</p>}
-      {urlCheck === "invalid" && <p className="error">{t("set.phone.urlInvalid")}</p>}
-      {urlCheck === "insecure-local" && <p className="muted">{t("set.phone.urlInsecureLocal")}</p>}
-      <label>
-        {t("set.phone.hubKey")}
-        <input
-          type={keyGenerated ? "text" : "password"}
-          value={hubKey}
-          placeholder={info.hasHubKey ? t("set.phone.keySaved") : t("set.phone.keyPaste")}
-          onChange={(e) => setHubKey(e.target.value)}
-        />
-      </label>
-      <div className="ide-option-row">
-        <button type="button" disabled={busy} onClick={() => void generateKey()}>
-          {t("set.phone.generateKey")}
-        </button>
-        {keyGenerated && (
-          <button type="button" onClick={() => void copyKey()}>
-            {copied ? t("set.phone.copied") : t("set.phone.copyKey")}
-          </button>
-        )}
-      </div>
-      {keyGenerated && <p className="muted">{t("set.phone.generatedHint")}</p>}
-      {keyNeeded && !urlBlocked && <p className="muted">{t("set.phone.keyNeededForUrl")}</p>}
-      <div className="ide-option-row">
-        <button disabled={busy || urlBlocked || keyNeeded} onClick={() => void run(() => window.yggdrasil.phoneLink.save({ hubUrl, hubKey }))}>
-          {t("set.phone.save")}
-        </button>
-        <button type="button" disabled={testing || urlBlocked || urlCheck === "empty"} onClick={() => void testConnection()}>
-          {testing ? t("set.phone.testing") : t("set.phone.test")}
-        </button>
-        <label className="settings-check">
-          <input
-            type="checkbox"
-            checked={info.publish}
-            disabled={busy || urlBlocked || keyNeeded}
-            onChange={(e) => void run(() => window.yggdrasil.phoneLink.save({ hubUrl, hubKey, publish: e.target.checked }))}
-          />
-          {t("set.phone.publish")}
-        </label>
-      </div>
-      {testResult && <p className={testResult.ok ? "muted" : "error"} role="status">{hubTestMessage(t, testResult)}</p>}
-
-      <p className="muted">
-        {t("set.phone.machine")} <strong>{info.desktopName}</strong> · {t("set.phone.lan")} {info.addresses.lan ?? "—"} · Tailscale:{" "}
-        {info.addresses.tailscale ?? t("set.phone.notDetected")}
-      </p>
-      <p className={st.state === "error" ? "error" : "muted"}>
-        {st.state === "disabled" && t("set.phone.stDisabled")}
-        {st.state === "idle" && t("set.phone.stIdle")}
-        {st.state === "ok" && t("set.phone.stOk", { ago: ago(t, st.lastOkAt) })}
-        {st.state === "error" && t("set.phone.stError", { error: st.lastError ?? "", ago: ago(t, st.lastOkAt) })}
-      </p>
-      <p className={info.tunnel.state === "error" ? "error" : "muted"}>
-        {t("set.phone.tunnel")}{" "}
-        {info.tunnel.state === "disabled" && t("set.phone.tunOff")}
-        {info.tunnel.state === "connecting" && t("set.phone.tunConnecting")}
-        {info.tunnel.state === "connected" && t("set.phone.tunConnected")}
-        {info.tunnel.state === "error" && t("set.phone.tunError", { detail: info.tunnel.lastError ? ` (${info.tunnel.lastError})` : "" })}
-      </p>
-      {info.needsReopen.length > 0 && (
-        <p className="error">
-          {t("set.phone.needsReopen", { names: info.needsReopen.join(", ") })}
-        </p>
-      )}
-      <div className="ide-option-row">
-        <button disabled={busy || !info.publish} onClick={() => void run(() => window.yggdrasil.phoneLink.publishNow())}>
-          {t("set.phone.publishNow")}
-        </button>
-        <button disabled={!info.hasHubKey || !info.hubUrl || info.hubUrlCheck === "insecure-public"} onClick={() => (qr ? setQr(null) : void showQr())}>
-          {qr ? t("set.phone.hideQr") : t("set.phone.showQr")}
-        </button>
-      </div>
-      {qr && (
-        <div style={{ marginTop: 12 }}>
-          <img src={qr} alt={t("set.phone.qrAlt")} width={240} height={240} />
-          <p className="muted">
-            {t("set.phone.qrHint")}
+      <SettingsGroup title={t("set.phone.statusTitle")}>
+        <div className="set-block">
+          <p className="set-hint">
+            {t("set.phone.machine")} <strong>{info.desktopName}</strong> · {t("set.phone.lan")} {info.addresses.lan ?? "—"} · Tailscale:{" "}
+            {info.addresses.tailscale ?? t("set.phone.notDetected")}
           </p>
+          <p className={st.state === "error" ? "set-hint error" : "set-hint"}>
+            {st.state === "disabled" && t("set.phone.stDisabled")}
+            {st.state === "idle" && t("set.phone.stIdle")}
+            {st.state === "ok" && t("set.phone.stOk", { ago: ago(t, st.lastOkAt) })}
+            {st.state === "error" && t("set.phone.stError", { error: st.lastError ?? "", ago: ago(t, st.lastOkAt) })}
+          </p>
+          <p className={info.tunnel.state === "error" ? "set-hint error" : "set-hint"}>
+            {t("set.phone.tunnel")}{" "}
+            {info.tunnel.state === "disabled" && t("set.phone.tunOff")}
+            {info.tunnel.state === "connecting" && t("set.phone.tunConnecting")}
+            {info.tunnel.state === "connected" && t("set.phone.tunConnected")}
+            {info.tunnel.state === "error" && t("set.phone.tunError", { detail: info.tunnel.lastError ? ` (${info.tunnel.lastError})` : "" })}
+          </p>
+          {info.needsReopen.length > 0 && <p className="set-hint error">{t("set.phone.needsReopen", { names: info.needsReopen.join(", ") })}</p>}
+          <div className="set-line">
+            <Button disabled={busy || !info.publish} onClick={() => void run(() => window.yggdrasil.phoneLink.publishNow())}>
+              {t("set.phone.publishNow")}
+            </Button>
+            <Button disabled={!info.hasHubKey || !info.hubUrl || info.hubUrlCheck === "insecure-public"} onClick={() => (qr ? setQr(null) : void showQr())}>
+              {qr ? t("set.phone.hideQr") : t("set.phone.showQr")}
+            </Button>
+          </div>
+          {qr && (
+            <>
+              <img src={qr} alt={t("set.phone.qrAlt")} width={240} height={240} />
+              <p className="set-hint">{t("set.phone.qrHint")}</p>
+            </>
+          )}
+          {error && <p className="error">{error}</p>}
         </div>
-      )}
-      {error && <p className="error">{error}</p>}
+      </SettingsGroup>
 
-      <h3 style={{ marginTop: 20 }}>{t("set.phone.trustedTitle")}</h3>
-      <p className="muted">
-        {t("set.phone.trustedIntro")}
-      </p>
-      {trustedDevices.length === 0 ? (
-        <p className="muted">{t("set.phone.trustedNone")}</p>
-      ) : (
-        <ul className="trusted-devices-list">
-          {trustedDevices.map((d) => (
-            <li key={d.deviceId}>
-              <span className="trusted-device-id">{d.deviceId}</span>
-              <span className="muted">{t("set.phone.trustedAgo", { ago: ago(t, new Date(d.trustedAt).getTime()) })}</span>
-              <button onClick={() => revokeTrust(d.deviceId)}>{t("set.phone.untrust")}</button>
-            </li>
-          ))}
-        </ul>
-      )}
-    </section>
+      <SettingsGroup title={t("set.phone.trustedTitle")} intro={t("set.phone.trustedIntro")}>
+        {trustedDevices.length === 0 ? (
+          <p className="set-block muted">{t("set.phone.trustedNone")}</p>
+        ) : (
+          trustedDevices.map((d) => (
+            <div key={d.deviceId} className="set-row">
+              <div className="set-row-text">
+                <span className="set-label trusted-device-id">{d.deviceId}</span>
+                <p className="set-hint">{t("set.phone.trustedAgo", { ago: ago(t, new Date(d.trustedAt).getTime()) })}</p>
+              </div>
+              <Button size="sm" onClick={() => revokeTrust(d.deviceId)}>
+                {t("set.phone.untrust")}
+              </Button>
+            </div>
+          ))
+        )}
+      </SettingsGroup>
+    </>
   );
 }
