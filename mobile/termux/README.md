@@ -10,7 +10,7 @@ corriendo `claude` o `agy` contra un proyecto local.
 `claude` y `agy` son binarios/paquetes compilados contra `glibc`. Termux usa `bionic` (la libc de
 Android) — ninguno de los dos corre nativo ahí. Este bootstrap instala un chroot
 [proot-distro](https://github.com/termux/proot-distro) de Ubuntu (sin root, sin build nativo) donde
-sí hay glibc real, y los CLIs corren dentro de eso. Verificado a mano en un Samsung físico.
+sí hay glibc real, y los CLIs corren dentro de eso. Verificado a mano en un teléfono físico.
 
 ## Prerequisitos
 

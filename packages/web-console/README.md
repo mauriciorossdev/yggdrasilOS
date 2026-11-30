@@ -2,7 +2,7 @@
 
 ## Purpose
 
-A browser console for the gateway, served by every gateway at `/ui` (desktop project gateways, `yggdrasil tui`, `yggdrasil gateway`). Design and phases: `notes/features/web-console-upgrade.md`.
+A browser console for the gateway, served by every gateway at `/ui` (desktop project gateways, `yggdrasil tui`, `yggdrasil gateway`).
 
 Pages:
 - **Overview:** gateway state, default agent, providers, MCP servers, plugins.

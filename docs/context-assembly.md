@@ -77,11 +77,18 @@ ContextProviders (plugins, parallel)
 
 ### Provider-specific config
 
+Context providers read `pluginConfig` by **provider id** (`prompt-files`, `memory-db`), not by plugin
+id. The memory tools and gateway methods read the plugin id (`context-memory-db`), so set `dbPath`
+under both.
+
 ```json
 {
   "pluginConfig": {
-    "context-prompt-files": {
+    "prompt-files": {
       "paths": ["prompts/", "rules/"]
+    },
+    "memory-db": {
+      "dbPath": ".yggdrasil/memory.db"
     },
     "context-memory-db": {
       "dbPath": ".yggdrasil/memory.db"
@@ -293,7 +300,7 @@ export default definePlugin({
 
 ### Cons
 
-- **No real-time file watching:** File changes are picked up after cache TTL expires (5 min default), not instantly. Could add `fs.watch` in a future iteration.
+- **No real-time file watching:** File changes are picked up after cache TTL expires (5 min default), not instantly. Could add `fs.watch` later.
 - **No semantic search in memory-db:** Memories are ranked by `relevance` field (manual) and recency, not by semantic similarity to the user's message. Adding embeddings would require a vector store.
 - **Cache invalidation is TTL-based:** No explicit invalidation when files change or memories are added via RPC. The next turn after TTL expiry picks up changes.
 - **Token estimation is rough:** Uses `chars / 4` heuristic. For precise budgets, providers should set `tokens` explicitly or integrate a tokenizer.
@@ -320,4 +327,3 @@ export default definePlugin({
 - **Node.js:** ≥ 22
 - **Backward compatible:** Agents without `contextProviders` work exactly as before
 - **`systemPrompt` coexistence:** Inline `systemPrompt` is always injected first (priority -1, before any provider), then assembled context follows
-- **Existing tests:** All 136 tests pass, zero regressions

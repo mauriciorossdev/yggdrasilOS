@@ -13,8 +13,6 @@ concatenates them into a system block. No database, no writes — it's the file-
 
 Empty/whitespace-only files are skipped; missing directories are treated as empty (no error).
 
-**Not currently wired into the running application** — see "Used by" below.
-
 ## Public API
 
 `packages/context-memory-local/src/index.ts` exports:
@@ -32,9 +30,10 @@ Empty/whitespace-only files are skipped; missing directories are treated as empt
 
 ## Used by
 
-Nothing currently. Same situation as `context-memory-db`: no `yggdrasil.plugin.json` manifest, not
-in `bootstrapKernel`'s `bundledPlugins` in `packages/cli/src/index.ts`, referenced only by its own
-`package.json` and the `vitest.config.ts` path alias. No test files exist for this package.
+The kernel's plugin loader discovers the package through its `yggdrasil.plugin.json` manifest when
+it is on the plugin search paths. The provider only adds context for agents that list `memory-local`
+in `contextProviders` (or when it is in `context.defaultProviders`). None of the example or
+deployment configs in this repo enables it.
 
 ## Configuration
 
@@ -43,13 +42,12 @@ hardcoded in `src/index.ts`, not read from `ctx.config` or `yggdrasil.config.jso
 
 ## Extending / what's safe to change
 
-- This is the package closest to the "reads CLAUDE.md/AGENTS.md-style instructions" part of the
-  original hypothesis — `YGGDRASIL.md` at the workspace root plays that role. (`context-project`,
-  by contrast, does *not* read any instruction files — see its README.)
+- `YGGDRASIL.md` at the workspace root is the place for project instructions. (`context-project`
+  does not read any instruction files.)
 - To make the source directories configurable, follow the pattern in `context-prompt-files`: read
   a `paths`-style field off `ctx.config` instead of hardcoding `join(ctx.workspaceRoot, ...)`.
 - To add another memory tier (e.g. a team-shared directory), add another `readMdDir(...)` call and
   push its results into `parts` before the final join.
 - `readMdDir` only reads the top level of each directory (no recursion into subfolders) — extend it
   if nested memory files are needed.
-- To activate: same manifest/`bundledPlugins` wiring described in `context-memory-db`'s README.
+- To activate: add `memory-local` to an agent's `contextProviders` or to `context.defaultProviders`.

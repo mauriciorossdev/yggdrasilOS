@@ -8,8 +8,6 @@ persona/instruction snippets rather than dynamic memory. Scans the top level (no
 each configured directory for `*.md` files, sorted by filename, and joins their contents with `---`
 separators; empty files are skipped.
 
-**Not currently wired into the running application** — see "Used by" below.
-
 ## Public API
 
 `packages/context-prompt-files/src/index.ts` exports:
@@ -28,27 +26,24 @@ separators; empty files are skipped.
 
 ## Used by
 
-Nothing currently. Same situation as the other unwired provider packages: no
-`yggdrasil.plugin.json` manifest, not listed in `bootstrapKernel`'s `bundledPlugins` in
-`packages/cli/src/index.ts`, referenced only by its own `package.json` and the `vitest.config.ts`
-path alias. No test files exist for this package.
+The kernel's plugin loader discovers the package through its `yggdrasil.plugin.json` manifest when
+it is on the plugin search paths. The provider only adds context for agents that list `prompt-files`
+in `contextProviders` (or when it is in `context.defaultProviders`). The example configs
+(`yggdrasil.config.example.json`, `yggdrasil.config.remote-example.json`) enable it.
 
 ## Configuration
 
 `ctx.config.paths` (string[], optional) — directories to scan for `*.md` files, each resolved
 relative to `ctx.workspaceRoot`. Default: `["prompts"]`.
 
-Note the same gap documented in `@yggdrasil/context-runtime`'s README: the way `turn-kernel.ts`
-currently builds `ContextProviderContext.config` (from `pluginConfig[providerIds[0]]`, keyed by
-provider ID rather than plugin ID, and shared across every provider resolved in the same call)
-means `paths` generally won't reach `assemble()` as configured unless `"prompt-files"` happens to
-be the first provider ID in the resolved list and `pluginConfig` happens to be keyed
-`"prompt-files"` rather than `"context-prompt-files"`.
+`@yggdrasil/context-runtime` looks this config up by provider id, so set it under
+`pluginConfig["prompt-files"]`. A `pluginConfig["context-prompt-files"]` entry (the plugin id, as
+the example configs use) does not reach `assemble()`.
 
 ## Extending / what's safe to change
 
 - To support non-Markdown files, adjust the `extname(e.name) === ".md"` filter in `findMdFiles`.
 - To scan subdirectories, `findMdFiles` would need to walk recursively — currently it only reads
   the top level of each configured directory.
-- To activate: same manifest/`bundledPlugins` wiring described in `context-memory-db`'s README, and
-  fix the config-propagation gap above if per-deployment `paths` configuration is actually needed.
+- To activate: add `prompt-files` to an agent's `contextProviders` or to
+  `context.defaultProviders`.

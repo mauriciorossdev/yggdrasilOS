@@ -151,8 +151,8 @@ class MainActivity : FlutterActivity() {
     // there. No Service involved (§2.2): posting is a one-shot call, nothing
     // needs to keep running for the notification to stay ongoing.
     //
-    // Channel importance is DEFAULT, not LOW: confirmed on a real Samsung
-    // (One UI) that IMPORTANCE_LOW notifications get collapsed/hidden from
+    // Channel importance is DEFAULT, not LOW: confirmed on a real phone
+    // that IMPORTANCE_LOW notifications get collapsed/hidden from
     // the shade instead of staying visible — wrong for a persistent shortcut
     // the user is meant to always be able to see and tap. DEFAULT keeps it
     // visibly present without escalating to a heads-up popup (that needs
@@ -509,9 +509,8 @@ class MainActivity : FlutterActivity() {
     }
 
     // phone_set_alarm — external-actions-and-connectors-analysis.md §2.1.
-    // Deliberately no EXTRA_SKIP_UI. Confirmed on the real Samsung
-    // (SM-N770F, One UI): this OEM's clock app saves and enables the alarm
-    // immediately regardless — there's no confirm-before-save screen to
+    // Deliberately no EXTRA_SKIP_UI. Confirmed on a real phone: its OEM clock app
+    // saves and enables the alarm immediately regardless — there's no confirm-before-save screen to
     // gate on either way, EXTRA_SKIP_UI or not. The reason to still omit it
     // is different from what a "user must confirm" checkpoint would give:
     // without EXTRA_SKIP_UI the clock app opens and the user SEES the new

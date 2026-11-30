@@ -41,7 +41,7 @@ extraResources:
   - from: ../../THIRD_PARTY_NOTICES.md
     to: THIRD_PARTY_NOTICES.txt
 
-# See PLAN.md's packaging section: kept unpacked (no asar) for v1 so the
+# Packaged unpacked (no asar) for v1 so the
 # plugin loader's dynamic `import()` of each plugin's entry file (ESM) never
 # has to go through Electron's asar virtual filesystem, which has historical
 # gaps for ESM `import()` (fs/require are well-supported, ESM less so).

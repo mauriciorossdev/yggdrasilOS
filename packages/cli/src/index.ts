@@ -42,9 +42,6 @@ Usage:
     --agent <id>                            Start pinned to a specific agent id
     --api-key <key>                         Gateway API key (default: $YGGDRASIL_API_KEY)
     --no-alt-screen                         Render in the normal terminal buffer instead of the alternate screen
-  yggdrasil voice                          Start gateway + realtime voice app (auto-connects if gateway already running)
-    --port <n>                             Voice app HTTP port (default: 7860)
-    --connect <ws-url>                      Connect as client to an existing gateway
   yggdrasil gateway                        Start gateway headless (no channels)
   yggdrasil plugin list                    List installed plugins
   yggdrasil plugin install <package>       npm/pnpm add + enable in config
@@ -244,88 +241,6 @@ async function cmdTuiLegacy(): Promise<void> {
   process.on("SIGTERM", shutdown);
 }
 
-async function cmdVoice(args: string[]): Promise<void> {
-  const portIdx = args.indexOf("--port");
-  const voicePort = portIdx >= 0 ? Number(args[portIdx + 1]) : 7860;
-
-  const connectIdx = args.indexOf("--connect");
-  const explicitConnectUrl = connectIdx >= 0 ? args[connectIdx + 1] : undefined;
-
-  // Same env vars the original Python prototype used — no config-file schema
-  // for these, they're deploy-time secrets/URLs, not persisted settings.
-  const loadBalancerUrl = process.env.LOAD_BALANCER_URL?.trim() ?? "";
-  const serperApiKey = process.env.SERPER_API_KEY?.trim() ?? "";
-  const gatewayApiKey = process.env.YGGDRASIL_API_KEY?.trim() ?? "";
-
-  const workspaceRoot = await resolveWorkspaceRoot();
-
-  const connectUrl = explicitConnectUrl ?? (await (async () => {
-    const existing = await loadConfig();
-    const host = existing.gateway?.host ?? "127.0.0.1";
-    const port = existing.gateway?.port ?? 18789;
-    const alive = await probeGateway(host, port);
-    return alive ? `ws://${host}:${port}` : undefined;
-  })());
-
-  if (connectUrl) {
-    const { launchVoice } = await import("@yggdrasil/app-voice");
-    const app = await launchVoice({ gatewayUrl: connectUrl, gatewayApiKey, port: voicePort, loadBalancerUrl, serperApiKey });
-    console.log(`Voice app: http://127.0.0.1:${app.port}/`);
-    console.log(`Connected to existing gateway at ${connectUrl}`);
-    return;
-  }
-
-  // If gateway already running on configured port, attach without starting a new one
-  const { config: rawConfig } = await readConfigFile(workspaceRoot);
-  const host = rawConfig.gateway?.host ?? "127.0.0.1";
-  const port = rawConfig.gateway?.port ?? 18789;
-
-  if (await isPortInUse(host, port)) {
-    if (await isYggdrasilGateway(host, port)) {
-      const { launchVoice } = await import("@yggdrasil/app-voice");
-      const app = await launchVoice({
-        gatewayUrl: `ws://${host}:${port}`,
-        gatewayApiKey,
-        port: voicePort,
-        loadBalancerUrl,
-        serperApiKey,
-      });
-      console.log(`Voice app: http://127.0.0.1:${app.port}/`);
-      console.log(`Connected to existing gateway at ws://${host}:${port}`);
-      return;
-    }
-    // Port in use but not our gateway — fall through to start fresh (EADDRINUSE → clear error)
-  }
-
-  // Start own gateway
-  const config = await bootstrap({
-    channelConfig: {
-      tui: { enabled: false },
-      http: { enabled: false },
-    },
-  });
-
-  const server = await startServer(config, { startChannels: true });
-  const gatewayUrl = `ws://${host}:${server.port}`;
-
-  const { launchVoice } = await import("@yggdrasil/app-voice");
-  const app = await launchVoice({ gatewayUrl, gatewayApiKey, port: voicePort, loadBalancerUrl, serperApiKey });
-  console.log(`Gateway listening on ${gatewayUrl}`);
-  console.log(`Voice app: http://127.0.0.1:${app.port}/`);
-
-  const shutdown = async () => {
-    await app.close();
-    await server.close();
-    await stopKernel();
-    await disposeKernel();
-    resetSessionStoreForTest();
-    process.exit(0);
-  };
-
-  process.on("SIGINT", shutdown);
-  process.on("SIGTERM", shutdown);
-}
-
 function workspaceSenderPrefix(workspaceRoot: string): string {
   return createHash("sha256").update(workspaceRoot).digest("hex").slice(0, 8);
 }
@@ -475,9 +390,6 @@ async function main(): Promise<void> {
       break;
     case "tui":
       await cmdTui([sub, ...rest].filter(Boolean) as string[]);
-      break;
-    case "voice":
-      await cmdVoice([sub, ...rest].filter(Boolean) as string[]);
       break;
     case "gateway":
       await cmdGateway();

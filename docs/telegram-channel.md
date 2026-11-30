@@ -61,7 +61,7 @@ Puedes inspeccionar la sesión vía gateway:
 { "method": "sessions.get", "params": { "sessionKey": "telegram:default:CHAT_ID" } }
 ```
 
-## Auth (iteración 5)
+## Auth
 
 Si configuraste `auth.gateway.apiKey` o `auth.http.apiKey`, el gateway WebSocket y HTTP también requieren token. Ver [testing.md](./testing.md).
 
@@ -76,7 +76,7 @@ Si configuraste `auth.gateway.apiKey` o `auth.http.apiKey`, el gateway WebSocket
 
 ## Webhook (futuro)
 
-Long polling es el MVP. Para webhook necesitas HTTPS público y `setWebhook` — documentación pendiente para iteración futura.
+Long polling es el MVP. Para webhook necesitas HTTPS público y `setWebhook` — documentación pendiente.
 
 ## Ver también
 

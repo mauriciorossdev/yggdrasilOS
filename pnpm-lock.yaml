@@ -572,22 +572,6 @@ importers:
         specifier: ^4.0.0
         version: 4.0.0(@types/react@19.3.0)
 
-  packages/app-voice:
-    dependencies:
-      '@yggdrasil/config':
-        specifier: workspace:*
-        version: link:../config
-      '@yggdrasil/sdk':
-        specifier: workspace:*
-        version: link:../sdk
-      ws:
-        specifier: ^8.22.0
-        version: 8.22.0
-    devDependencies:
-      '@types/ws':
-        specifier: ^8.18.2
-        version: 8.18.2
-
   packages/channel-http:
     dependencies:
       '@yggdrasil/config':
@@ -614,9 +598,6 @@ importers:
       '@yggdrasil/app-tui':
         specifier: workspace:*
         version: link:../app-tui
-      '@yggdrasil/app-voice':
-        specifier: workspace:*
-        version: link:../app-voice
       '@yggdrasil/channel-tui':
         specifier: workspace:*
         version: link:../channel-tui

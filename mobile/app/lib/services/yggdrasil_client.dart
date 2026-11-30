@@ -552,7 +552,7 @@ class YggdrasilClient {
       "channelId": "tui",
     };
 
-    // Bug fix (found running the real E2E against the Samsung, 2026-09-04):
+    // Bug fix (found running the end-to-end test on a real phone):
     // this used to always include "agentId": agentId, which for the common
     // no-agentId-picked case sent literal JSON null. methods.ts:881 only
     // checks `params.agentId !== undefined` — null passes that check, so it

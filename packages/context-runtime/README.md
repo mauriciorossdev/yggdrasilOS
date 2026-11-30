@@ -8,21 +8,21 @@ providers up in the kernel's global registry, runs each `assemble()` with a time
 error isolation, caches results in an in-memory TTL cache, sorts the resulting blocks by priority,
 trims them to fit a token budget, and returns plain `ChatMessage[]`.
 
-This is the composition layer the initial hypothesis expected — it does not implement any context
-source itself, it only calls providers that were registered elsewhere (by `context-memory-db`,
-`context-memory-local`, `context-project`, `context-prompt-files`, or any other plugin that calls
-`registerContextProvider`).
+It does not implement any context source itself; it only calls providers that were registered
+elsewhere (by `context-memory-db`, `context-memory-local`, `context-project`,
+`context-prompt-files`, or any other plugin that calls `registerContextProvider`).
 
 ## Public API
 
 `packages/context-runtime/src/index.ts` re-exports:
 
 - `resolveContext(ctx: ContextProviderContext, providerIds: string[], tokenBudget?: number):
-  Promise<ChatMessage[]>` (`src/resolve.ts`) — the main entry point. Behavior, verified against
-  `src/resolve.test.ts`:
-  - If `providerIds` is empty, returns `[]` without touching the registry.
+  Promise<ChatMessage[]>` (`src/resolve.ts`) — the main entry point. Behavior (see
+  `src/resolve.test.ts`):
   - Looks up all providers via `listContextProviders()` from `@yggdrasil/kernel`, filtered to the
-    given `providerIds`.
+    given `providerIds`. An empty `providerIds` selects every registered provider.
+  - Gives each provider its own `ctx.config`: `globalConfig.pluginConfig[provider.id]`, falling
+    back to the `ctx.config` passed in.
   - Per provider: checks the cache (`getContextCache()`) under key `` `${provider.id}:${ctx.agentId}:${ctx.sessionKey}` ``;
     on miss, calls `provider.supports?.(ctx)` (skips the provider if it returns `false`), then races
     `provider.assemble(ctx)` against a **hardcoded 2000ms timeout** (`PROVIDER_TIMEOUT_MS`). A
@@ -50,8 +50,9 @@ source itself, it only calls providers that were registered elsewhere (by `conte
 ## Used by
 
 Exactly one call site in the repo: `packages/pipeline/src/turn-kernel.ts`, inside the per-turn
-request handling. It builds the `ContextProviderContext`, calls `resolveContext(...)`, and prepends
-the result to conversation history before invoking the harness.
+request handling. When the agent has at least one provider configured, it builds the
+`ContextProviderContext`, calls `resolveContext(...)`, and prepends the result to conversation
+history before invoking the harness.
 
 ## Configuration
 
@@ -62,18 +63,9 @@ arguments. The caller (`turn-kernel.ts`) sources them from `YggdrasilConfig`:
   (`packages/config/src/index.ts`) — the list of provider IDs to resolve for a turn.
 - `config.context.tokenBudget` — passed straight through as `tokenBudget`.
 
-**Verified quirk in the caller worth knowing about:** `turn-kernel.ts` builds the shared
-`ContextProviderContext.config` field as `config.pluginConfig?.[providerIds[0]]` — i.e. every
-provider in the batch receives the *same* `ctx.config`, sourced from the config of only the
-**first** provider ID in the list, and that lookup uses the context-provider ID (e.g.
-`"memory-db"`), not the plugin ID (`"context-memory-db"`) that `pluginConfig` is keyed by
-everywhere else in the repo (see `resolveProviderConfig` in `packages/config/src/index.ts` and the
-`bundledPlugins`/discovered-plugin loading in `packages/kernel/src/plugin-loader.ts`, both of which
-key `pluginConfig` by plugin ID). Practical effect: per-provider config like `context-memory-db`'s
-`dbPath` or `context-prompt-files`' `paths` generally will not reach `assemble()` through this path
-unless the provider happens to be first in `providerIds` and the config happens to be keyed under
-the provider ID rather than the plugin ID. This is a real gap, not a documented feature — fix it in
-`turn-kernel.ts` (build a per-provider config map) if per-provider configuration needs to work.
+Per-provider settings come from `config.pluginConfig`, keyed by **provider id** (e.g.
+`"prompt-files"`), not by plugin id (`"context-prompt-files"`), which is how `pluginConfig` is keyed
+for plugins elsewhere in the repo.
 
 ## Extending / what's safe to change
 
