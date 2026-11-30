@@ -1,5 +1,6 @@
 import { contextBridge, ipcRenderer, webUtils, type IpcRendererEvent } from "electron";
 import type { UpdateState } from "../main/updateFlow.js";
+import type { TelemetryView } from "../main/telemetry.js";
 import { release } from "node:os";
 import type {
   AgentFlow,
@@ -180,6 +181,18 @@ const api = {
       const listener = (_event: IpcRendererEvent, payload: unknown) => handler(payload);
       ipcRenderer.on("lsp:trustChanged", listener);
       return () => ipcRenderer.removeListener("lsp:trustChanged", listener);
+    },
+  },
+  /** Anonymous usage ping (main/telemetry.ts). */
+  telemetry: {
+    get: (): Promise<TelemetryView> => ipcRenderer.invoke("telemetry:get"),
+    setEnabled: (enabled: boolean): Promise<TelemetryView> => ipcRenderer.invoke("telemetry:setEnabled", enabled),
+    closeNotice: (): Promise<void> => ipcRenderer.invoke("telemetry:closeNotice"),
+    /** Fires in every window when the choice changes. */
+    onChange: (handler: (view: TelemetryView) => void): (() => void) => {
+      const listener = (_event: IpcRendererEvent, payload: TelemetryView) => handler(payload);
+      ipcRenderer.on("telemetry:changed", listener);
+      return () => ipcRenderer.removeListener("telemetry:changed", listener);
     },
   },
   /** "New version available" notice (main/updateCheck.ts). */

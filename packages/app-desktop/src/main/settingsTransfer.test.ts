@@ -71,3 +71,17 @@ describe("withGlobalProviders", () => {
   });
 });
 
+
+describe("telemetry consent", () => {
+  it("is neither exported nor imported", () => {
+    const md = buildExportMarkdown({
+      desktop: { telemetry: { enabled: true }, ide: { configuredId: "x" } },
+      gateway: null,
+      includeSecrets: true,
+      exportedAt: new Date(0),
+    });
+    expect(md).not.toContain("telemetry");
+    const edited = md.replace('"ide"', '"telemetry": { "enabled": true },\n  "ide"');
+    expect(parseImportMarkdown(edited).desktop).toEqual({ ide: { configuredId: "x" } });
+  });
+});
