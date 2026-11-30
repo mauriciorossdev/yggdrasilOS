@@ -47,6 +47,13 @@ function isInternalLink(href: string): boolean {
   return !/^[a-z][a-z0-9+.-]*:/i.test(href) && !href.startsWith("#");
 }
 
+// The first note opened in a window can be hidden again while it loads: useEditor destroys the editor meanwhile,
+// and the effects run once more with it before the new one arrives. destroy() empties the storage; `isDestroyed`
+// is no use here, since it is also true for an editor whose view isn't mounted yet.
+function isGone(editor: Editor): boolean {
+  return !editor.storage.markdown;
+}
+
 // WYSIWYG counterpart to CodeEditor's raw-source mode: the rendered note
 // itself is directly editable (type on the heading, not on "# Heading"),
 // with edits serialized straight back to the same markdown string
@@ -169,14 +176,15 @@ export function MarkdownRichEditor({ path, value, onChange, readOnly, onEditor, 
   // re-render mid-keystroke can't clobber the cursor/selection — the only
   // writer while focused is this editor's own onUpdate.
   useEffect(() => {
-    if (!editor || editor.isFocused) return;
+    if (!editor || isGone(editor) || editor.isFocused) return;
     if (editor.storage.markdown.getMarkdown() !== value) editor.commands.setContent(value, { emitUpdate: false });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [editor, path, value]);
 
   useEffect(() => {
-    editorRef.current = editor;
-    onEditor?.(editor);
+    const live = editor && !isGone(editor) ? editor : null;
+    editorRef.current = live;
+    onEditor?.(live);
     return () => onEditor?.(null);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [editor]);
@@ -187,7 +195,7 @@ export function MarkdownRichEditor({ path, value, onChange, readOnly, onEditor, 
     // got marked dirty the instant it opened (this effect runs once right
     // at mount, when `editor` first becomes non-null), never from an actual
     // edit.
-    editor?.setEditable(!readOnly, false);
+    if (editor && !isGone(editor)) editor.setEditable(!readOnly, false);
   }, [editor, readOnly]);
 
   return (
