@@ -115,6 +115,7 @@ declare global {
       defaultProjectId: string | null;
       platform: NodeJS.Platform;
       windowsBuildNumber: number | undefined;
+      macOSMajor: number | undefined;
       phoneLink: {
         get: () => Promise<PhoneLinkInfo>;
         save: (input: { hubUrl?: string; hubKey?: string; publish?: boolean; localLink?: boolean }) => Promise<PhoneLinkInfo>;

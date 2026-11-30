@@ -11,10 +11,12 @@ import "./styles.css";
 import { applyTheme, KitHostProvider, type KitHost } from "@yggdrasil/ui-kit";
 import { BootScreen } from "./boot/BootScreen.js";
 import { startBoot, useBoot } from "./boot/bootStore.js";
+import { installWindowCorners } from "./windowCorners.js";
 
 // Theme first (before any render) so the first frame already has the user's colors.
 applyTheme(window.yggdrasil.theme.initial);
 window.yggdrasil.theme.onChange(applyTheme);
+installWindowCorners();
 
 // What the shared kit components (chat, providers, agents) need from Electron.
 const kitHost: KitHost = {
