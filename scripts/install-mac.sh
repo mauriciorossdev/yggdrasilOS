@@ -1,7 +1,7 @@
 #!/bin/sh
 # Installs the latest Yggdrasil release on macOS (Apple silicon):
 #
-#   curl -LsSf https://raw.githubusercontent.com/mauriciorossdev/yggdrasilOS/main/scripts/install-mac.sh | sh
+#   curl -LsSf https://yggdrasil.mross.dev/install.sh | sh
 #
 # The app isn't signed with an Apple Developer ID yet. Files downloaded by curl
 # carry no quarantine flag, so macOS doesn't run its Gatekeeper check on them:
