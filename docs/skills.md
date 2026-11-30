@@ -17,7 +17,7 @@ yggdrasil skill install skill-cooking
 
 ```bash
 # Formato corto
-yggdrasil skill install juliusbrussee/caveman
+yggdrasil skill install owner/repo
 
 # github: explícito
 yggdrasil skill install github:user/my-skill
@@ -124,14 +124,14 @@ Skills en formato Claude Code (como las de [skills.sh](https://skills.sh) o repo
 | `.claude-plugin/plugin.json` hooks | ❌ ignorados | Sin equivalente |
 | `tools:` en frontmatter | ❌ ignorado | Tools de Yggdrasil son independientes |
 
-### Ejemplo: instalar caveman
+### Ejemplo: instalar my-skill
 
 ```bash
-yggdrasil skill install juliusbrussee/caveman
+yggdrasil skill install owner/repo
 yggdrasil tui
 ```
 
-En el TUI, escribe `/` → verás comandos `caveman`, `caveman-commit`, `caveman-review`, etc.
+En el TUI, escribe `/` → verás comandos `my-skill`, `my-skill-commit`, `my-skill-review`, etc.
 Al seleccionar, el prompt del `.toml` se envía al LLM (que ya tiene las instrucciones del SKILL.md en contexto).
 
 ### Wrapper generado
@@ -139,8 +139,8 @@ Al seleccionar, el prompt del `.toml` se envía al LLM (que ya tiene las instruc
 Para skills Claude Code, `yggdrasil skill install` genera en tu workspace:
 
 ```
-extensions/skill-caveman/
-  yggdrasil.plugin.json   ← id: "skill-caveman", kind: ["skill"]
+extensions/skill-my-skill/
+  yggdrasil.plugin.json   ← id: "skill-my-skill", kind: ["skill"]
   src/index.mjs           ← importa adaptClaudeSkill() del paquete instalado
 ```
 
@@ -210,8 +210,8 @@ El TUI llama `skills.commands` al conectar:
 // Respuesta
 {
   "commands": [
-    { "name": "caveman", "description": "Switch caveman mode", "prompt": "Switch to caveman {{args}} mode..." },
-    { "name": "caveman-commit", "description": "...", "prompt": "..." }
+    { "name": "my-skill", "description": "Switch my-skill mode", "prompt": "Switch to my-skill {{args}} mode..." },
+    { "name": "my-skill-commit", "description": "...", "prompt": "..." }
   ]
 }
 ```

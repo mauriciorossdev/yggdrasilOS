@@ -15,7 +15,7 @@ Sin setup adicional — solo configurar jobs en `yggdrasil.config.json`.
           "expression": "0 8 * * *",
           "message": "Dame el resumen del día: fecha, tareas pendientes, clima.",
           "sessionKey": "tui:default:user",
-          "timezone": "America/Mexico_City"
+          "timezone": "Europe/Madrid"
         },
         {
           "id": "hourly-check",
@@ -85,7 +85,7 @@ El service arranca con el gateway (`yggdrasil run`). Para cada job habilitado, r
 | Job no dispara | Verificar cron expression con [crontab.guru](https://crontab.guru) |
 | `invalid cron expression` en log | Expression inválida — revisar sintaxis |
 | Respuesta no llega al canal | Verificar que el canal esté activo (`yggdrasil run`) |
-| Timezone incorrecta | Usar nombre IANA exacto (ej. `America/Mexico_City`, no `CST`) |
+| Timezone incorrecta | Usar nombre IANA exacto (ej. `Europe/Madrid`, no `CST`) |
 
 ## Ver también
 

@@ -1,6 +1,6 @@
 # Testing — Yggdrasil
 
-Guía de capas de test, comandos y matriz de cobertura por iteración del roadmap.
+Guía de capas de test, comandos y matriz de cobertura.
 
 ## Capas
 
@@ -8,7 +8,7 @@ Guía de capas de test, comandos y matriz de cobertura por iteración del roadma
 |------|-----------|---------|---------|
 | Unit | `packages/**`, `extensions/**` | `pnpm test:unit` | No |
 | Integración | `test/integration/` | `pnpm test:integration` | No |
-| E2E mock | `test/e2e/iter*.test.ts` | `pnpm test:e2e` | No |
+| E2E mock | `test/e2e/*.test.ts` | `pnpm test:e2e` | No |
 | E2E live | `test/e2e/live/` | `pnpm test:live` | `OLLAMA_API_KEY` |
 
 ```bash
@@ -49,26 +49,26 @@ Sin `OLLAMA_API_KEY`, los tests live se omiten (`describe.skip`).
 
 Plantilla para nuevos escenarios: [`test/e2e/TEMPLATE.md`](../test/e2e/TEMPLATE.md).
 
-## Matriz escenario ↔ roadmap
+## Matriz de escenarios
 
-| Iter | Criterio roadmap | Archivo | Capa |
-|------|------------------|---------|------|
-| 1 | Gateway WS, plugins, channels | `test/e2e/iter1-spine.test.ts` | mock |
-| 2 | Multi-turn, HTTP mismo sessionKey | `test/e2e/iter2-sessions-http.test.ts` | mock |
-| 2 | Memoria conversacional | `test/e2e/live/ollama-chat.test.ts` | live |
-| 3 | Tool loop + streaming | `test/e2e/iter3-tools-streaming.test.ts` | mock |
-| 3 | Tools reales | `test/e2e/live/ollama-tools.test.ts` | live |
-| 3 | chat.delta | `test/e2e/live/ollama-streaming.test.ts` | live |
-| 4 | Compaction, patch, tools.list | `test/e2e/iter4-memory.test.ts` | mock |
-| 5 | Auth + HTTP SSE + Telegram | `test/e2e/iter5-auth-gateway.test.ts`, `test/http-auth.test.ts`, `test/http-sse.test.ts` | mock |
-| 8 | Web console + config RPC | `test/e2e/iter8-web-console.test.ts`, `test/e2e/iter8-chat-stream.test.ts` | mock |
+| Escenario | Archivo | Capa |
+|-----------|---------|------|
+| Gateway WS, plugins, channels | `test/e2e/iter1-spine.test.ts` | mock |
+| Multi-turn, HTTP mismo sessionKey | `test/e2e/iter2-sessions-http.test.ts` | mock |
+| Memoria conversacional | `test/e2e/live/ollama-chat.test.ts` | live |
+| Tool loop + streaming | `test/e2e/iter3-tools-streaming.test.ts` | mock |
+| Tools reales | `test/e2e/live/ollama-tools.test.ts` | live |
+| chat.delta | `test/e2e/live/ollama-streaming.test.ts` | live |
+| Compaction, patch, tools.list | `test/e2e/iter4-memory.test.ts` | mock |
+| Auth + HTTP SSE + Telegram | `test/e2e/iter5-auth-gateway.test.ts`, `test/http-auth.test.ts`, `test/http-sse.test.ts` | mock |
+| Web console + config RPC | `test/e2e/iter8-web-console.test.ts`, `test/e2e/iter8-chat-stream.test.ts` | mock |
 
 ## Checklist pre-PR
 
 1. `pnpm build`
 2. `pnpm test` — debe pasar sin API key
 3. `pnpm test:live` — con `OLLAMA_API_KEY` antes de merge a main
-4. Si añades iter 5+: copiar `_template.test.ts` y documentar en esta tabla
+4. Si añades un escenario E2E: partir de `test/e2e/TEMPLATE.md` y documentarlo en la matriz
 
 ## CI (GitHub Actions)
 
@@ -77,9 +77,9 @@ Plantilla para nuevos escenarios: [`test/e2e/TEMPLATE.md`](../test/e2e/TEMPLATE.
 
 Los tests live consumen cuota de Ollama Cloud.
 
-## Añadir escenario iter 5+
+## Añadir un escenario E2E
 
-1. Crear `test/e2e/iter5-*.test.ts` (mock) o extender `test/e2e/live/`
+1. Crear `test/e2e/<feature>.test.ts` (mock) o extender `test/e2e/live/`
 2. Usar `createTestPlatform({ startServer: true })` o `GatewayWsClient`
 3. Para auth/SSE/Telegram: stubs en helpers (`postInbound` con headers, etc.)
 4. Actualizar esta matriz
@@ -97,4 +97,4 @@ Los tests live consumen cuota de Ollama Cloud.
   - `--name "<texto>"` corre solo los tests cuyo nombre lo contenga.
   - `--stop-emulator` apaga el emulador si lo arrancó el script.
 - **Durante la corrida:** los tests llaman a un servidor de control del host (vía `adb reverse`) para sacar screenshots y para apagar/prender el gateway (test de reconexión).
-- **Bugs conocidos:** los tests que reproducen un bug llevan `knownBug: 'F-…'` y se saltan. Están detallados en `notes/yggdrasil-mobile/qa-e2e-findings-*.md`.
+- **Bugs conocidos:** los tests que reproducen un bug llevan `knownBug: 'F-…'` y se saltan.

@@ -102,7 +102,7 @@ class _VoiceMicButtonState extends State<VoiceMicButton> {
   // one tap and the next, and the locales() roundtrip is cheap.
   Future<String?> _resolveLocaleId() async {
     final available = await _speech.locales();
-    // TODO(frontend): confirm on the real Samsung what locale IDs
+    // TODO(frontend): confirm on a real phone what locale IDs
     // locales() actually returns for es-CL before trusting the candidate
     // order below (voice-stt-quality-investigation.md §2, open item).
     debugPrint('speech_to_text locales(): ${available.map((l) => l.localeId).join(', ')}');

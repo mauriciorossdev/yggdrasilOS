@@ -16,7 +16,6 @@
   },
   "dependencies": {
     "@yggdrasil/app-tui": "workspace:*",
-    "@yggdrasil/app-voice": "workspace:*",
     "@yggdrasil/channel-tui": "workspace:*",
     "@yggdrasil/config": "workspace:*",
     "@yggdrasil/gateway": "workspace:*",

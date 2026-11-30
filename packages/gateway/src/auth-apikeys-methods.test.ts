@@ -26,7 +26,7 @@ describe("auth.apiKeys gateway methods", () => {
           required: true,
           apiKey: "legacy-shared-secret",
           apiKeys: [
-            { key: "sk-phone-abcd1234", name: "Samsung (Alex)" },
+            { key: "sk-phone-abcd1234", name: "Test phone" },
             { key: "sk-desktop-wxyz9999", name: "Desktop backup", expiresAt: 4102444800000 },
           ],
         },
@@ -41,7 +41,7 @@ describe("auth.apiKeys gateway methods", () => {
     };
 
     expect(result.apiKeys).toHaveLength(2);
-    const phone = result.apiKeys.find((k) => k.name === "Samsung (Alex)");
+    const phone = result.apiKeys.find((k) => k.name === "Test phone");
     expect(phone?.keyPreview).toBe("••••1234");
     expect(JSON.stringify(result)).not.toContain("sk-phone-abcd1234");
     expect(JSON.stringify(result)).not.toContain("sk-desktop-wxyz9999");
@@ -54,7 +54,7 @@ describe("auth.apiKeys gateway methods", () => {
     const config = mergeConfig({}, {});
     const result = (await invokeGatewayMethod(
       "auth.apiKeys.revoke",
-      { name: "Samsung (Alex)" },
+      { name: "Test phone" },
       config,
       null,
       workspaceRoot,
@@ -87,7 +87,7 @@ describe("auth.apiKeys gateway methods", () => {
   it("rejects revoke with no workspaceRoot", async () => {
     const config = mergeConfig({}, {});
     await expect(
-      invokeGatewayMethod("auth.apiKeys.revoke", { name: "Samsung (Alex)" }, config, null, undefined),
+      invokeGatewayMethod("auth.apiKeys.revoke", { name: "Test phone" }, config, null, undefined),
     ).rejects.toThrow(/workspaceRoot/);
   });
 });

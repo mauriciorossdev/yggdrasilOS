@@ -2,11 +2,9 @@
 
 ## Purpose
 
-Read-only, structural project/repo introspection provider. **This is not the "reads
-CLAUDE.md/AGENTS.md-style instructions" package** — that hypothesis was wrong for this one (it's a
-better fit for `context-memory-local`'s `YGGDRASIL.md` handling). Instead, `context-project` shells
-out to `git` and does lightweight filesystem sniffing to build a short factual summary of the repo
-the agent is running in:
+Read-only, structural project/repo introspection provider. It does not read instruction files such
+as `YGGDRASIL.md` (that is `context-memory-local`). It shells out to `git` and does lightweight
+filesystem sniffing to build a short factual summary of the repo the agent is running in:
 
 - current git branch and uncommitted-file count (`git rev-parse --abbrev-ref HEAD`,
   `git status --porcelain`, each run with a 3s timeout, failures swallowed to `""`)
@@ -19,8 +17,6 @@ the agent is running in:
   output text)
 - project name, read from `package.json`'s `name` field (falls back to the last path segment of
   `workspaceRoot`)
-
-**Not currently wired into the running application** — see "Used by" below.
 
 ## Public API
 
@@ -42,10 +38,10 @@ the agent is running in:
 
 ## Used by
 
-Nothing currently. Same situation as the other unwired provider packages: no
-`yggdrasil.plugin.json` manifest, not listed in `bootstrapKernel`'s `bundledPlugins` in
-`packages/cli/src/index.ts`, referenced only by its own `package.json` and the `vitest.config.ts`
-path alias. No test files exist for this package.
+The kernel's plugin loader discovers the package through its `yggdrasil.plugin.json` manifest when
+it is on the plugin search paths. The provider only adds context for agents that list
+`project-context` in `contextProviders` (or when it is in `context.defaultProviders`). The example
+configs (`yggdrasil.config.example.json`, `yggdrasil.config.remote-example.json`) enable it.
 
 ## Configuration
 
@@ -59,4 +55,5 @@ None — no fields are read from `ctx.config`.
   run in parallel (`Promise.all`) and are individually capped, but they still count against
   `context-runtime`'s overall 2000ms per-provider timeout — keep any additions cheap or the whole
   block silently drops for that turn.
-- To activate: same manifest/`bundledPlugins` wiring described in `context-memory-db`'s README.
+- To activate: add `project-context` to an agent's `contextProviders` or to
+  `context.defaultProviders`.

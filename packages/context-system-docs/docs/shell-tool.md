@@ -1,4 +1,4 @@
-# Shell Tool (TL-03)
+# Shell Tool
 
 Permite al agente ejecutar comandos de shell en un subproceso aislado. Requiere `@yggdrasil/tool-shell`.
 
@@ -9,7 +9,7 @@ Permite al agente ejecutar comandos de shell en un subproceso aislado. Requiere 
 3. Corre en sandbox: env filtrado, stdin cerrado, sin acceso a red adicional
 4. Devuelve `stdout`, `stderr`, `exitCode`, `timedOut`
 
-## Sandbox (F3-01)
+## Sandbox
 
 El sandbox restringe:
 - **Env**: solo `PATH`, `HOME`, `USER`, `SHELL`, `TERM`, `LANG`, `LC_ALL`, `TMPDIR`. Ninguna variable de API key, token, o secret llega al subproceso.

@@ -102,7 +102,7 @@ final List<DeviceCapability> deviceCapabilities = [
     cancel: DeviceToolsChannel.cancelPickDirectory,
   ),
   // Alarm/timer/calendar: plain startActivity, no onActivityResult — "sync".
-  // Confirmed on the real Samsung (phone): the clock app saves the
+  // Confirmed on a real phone: the clock app saves the
   // alarm/timer immediately, no confirm screen.
   DeviceCapability(
     name: 'phone_set_alarm',

@@ -129,7 +129,7 @@ the `turns.recent` RPC method).
   actually restart itself; only `agents`/`defaultAgent`/`harness`/`channels` are hot-mergeable into the
   live `ctx.config`, and even then some consumers (e.g. anything that captured config at startup) won't see
   the change until an actual process restart.
-- **Tool approval has a hardcoded 60s timeout and default-deny** (`APPROVAL_TIMEOUT_MS` in `methods.ts`,
+- **Tool approval has a hardcoded 10 min timeout and default-deny** (`APPROVAL_TIMEOUT_MS` in `methods.ts`,
   in-memory `pendingApprovals` map) — this state is process-local, so it does not survive a gateway restart
   and does not work across multiple gateway instances/load-balancing.
 - **`static-ui.ts` path traversal guard** (`filePath.startsWith(normalize(uiRoot))`) — if you touch UI

@@ -61,7 +61,7 @@ Tras guardar, **reinicia el gateway** para aplicar cambios de harness y canales.
 | `config.get` | Config sanitizada + `workspaceRoot` + `configPath` |
 | `config.patch` | Escribe `yggdrasil.config.json` (campos permitidos) |
 
-`health` incluye `authRequired`, `ui: true`, versión `0.5.0`.
+`health` incluye `authRequired`, `ui: true` y `version`.
 
 ## Limitaciones v1
 
