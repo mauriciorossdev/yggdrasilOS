@@ -103,7 +103,7 @@ import { installCrashLogging, logCaughtError, logPath } from "./crashLogging.js"
 import { startSystemMonitor, stopSystemMonitor } from "./systemMonitor.js";
 import { loadOnboardingSettings } from "./onboardingSettings.js";
 import { advance, bootReady, failBoot, finishStage, initialBoot, openedSnapshot, resetForRetry, toWire, type BootSnapshot, type BootStageId } from "./bootState.js";
-import { resolveShellPathAsync } from "./resolveShellPath.js";
+import { killShellPathProbes, resolveShellPathAsync } from "./resolveShellPath.js";
 import { installAboutMenu } from "./aboutPanel.js";
 import { mt, resolveMainLanguage, setMainLanguage, type MainMessageKey } from "./i18n.js";
 import { GitCloneError, cloneGitRepo, parseGitUrl, validateCloneFolderName, type GitCloneErrorCode } from "./gitClone.js";
@@ -1452,6 +1452,8 @@ app.whenReady().then(async () => {
     if (BrowserWindow.getAllWindows().length === 0) reopenDefaultWindow?.();
   });
 });
+
+app.on("will-quit", killShellPathProbes);
 
 app.on("window-all-closed", () => {
   if (process.platform !== "darwin") app.quit();
