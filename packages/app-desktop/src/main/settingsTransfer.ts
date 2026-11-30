@@ -97,8 +97,15 @@ export type ExportInput = {
   exportedAt: Date;
 };
 
+/** Desktop keys that stay on this computer: consent to telemetry is given per machine. */
+function withoutLocalOnly(desktop: Json): Json {
+  const { telemetry: _telemetry, ...rest } = desktop;
+  return rest;
+}
+
 export function buildExportMarkdown({ desktop, gateway, includeSecrets, exportedAt }: ExportInput): string {
-  const d = includeSecrets ? desktop : stripSecrets(desktop);
+  const local = withoutLocalOnly(desktop);
+  const d = includeSecrets ? local : stripSecrets(local);
   const g = gateway ? pickGatewayExport(includeSecrets ? gateway : stripSecrets(gateway)) : null;
   const lines = [
     "# Yggdrasil — exported settings",
@@ -171,5 +178,5 @@ export function parseImportMarkdown(md: string): ParsedImport {
   if (!desktop && !gatewayRaw && warnings.length === 0) {
     warnings.push("No settings sections found — is this an exported Yggdrasil settings file?");
   }
-  return { desktop: desktop ? dropEmptySecrets(desktop) : null, gateway, warnings };
+  return { desktop: desktop ? dropEmptySecrets(withoutLocalOnly(desktop)) : null, gateway, warnings };
 }

@@ -2,6 +2,8 @@ import type { ConfigShape } from "../../types.js";
 import { LANGUAGES, useI18n } from "../../i18n/index.js";
 import { saveOnboarding, useOnboarding } from "../../onboarding/store.js";
 import { Input, Select } from "../../ui/index.js";
+import { SentData } from "../../telemetry/SentData.js";
+import { useTelemetry } from "../../telemetry/useTelemetry.js";
 import { SettingRow, SettingsGroup, Switch } from "../layout.js";
 import { setScriptsInApp, setShowRamBar, setShowWorkflows, useScriptsInApp, useShowRamBar, useShowWorkflows } from "../../ui/sidebarStore.js";
 
@@ -16,6 +18,7 @@ export function GeneralSection({ config, setConfig }: Props) {
   const showRamBar = useShowRamBar();
   const scriptsInApp = useScriptsInApp();
   const onboarding = useOnboarding();
+  const telemetry = useTelemetry();
   return (
     <>
       <SettingsGroup title={t("set.general.groupLanguage")}>
@@ -68,6 +71,27 @@ export function GeneralSection({ config, setConfig }: Props) {
           )}
         </SettingRow>
       </SettingsGroup>
+
+      {telemetry && (
+        <SettingsGroup title={t("set.general.groupPrivacy")}>
+          <SettingRow
+            label={t("set.general.telemetry")}
+            hint={telemetry.available ? t("set.general.telemetryHelp") : t("set.general.telemetryUnavailable")}
+          >
+            {(ids) => (
+              // Applies right away, like the language; not part of "Save settings".
+              <Switch
+                {...ids}
+                checked={telemetry.available && telemetry.enabled}
+                onChange={(next) => {
+                  if (telemetry.available) void window.yggdrasil.telemetry.setEnabled(next);
+                }}
+              />
+            )}
+          </SettingRow>
+          <SentData preview={telemetry.preview} />
+        </SettingsGroup>
+      )}
     </>
   );
 }
