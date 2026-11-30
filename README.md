@@ -25,16 +25,22 @@ separately; Yggdrasil detects them.
 
 The installers are not code signed yet. On Windows, choose **More info → Run anyway**.
 
-On macOS (Apple silicon), install from a terminal:
+Or install from a terminal. macOS (Apple silicon) and Linux (x86_64):
 
 ```sh
 curl -LsSf https://yggdrasil.mross.dev/install.sh | sh
 ```
 
-Quit Yggdrasil and run it again to update. [Read the script](https://github.com/mauriciorossdev/yggdrasilOS/blob/main/scripts/install-mac.sh) first: it downloads the latest release, checks its
-hash and copies the app to `/Applications`. Files fetched this way are not checked by Gatekeeper, so you are trusting
-this repository's releases. If you use the `.dmg` instead, macOS blocks the first launch: open
-**System Settings → Privacy & Security** and click **Open Anyway**.
+Windows (x64), in PowerShell:
+
+```powershell
+irm https://yggdrasil.mross.dev/install.ps1 | iex
+```
+
+Quit Yggdrasil and run the command again to update. Read the scripts first ([install.sh](https://github.com/mauriciorossdev/yggdrasilOS/blob/main/scripts/install.sh),
+[install.ps1](https://github.com/mauriciorossdev/yggdrasilOS/blob/main/scripts/install.ps1)): they download the latest release, check its hash and install it, so you are trusting
+this repository's releases. On macOS this is the recommended way: Gatekeeper doesn't check files fetched like this,
+and it blocks the `.dmg` on first launch (open **System Settings → Privacy & Security** and click **Open Anyway**).
 
 ## What you can do
 

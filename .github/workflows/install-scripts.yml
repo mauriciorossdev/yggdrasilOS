@@ -1,0 +1,103 @@
+name: Install scripts
+
+# Runs the one-line installers on real machines, against the latest release.
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - "scripts/install*"
+      - ".github/workflows/install-scripts.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: Install through iex (Windows PowerShell 5.1)
+        shell: powershell
+        env:
+          YGG_SILENT: "1"
+        run: |
+          Get-Content -Raw scripts/install.ps1 | Invoke-Expression
+          $exe = Get-ChildItem "$env:LOCALAPPDATA\Programs", $env:ProgramFiles -Recurse -Filter yggdrasil-desktop.exe -ErrorAction SilentlyContinue | Select-Object -First 1
+          if (-not $exe) { throw 'yggdrasil-desktop.exe not found' }
+          "EXE=$($exe.FullName)" | Out-File -Append -Encoding utf8 $env:GITHUB_ENV
+          Write-Host $exe.FullName
+      - name: Launch, refuse while open, reinstall
+        shell: powershell
+        env:
+          YGG_SILENT: "1"
+        run: |
+          Start-Process $env:EXE
+          Start-Sleep -Seconds 20
+          if (-not (Get-Process yggdrasil-desktop -ErrorAction SilentlyContinue)) { throw 'the app did not stay open' }
+          $refused = $false
+          try { Get-Content -Raw scripts/install.ps1 | Invoke-Expression } catch { $refused = "$_" -like '*is open*'; Write-Host $_ }
+          if (-not $refused) { throw 'it should refuse while the app is open' }
+          Get-Process yggdrasil-desktop | Stop-Process -Force
+          Start-Sleep -Seconds 5
+          Get-Content -Raw scripts/install.ps1 | Invoke-Expression
+      - name: A wrong hash installs nothing
+        shell: powershell
+        env:
+          YGG_SILENT: "1"
+        run: |
+          New-Item -ItemType Directory bad | Out-Null
+          Invoke-WebRequest -UseBasicParsing https://github.com/mauriciorossdev/yggdrasilOS/releases/latest/download/latest.yml -OutFile bad/latest.yml
+          $name = ((Get-Content bad/latest.yml) -match '^path:')[0].Split(' ')[1]
+          Set-Content "bad/$name" 'junk'
+          $server = Start-Process python -ArgumentList '-m','http.server','8765','--bind','127.0.0.1','-d','bad' -PassThru
+          Start-Sleep -Seconds 3
+          $env:YGG_FEED = 'http://127.0.0.1:8765'
+          $failed = $false
+          try { Get-Content -Raw scripts/install.ps1 | Invoke-Expression } catch { $failed = "$_" -like '*Hash mismatch*'; Write-Host $_ }
+          Stop-Process $server
+          if (-not $failed) { throw 'a wrong hash must stop the install' }
+
+  linux:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: Install through a pipe
+        run: |
+          cat scripts/install.sh | sh
+          test -x "$HOME/.local/bin/yggdrasil"
+          cat "$HOME/.local/share/applications/yggdrasil-desktop.desktop"
+      - name: Launch, refuse while open, reinstall
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq libfuse2t64 xvfb
+          xvfb-run -a "$HOME/.local/bin/yggdrasil" >app.log 2>&1 &
+          sleep 30
+          head -60 app.log
+          pgrep -af yggdrasil || { echo "the app did not stay open"; exit 1; }
+          if sh scripts/install.sh >again.log 2>&1; then cat again.log; echo "it should refuse while the app is open"; exit 1; fi
+          grep "is open" again.log
+          pkill -f yggdrasil-desktop || true
+          pkill -f Yggdrasil.AppImage || true
+          sleep 5
+          sh scripts/install.sh
+      # Ubuntu desktops (23.10+) restrict the user namespaces Chromium's sandbox uses; runners may not.
+      - name: Launch with Ubuntu's namespace restriction on
+        run: |
+          echo "restriction before: $(sysctl -n kernel.apparmor_restrict_unprivileged_userns)"
+          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=1
+          xvfb-run -a "$HOME/.local/bin/yggdrasil" >restricted.log 2>&1 &
+          sleep 30
+          head -40 restricted.log
+          grep -q '\[gateway' restricted.log || { echo "the app did not start with the restriction on"; exit 1; }
+          pkill -f Yggdrasil.AppImage || true
+
+  macos:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: Install through a pipe, then again
+        run: |
+          export YGG_APP="$RUNNER_TEMP/yggdrasil-desktop.app" YGG_NO_OPEN=1
+          cat scripts/install.sh | sh
+          codesign --verify --deep --strict "$YGG_APP"
+          sh scripts/install.sh
