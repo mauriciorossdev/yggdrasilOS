@@ -4,6 +4,7 @@ import { useI18n } from "../i18n/index.js";
 import { ApprovalBar } from "@yggdrasil/ui-kit";
 import { SessionSidebar } from "./SessionSidebar.js";
 import { SettingsView, type SettingsSection } from "../settings/SettingsView.js";
+import { OPEN_SETTINGS_EVENT } from "../telemetry/openSettings.js";
 import { registerFallbackFileOpener } from "../files/openFileBus.js";
 import { DocumentsView } from "../documents/DocumentsView.js";
 import { FilesView } from "../files/FilesView.js";
@@ -38,6 +39,11 @@ export function ChatView() {
   const { t } = useI18n();
   // Which Settings section is open (null = closed); the composer's "Manage agents…" opens it at Agents.
   const [settingsSection, setSettingsSection] = useState<SettingsSection | null>(null);
+  useEffect(() => {
+    const open = () => setSettingsSection("general");
+    window.addEventListener(OPEN_SETTINGS_EVENT, open);
+    return () => window.removeEventListener(OPEN_SETTINGS_EVENT, open);
+  }, []);
   const panel = useSidePanel();
   const { panelPhase, sidePanel, panelWidth, panelPinned, startPanelResize } = panel;
   const { openInPanel, openDiff, openPluginPanel, openTerminalPanel } = panel;
