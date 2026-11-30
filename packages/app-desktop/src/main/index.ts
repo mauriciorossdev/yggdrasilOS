@@ -109,6 +109,7 @@ import { mt, resolveMainLanguage, setMainLanguage, type MainMessageKey } from ".
 import { GitCloneError, cloneGitRepo, parseGitUrl, validateCloneFolderName, type GitCloneErrorCode } from "./gitClone.js";
 import { installAutoUpdater } from "./autoUpdate.js";
 import { cancelUpdateRestart, installUpdateCheck, installUpdateOnQuit } from "./updateCheck.js";
+import { installTelemetry } from "./telemetry.js";
 import { createUnsavedGuard } from "./unsavedGuard.js";
 import { googleRedirectUri, startGoogleLoopback, stopGoogleLoopback } from "./googleLoopback.js";
 import { registerFilesIpc } from "./ipc/filesIpc.js";
@@ -1328,6 +1329,7 @@ app.whenReady().then(async () => {
   installAboutMenu();
   installAutoUpdater();
   installUpdateCheck();
+  installTelemetry();
   // Google consent (Settings -> Connectors): the answer goes back to the window that asked.
   ipcMain.handle("connectors:googleListen", async (event, state: string) => {
     const sender = event.sender;

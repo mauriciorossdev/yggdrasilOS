@@ -143,6 +143,12 @@ declare global {
         onClosed: (handler: (payload: unknown) => void) => () => void;
         onTrustChanged: (handler: (payload: unknown) => void) => () => void;
       };
+      telemetry: {
+        get: () => Promise<import("../../main/telemetry.js").TelemetryView>;
+        setEnabled: (enabled: boolean) => Promise<import("../../main/telemetry.js").TelemetryView>;
+        closeNotice: () => Promise<void>;
+        onChange: (handler: (view: import("../../main/telemetry.js").TelemetryView) => void) => () => void;
+      };
       update: {
         get: () => Promise<import("../../main/updateFlow.js").UpdateState | null>;
         download: () => Promise<void>;

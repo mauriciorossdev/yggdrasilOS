@@ -119,7 +119,8 @@ See [ARCHITECTURE.md](ARCHITECTURE.md) for how the pieces fit together.
 
 ## Bring your own credentials
 
-Nothing in this repository ships with secrets or a hosted backend:
+Nothing in this repository ships with secrets, and no feature needs a backend of ours (the desktop app does report
+[anonymous usage](#anonymous-usage-data)):
 
 - **LLM providers** — set `OLLAMA_API_KEY`, `OPENAI_API_KEY` and so on ([provider config](docs/provider-config.md)).
 - **GitHub connector** — works out of the box: it ships the public Client ID of Yggdrasil's GitHub OAuth App (Device
@@ -136,6 +137,25 @@ Nothing in this repository ships with secrets or a hosted backend:
   `YGGDRASIL_UPDATE_CHECK=0` to turn checks off. On macOS,
   `scripts/update-mac.sh` installs the latest release and asks before restarting the app (see [Download](#download)
   for the first install).
+
+## Anonymous usage data
+
+Packaged desktop builds report once a day to `https://yggdrasil.mross.dev/api/ping`, so we know roughly how many people
+use the app and from where. It is **on by default**. This is the whole message:
+
+```json
+{ "v": 1, "version": "0.1.20", "platform": "darwin", "firstThisMonth": true }
+```
+
+No identifier, names, paths or content. The server keeps only daily counters by country, system and version. The
+country comes from the IP address, which we do not read or store; the hosting provider (Vercel) keeps it in its own
+request logs.
+
+Turn it off in **Settings → General → Privacy** (the same screen shows the exact message), or set
+`YGGDRASIL_TELEMETRY=0` or `DO_NOT_TRACK=1`. The first report goes out as soon as the app starts for the first time, and a
+notice in the app says so; to send nothing at all, set one of those variables before opening it. If you switched it off, the app asks once after each update
+whether you want to share again. Builds you run from source send nothing. Details:
+[yggdrasil.mross.dev/privacy](https://yggdrasil.mross.dev/privacy).
 
 ## Docs
 
