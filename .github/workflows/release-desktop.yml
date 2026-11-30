@@ -124,7 +124,7 @@ jobs:
           **macOS (Apple silicon):** to install or update, quit Yggdrasil and run this in a terminal ([read the script](https://github.com/mauriciorossdev/yggdrasilOS/blob/main/scripts/install-mac.sh) first):
 
           \`\`\`sh
-          curl -LsSf https://raw.githubusercontent.com/mauriciorossdev/yggdrasilOS/main/scripts/install-mac.sh | sh
+          curl -LsSf https://yggdrasil.mross.dev/install.sh | sh
           \`\`\`
 
           The installers aren't code signed yet. On Windows, SmartScreen asks for confirmation: **More info → Run anyway**. If you use the \`.dmg\`, macOS blocks the first launch: open **System Settings → Privacy & Security** and click **Open Anyway** (or run \`xattr -cr /Applications/yggdrasil-desktop.app\`).
