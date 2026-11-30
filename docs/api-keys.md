@@ -1,4 +1,4 @@
-# API Keys para Gateway (F3-05)
+# API Keys para Gateway
 
 Soporta una key legacy o lista de keys con nombre y fecha de expiración. Útil para dar acceso temporal a testers.
 
@@ -31,7 +31,7 @@ También acepta variable de entorno:
 export YGGDRASIL_API_KEY=mi-secret-key
 ```
 
-### Múltiples keys (F3-05)
+### Múltiples keys
 
 ```json
 {
@@ -39,8 +39,8 @@ export YGGDRASIL_API_KEY=mi-secret-key
     "gateway": {
       "apiKeys": [
         { "key": "key-produccion-abc123", "name": "main" },
-        { "key": "key-tester-alice",   "name": "alice" },
-        { "key": "key-tester-ana",        "name": "ana",      "expiresAt": 1767225600000 },
+        { "key": "key-tester-1",   "name": "tester-1" },
+        { "key": "key-tester-2",     "name": "tester-2", "expiresAt": 1767225600000 },
         { "key": "key-temporal-demo",     "name": "demo",     "expiresAt": 1751000000000 }
       ]
     }
@@ -94,7 +94,7 @@ node -e "console.log(new Date(1767139200000).toISOString())"
 
 ```bash
 # Conectar con apiKey en query param (wscat)
-wscat -c "ws://localhost:18789?apiKey=key-tester-alice"
+wscat -c "ws://localhost:18789?apiKey=key-tester-1"
 
 # Conectar sin key → debe rechazar
 wscat -c "ws://localhost:18789"
@@ -102,7 +102,7 @@ wscat -c "ws://localhost:18789"
 
 # Auth por mensaje (cuando query no se usa)
 wscat -c "ws://localhost:18789"
-> {"method":"auth","params":{"apiKey":"key-tester-alice"},"id":1}
+> {"method":"auth","params":{"apiKey":"key-tester-1"},"id":1}
 # < {"id":1,"result":{"ok":true}}
 
 # Key expirada → debe rechazar con UNAUTHORIZED

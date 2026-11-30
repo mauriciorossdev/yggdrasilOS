@@ -146,7 +146,7 @@ export async function cmdSkillInstall(spec: string): Promise<void> {
     throw new Error(
       "Skill specifier required. Examples:\n" +
         "  yggdrasil skill install @yggdrasil/skill-git\n" +
-        "  yggdrasil skill install juliusbrussee/caveman\n" +
+        "  yggdrasil skill install owner/repo\n" +
         "  yggdrasil skill install github:user/my-skill",
     );
   }

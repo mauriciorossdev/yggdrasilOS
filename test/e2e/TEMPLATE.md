@@ -1,12 +1,12 @@
-# Plantilla E2E (iter 5+)
+# Plantilla E2E
 
-Copia este bloque en `test/e2e/iterN-feature.test.ts`:
+Copia este bloque en `test/e2e/<feature>.test.ts`:
 
 ```typescript
 import { describe, it, expect, afterEach } from "vitest";
 import { createTestPlatform, GatewayWsClient, postInbound } from "../helpers/index.js";
 
-describe("iterN-feature", () => {
+describe("feature", () => {
   let platform: Awaited<ReturnType<typeof createTestPlatform>>;
 
   afterEach(async () => {

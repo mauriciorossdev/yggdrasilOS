@@ -2,9 +2,7 @@
 
 ## Paquetes publicables
 
-Core `@yggdrasil/*` en `packages/` más `@yggdrasil/tool-weather`.
-
-Version actual del spine: **0.4.0**.
+Los paquetes `@yggdrasil/*` de `packages/` y `extensions/` que no son `"private": true`. La versión de cada uno está en su `package.json`.
 
 ## Preparar metadata
 

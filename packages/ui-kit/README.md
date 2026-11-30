@@ -1,6 +1,6 @@
 # @yggdrasil/ui-kit
 
-UI shared by the desktop app (`packages/app-desktop`) and the web console (`packages/web-console`). Design: `notes/features/web-console-upgrade.md`.
+UI shared by the desktop app (`packages/app-desktop`) and the web console (`packages/web-console`).
 
 ## What's in it
 - **Theme:** the `--ygg-*` tokens (`tokens.css`), the presets (warm-dark, slate-dark, high-contrast), and `applyTheme` / `onThemeApplied` / `getThemeColors`.

@@ -1,4 +1,4 @@
-# TLS / HTTPS en Gateway (F3-02)
+# TLS / HTTPS en Gateway
 
 Gateway puede correr en HTTP (default, solo local) o HTTPS con TLS (para acceso remoto seguro).
 
@@ -58,7 +58,7 @@ certbot certonly --standalone -d mi-dominio.com
 
 ```bash
 # Arrancar gateway con TLS
-yggdrasil start
+yggdrasil gateway
 
 # Verificar HTTPS
 curl -k https://localhost:18789/

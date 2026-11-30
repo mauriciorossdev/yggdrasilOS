@@ -22,7 +22,7 @@ pnpm build
 pnpm publish -r --tag beta --no-git-checks
 ```
 
-Eso publica 32 packages: core + extensiones.
+Eso publica todos los paquetes que no son `"private": true` (core y extensiones).
 
 ## Lo que le mandas a los testers
 

@@ -1,4 +1,4 @@
-# Advanced Agent Features (Iteración 7)
+# Advanced Agent Features
 
 ## Tool Approval
 
@@ -195,7 +195,7 @@ Returns the last 50 turns (in-memory ring buffer).
 
 ---
 
-## Harness Planner Pattern (Iteración 8)
+## Harness Planner Pattern
 
 A routing harness can delegate to different sub-harnesses based on `runtime` metadata. Example pattern:
 

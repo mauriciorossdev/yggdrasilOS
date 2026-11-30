@@ -7,7 +7,7 @@ const localDatetimeTool = defineTool({
   parameters: {
     type: "object",
     properties: {
-      timezone: { type: "string", description: "IANA timezone, e.g. America/Mexico_City" },
+      timezone: { type: "string", description: "IANA timezone, e.g. Europe/Madrid" },
     },
   },
   async execute(_ctx, args) {

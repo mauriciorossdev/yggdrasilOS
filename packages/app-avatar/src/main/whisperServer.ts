@@ -100,9 +100,9 @@ export async function ensureWhisperServer(binaryPath: string, modelPath: string)
       "5",
       "-nf",
       // Flash attention is on by default and assumes tensor cores. On a GPU
-      // that doesn't have them (e.g. GTX 16-series, Turing without tensor
-      // cores — this build even prints a warning about it on startup), that
-      // default made a 4.6s clip take ~56s instead of ~1.6-2.5s. -nfa forces
+      // that doesn't have them (some older cards —
+      // this build even prints a warning about it on startup), that
+      // default made transcription over thirty times slower. -nfa forces
       // the plain matmul path, which is what's actually fast here. Harmless
       // on CPU-only builds (no GPU backend to matter for).
       "-nfa",

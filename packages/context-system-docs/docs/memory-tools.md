@@ -94,7 +94,7 @@ El agente las recibe como contexto de sistema — no necesita llamar `memory_lis
 | `fact` | Hechos objetivos ("el proyecto se llama X") |
 | `preference` | Preferencias del usuario ("respuestas cortas") |
 | `instruction` | Reglas de comportamiento ("siempre responder en español") |
-| `context` | Estado del proyecto ("actualmente trabajando en TL-08") |
+| `context` | Estado del proyecto ("actualmente migrando la API a v2") |
 
 ## Troubleshooting
 

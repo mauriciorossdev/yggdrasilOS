@@ -5,8 +5,8 @@ whisper.cpp transcription → a fully configurable, tool-using LLM agent → str
 Piper TTS read-aloud. Separate app from `@yggdrasil/app-desktop` — a single-window voice assistant, not
 a dev-workspace tool.
 
-3D avatar rendering + lipsync (React Three Fiber + Ready Player Me, per the original design doc) is
-still deferred — everything else in that doc's pipeline (STT → LLM → TTS) is now in place.
+The STT → LLM → TTS pipeline is in place; 3D avatar rendering + lipsync (React Three Fiber + Ready
+Player Me) is still deferred.
 
 ## Architecture
 
@@ -60,8 +60,8 @@ going from defaults to no-fallback alone; beam width was left at whisper.cpp's o
 trimming it to 2 measurably hurt transcription accuracy on real speech for a latency win that `-nf`
 already delivered on its own. Settings → Whisper has a CPU/GPU (CUDA) backend toggle
 (`resources/whisper/win/` vs `resources/whisper/win-gpu/`, separate binaries — DLL sets can't mix) — on
-GPUs without tensor cores (e.g. GTX 16-series) pass `-nfa` (no flash-attn) too, or it's dramatically
-*slower* than CPU (measured 56s vs 1.6-1.8s on a GTX 1650 for the same clip); already set in
+GPUs without tensor cores (some older ones) pass `-nfa` (no flash-attn) too, or it's dramatically
+*slower* than CPU (over thirty times slower in testing); already set in
 `ensureWhisperServer`'s spawn args unconditionally since it's a no-op on CPU-only builds.
 
 ### Text-to-speech (Piper)
@@ -87,9 +87,8 @@ never wipes the other's settings out from under it.
 
 ## Setting up whisper.cpp (required for voice input; text chat still works without it)
 
-This app does **not** bundle a whisper.cpp binary by default (see `resources/whisper/win/` — a CPU
-build may already be checked in there from initial setup, but treat that as environment-specific, not
-guaranteed). Get one of:
+The repository does **not** include a whisper.cpp binary (`resources/whisper/` is gitignored). Get one
+of:
 
 - Build `whisper.cpp` from source (`cmake -B build && cmake --build build --config Release`) and copy
   the resulting `whisper-server.exe` **and its DLLs** (ggml*.dll, whisper.dll) into
@@ -107,12 +106,11 @@ Use a **multilingual** variant (e.g. `small`, not `small.en`) for any language o
 
 ## Setting up Piper (required for voice replies; text still shows without it)
 
-`resources/piper/win/` may already have `piper.exe` + its DLLs + `espeak-ng-data/` checked in from
-initial setup — same "environment-specific, not guaranteed" caveat as whisper. To get it yourself:
-download `piper_windows_amd64.zip` from `rhasspy/piper`'s GitHub releases (tag `2023.11.14-2` — that
-repo's last release, since development moved to a Python-only package, see "Architecture" above) and
-extract into `resources/piper/win/`, or point Settings → Voice → "piper.exe path" at wherever you put
-it.
+The repository does not include Piper either (`resources/piper/` is gitignored). To get `piper.exe`,
+its DLLs and `espeak-ng-data/`, download `piper_windows_amd64.zip` from `rhasspy/piper`'s GitHub
+releases (tag `2023.11.14-2` — that repo's last release, since development moved to a Python-only
+package, see "Architecture" above) and extract into `resources/piper/win/`, or point Settings →
+Voice → "piper.exe path" at wherever you put it.
 
 Voices are downloaded from `https://huggingface.co/rhasspy/piper-voices` into `userData/piper/voices/`
 via Settings → Voice — `PIPER_VOICES` in `src/main/piper.ts` is a curated shortlist (currently one
@@ -132,6 +130,7 @@ pnpm --filter @yggdrasil/app-avatar dist   # electron-builder, Windows nsis inst
 - 3D `.glb` avatar rendering (React Three Fiber + Ready Player Me) + lipsync/visemes driven by TTS
   output.
 - Continuous VAD (Silero) — still push-to-talk only.
-- Native `provider-anthropic` plugin (Claude works today only via `provider-openai-compat` pointed at
-  an OpenAI-compatible endpoint).
+- Bundling the native `@yggdrasil/provider-anthropic` plugin: it exists in the monorepo, but this app
+  doesn't depend on it, so Claude works here only via `provider-openai-compat` pointed at an
+  OpenAI-compatible endpoint.
 - macOS/Linux/mobile builds.

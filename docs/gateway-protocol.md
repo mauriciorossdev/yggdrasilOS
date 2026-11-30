@@ -3,7 +3,7 @@
 Referencia genérica del protocolo WebSocket RPC del gateway de Yggdrasil,
 pensada para clientes que **no** viven en este monorepo (apps móviles,
 scripts, integraciones de terceros). Los clientes internos (`app-tui`,
-`app-voice`, `web-console`) ya lo implementan — usar
+`web-console`) ya lo implementan — usar
 `packages/web-console/src/api/gateway-client.ts` como referencia de
 implementación si hace falta.
 
