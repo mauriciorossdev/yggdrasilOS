@@ -15,9 +15,10 @@ body {
   font-family: var(--ygg-font-sans);
 }
 
-/* Frameless but not transparent: the OS (Win11 DWM) rounds the window itself
-   at 8px, so every CSS curve that hugs a window corner must use the same
-   radius or the project-color border visibly diverges from the clip. */
+/* Frameless but not transparent: the OS rounds the window itself, so every CSS
+   curve that hugs a window corner must use the same radius or the project-color
+   border visibly diverges from the clip. 8px is Win11's; windowCorners.ts sets
+   what macOS draws. */
 :root {
   --ygg-window-radius: 8px;
 }

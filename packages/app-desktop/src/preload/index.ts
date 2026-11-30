@@ -121,6 +121,8 @@ const api = {
   projectId: readArg("--ygg-project-id"),
   platform: process.platform,
   windowsBuildNumber: windowsBuildNumber(),
+  /** 26, 27…; undefined off macOS. */
+  macOSMajor: process.platform === "darwin" ? parseInt(process.getSystemVersion(), 10) : undefined,
   /**
    * Window-first boot: the window opens before its gateway exists, so the gateway URL (and the LAN one
    * shown to the human) arrive here instead of as launch arguments. Subscribe first, then get: the
