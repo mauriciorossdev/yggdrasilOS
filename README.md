@@ -28,7 +28,7 @@ The installers are not code signed yet. On Windows, choose **More info → Run a
 On macOS (Apple silicon), install from a terminal:
 
 ```sh
-curl -LsSf https://raw.githubusercontent.com/mauriciorossdev/yggdrasilOS/main/scripts/install-mac.sh | sh
+curl -LsSf https://yggdrasil.mross.dev/install.sh | sh
 ```
 
 Quit Yggdrasil and run it again to update. [Read the script](https://github.com/mauriciorossdev/yggdrasilOS/blob/main/scripts/install-mac.sh) first: it downloads the latest release, checks its
