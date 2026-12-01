@@ -10,7 +10,7 @@ Future<void> openSettings(WidgetTester tester) async {
   // The drawer's gear icon (no visible text).
   await pumpUntil(tester, findButton(s('settings.title')), reason: 'Ajustes en el menú lateral');
   await tapAndPump(tester, findButton(s('settings.title')));
-  await pumpUntil(tester, find.text(s('settings.gateway')), reason: 'pantalla de Ajustes');
+  await pumpUntil(tester, find.text(s('projectsUses.title')), reason: 'pantalla de Ajustes');
 }
 
 /// Every TextField's current text on screen.
@@ -22,32 +22,28 @@ void settingsFlow() {
     e2eTest('Ajustes abre y lista sus secciones', (tester) async {
       await openSettings(tester);
       await shot('settings');
-      for (final key in ['settings.gateway', 'settings.language', 'settings.theme']) {
+      for (final key in ['projectsUses.title', 'settings.language', 'settings.theme']) {
         expect(find.text(s(key)), findsWidgets, reason: 'fila $key en Ajustes');
       }
       expect(tester.takeException(), isNull);
     });
 
-    e2eTest('Ajustes > Gateway muestra la URL y la key guardadas', (tester) async {
+    e2eTest('Ajustes > Proyectos usa… muestra la conexión elegida', (tester) async {
       await openSettings(tester);
-      await tapAndPump(tester, find.text(s('settings.gateway')));
-      await pumpUntil(tester, find.text(s('editor.gatewayUrlLabel')), reason: 'pantalla Ajustes > Gateway');
-      await shot('settings-gateway');
-      expect(fieldTexts(tester), contains(E2E.gatewayUrl));
-      expect(fieldTexts(tester), contains(E2E.apiKey));
+      await tapAndPump(tester, find.text(s('projectsUses.title')));
+      await pumpUntil(tester, find.text(s('projectsUses.manage')), reason: 'pantalla Ajustes > Proyectos usa…');
+      await shot('settings-projects-uses');
+      expect(find.text('QA gateway'), findsOneWidget);
+      expect((await GatewaySettingsStore.load()).baseUrl, E2E.gatewayUrl);
     });
 
-    e2eTest('Ajustes > Gateway guarda una URL nueva', (tester) async {
+    e2eTest('Ajustes > Proyectos usa… puede apagar Proyectos', (tester) async {
       await openSettings(tester);
-      await tapAndPump(tester, find.text(s('settings.gateway')));
-      await pumpUntil(tester, find.text(s('editor.gatewayUrlLabel')));
-      final urlField = find.byWidgetPredicate((w) => w is TextField && w.controller?.text == E2E.gatewayUrl);
-      expect(urlField, findsOneWidget);
-      await tester.enterText(urlField, 'http://127.0.0.1:18799');
-      await tapAndPump(tester, find.text(s('common.save')));
+      await tapAndPump(tester, find.text(s('projectsUses.title')));
+      await pumpUntil(tester, find.text(s('projectsUses.none')));
+      await tapAndPump(tester, find.text(s('projectsUses.none')));
       await pumpFor(tester, const Duration(seconds: 1));
-      final saved = await GatewaySettingsStore.load();
-      expect(saved.baseUrl, 'http://127.0.0.1:18799');
+      expect((await GatewaySettingsStore.load()).isReady, isFalse);
     });
   });
 }

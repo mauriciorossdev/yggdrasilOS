@@ -7,7 +7,7 @@ import 'local_companion_client.dart';
 import 'local_companion_settings.dart';
 
 /// Ajustes > Terminal Local — config for the Termux companion, independent
-/// of GatewaySettings/ConnectionProfile (same idiom as GatewaySettingsScreen).
+/// of GatewaySettings/ConnectionProfile (same idiom as ProjectsConnectionScreen).
 class LocalCompanionSettingsScreen extends StatefulWidget {
   const LocalCompanionSettingsScreen({super.key});
 

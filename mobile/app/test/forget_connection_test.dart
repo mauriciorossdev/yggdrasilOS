@@ -52,21 +52,22 @@ void main() {
     expect(await _stored('desk-secret'), isFalse);
   });
 
-  test('a copy stays while another saved connection uses it', () async {
+  test('deleting the connection Proyectos uses turns Proyectos off', () async {
     await ProfileStore.upsert(_gateway('a', 'http://192.168.1.20:1', 'k1'));
-    await ProfileStore.upsert(_gateway('b', 'http://192.168.1.20:1/', 'k1'));
-    await GatewaySettingsStore.useComputer('http://192.168.1.20:1', 'k1');
+    await GatewaySettingsStore.use('a');
 
-    await forget(await planForgetProfile((await ProfileStore.list()).first), unregister: _noPush);
+    await forget(await planForgetProfile((await ProfileStore.list()).single), unregister: _noPush);
 
-    expect((await GatewaySettingsStore.saved())?.apiKey, 'k1');
+    expect(await GatewaySettingsStore.saved(), isNull);
+    expect((await GatewaySettingsStore.load()).isReady, isFalse);
   });
 
   test('Proyectos pointing somewhere else is left alone', () async {
     await ProfileStore.upsert(_gateway('a', 'http://192.168.1.20:1', 'k1'));
-    await GatewaySettingsStore.useComputer('http://192.168.1.30:2', 'k2');
+    await ProfileStore.upsert(_gateway('b', 'http://192.168.1.30:2', 'k2'));
+    await GatewaySettingsStore.use('b');
 
-    final plan = await planForgetProfile((await ProfileStore.list()).single);
+    final plan = await planForgetProfile((await ProfileStore.list()).first);
     await forget(plan, unregister: _noPush);
 
     expect(plan.projects, isFalse);
@@ -128,10 +129,10 @@ void main() {
     }
   });
 
-  testWidgets('editing a key moves the Proyectos copy, so the old key is gone', (tester) async {
+  testWidgets('editing a key changes it for Proyectos too, and the old key is gone', (tester) async {
     final profile = _gateway('a', 'http://192.168.1.20:1', 'old-secret');
     await ProfileStore.upsert(profile);
-    await GatewaySettingsStore.useComputer('http://192.168.1.20:1', 'old-secret');
+    await GatewaySettingsStore.use('a');
 
     await tester.pumpWidget(MaterialApp(home: ProfileEditorScreen(existing: profile)));
     await tester.enterText(find.byType(TextField).at(2), 'new-secret');

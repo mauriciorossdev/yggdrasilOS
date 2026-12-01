@@ -107,3 +107,9 @@ class ConnectionProfile {
           : (baseUrl?.isNotEmpty ?? false) ? baseUrl! : 'Gateway'
       : (provider?.label ?? 'Provider directo');
 }
+
+/// Whether two saved addresses are the same server (ignores a trailing slash and case).
+bool sameAddress(String? a, String? b) {
+  String norm(String? url) => (url ?? '').trim().replaceAll(RegExp(r'/+$'), '').toLowerCase();
+  return norm(a).isNotEmpty && norm(a) == norm(b);
+}
