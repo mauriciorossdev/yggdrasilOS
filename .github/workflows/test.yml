@@ -65,12 +65,12 @@ jobs:
       - uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2.23.0
         with:
           channel: stable
-          flutter-version: "3.44.2"
+          # Keep in step with docs/testing.md: the Flutter SDK pins some package versions,
+          # so another release wouldn't match the committed lock.
+          flutter-version: "3.47.9"
           cache: true
 
-      # Not --enforce-lockfile: the committed lock was resolved with Flutter 3.47, whose
-      # SDK pins newer versions of a few packages than the release used here.
-      - run: flutter pub get
+      - run: flutter pub get --enforce-lockfile
       - run: flutter test
 
   # The worktree code handles paths git prints as C:/..., case-insensitive folders and
