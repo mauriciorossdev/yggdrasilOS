@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../services/secret_store.dart';
+
 import '../l10n/app_strings.dart';
 
 import '../profiles/connection_profile.dart';
@@ -77,10 +79,18 @@ class HubStore {
   static const _kKey = 'yggdrasil_pref_hub_key';
   static const _kLocal = 'yggdrasil_pref_hub_local';
 
+  static const _secretName = 'hub.key';
+
   static Future<void> save(HubLink link) async {
     final p = await SharedPreferences.getInstance();
     await p.setString(_kUrl, link.url);
-    await p.setString(_kKey, link.key);
+    // In the secret store; kept in preferences only if it can't be stored there.
+    if (link.key.isNotEmpty && await SecretStore.write(_secretName, link.key)) {
+      await p.remove(_kKey);
+    } else {
+      await SecretStore.delete(_secretName);
+      await p.setString(_kKey, link.key);
+    }
     await p.setBool(_kLocal, link.local);
   }
 
@@ -89,12 +99,20 @@ class HubStore {
     await p.remove(_kUrl);
     await p.remove(_kKey);
     await p.remove(_kLocal);
+    await SecretStore.delete(_secretName);
   }
 
   static Future<HubLink?> saved() async {
     final p = await SharedPreferences.getInstance();
     final url = p.getString(_kUrl);
-    final key = p.getString(_kKey);
+    var key = await SecretStore.read(_secretName);
+    final legacy = p.getString(_kKey);
+    // Saved by an earlier version with the key in plain text: move it.
+    if (key == null && legacy != null && legacy.isNotEmpty && await SecretStore.write(_secretName, legacy)) {
+      await p.remove(_kKey);
+      key = legacy;
+    }
+    key ??= legacy;
     return (url == null || key == null) ? null : HubLink(url, key, local: p.getBool(_kLocal) ?? false);
   }
 

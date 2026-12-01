@@ -2,6 +2,8 @@ import 'dart:convert';
 
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../services/secret_store.dart';
+
 enum TtsEngine { system, replicate }
 
 const defaultReplicateVoice = 'Spanish_FrankLady';
@@ -63,14 +65,20 @@ class TtsSettingsStore {
     final raw = prefs.getString(_key);
     if (raw == null || raw.isEmpty) return const TtsSettings();
     try {
-      return TtsSettings.fromJson(jsonDecode(raw) as Map<String, dynamic>);
+      final opened = await SecretFields.open(jsonDecode(raw) as Map<String, dynamic>, _secret, _secretFields);
+      // Saved by an earlier version with the token in plain text: move it.
+      if (opened.legacy) await prefs.setString(_key, jsonEncode(await SecretFields.seal(opened.json, _secret, _secretFields)));
+      return TtsSettings.fromJson(opened.json);
     } catch (_) {
       return const TtsSettings();
     }
   }
 
+  static const _secretFields = ['replicateToken'];
+  static String _secret(String field) => 'tts.$field';
+
   static Future<void> save(TtsSettings settings) async {
     final prefs = await SharedPreferences.getInstance();
-    await prefs.setString(_key, jsonEncode(settings.toJson()));
+    await prefs.setString(_key, jsonEncode(await SecretFields.seal(settings.toJson(), _secret, _secretFields)));
   }
 }

@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../services/secret_store.dart';
 import 'connection_profile.dart';
 
 /// Persistence + migration per remote-access-analysis.md §7.1 — SharedPreferences,
@@ -27,11 +28,26 @@ class ProfileStore {
     if (raw == null || raw.isEmpty) return [];
     try {
       final decoded = jsonDecode(raw) as List<dynamic>;
-      return decoded.map((e) => ConnectionProfile.fromJson(e as Map<String, dynamic>)).toList();
+      final profiles = <ConnectionProfile>[];
+      var legacy = false;
+      for (final entry in decoded) {
+        final json = entry as Map<String, dynamic>;
+        final opened = await SecretFields.open(json, (f) => _secret(json['id'], f), _secretFields);
+        legacy = legacy || opened.legacy;
+        profiles.add(ConnectionProfile.fromJson(opened.json));
+      }
+      // Saved by an earlier version with the keys in plain text: move them.
+      // Nobody is listening for this, so no revision bump (it would loop).
+      if (legacy) await _saveAll(profiles, notify: false);
+      return profiles;
     } catch (_) {
       return [];
     }
   }
+
+  /// Keys never go in SharedPreferences: they live in the secret store, one per profile.
+  static const _secretFields = ['apiKey'];
+  static String _secret(Object? id, String field) => 'profile.$id.$field';
 
   // §7.1 migration: a saved legacy baseUrl (and no profiles yet) becomes a
   // single "gateway" profile named "Mi gateway", marked active. Runs lazily
@@ -55,10 +71,13 @@ class ProfileStore {
     await prefs.setString(_activeIdKey, profile.id);
   }
 
-  static Future<void> _saveAll(List<ConnectionProfile> profiles) async {
+  static Future<void> _saveAll(List<ConnectionProfile> profiles, {bool notify = true}) async {
+    final sealed = [
+      for (final p in profiles) await SecretFields.seal(p.toJson(), (f) => _secret(p.id, f), _secretFields),
+    ];
     final prefs = await SharedPreferences.getInstance();
-    await prefs.setString(_profilesKey, jsonEncode(profiles.map((p) => p.toJson()).toList()));
-    revision.value++;
+    await prefs.setString(_profilesKey, jsonEncode(sealed));
+    if (notify) revision.value++;
   }
 
   static Future<void> upsert(ConnectionProfile profile) async {
@@ -76,6 +95,9 @@ class ProfileStore {
     final profiles = await list();
     profiles.removeWhere((p) => p.id == id);
     await _saveAll(profiles);
+    for (final field in _secretFields) {
+      await SecretStore.delete(_secret(id, field));
+    }
     if (await getActiveId() == id) await setActiveId(null);
   }
 

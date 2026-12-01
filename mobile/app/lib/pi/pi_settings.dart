@@ -1,6 +1,8 @@
 import 'dart:convert';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../services/secret_store.dart';
+
 import 'tailscale_channel.dart';
 
 /// Config for the always-on Claude chat on a remote host (e.g. a Raspberry Pi
@@ -72,20 +74,27 @@ class PiSettingsStore {
     final raw = prefs.getString(_key);
     if (raw != null && raw.isNotEmpty) {
       try {
-        return PiSettings.fromJson(jsonDecode(raw) as Map<String, dynamic>);
+        final opened = await SecretFields.open(jsonDecode(raw) as Map<String, dynamic>, _secret, _secretFields);
+        // Saved by an earlier version with the key in plain text: move it.
+        if (opened.legacy) await prefs.setString(_key, jsonEncode(await SecretFields.seal(opened.json, _secret, _secretFields)));
+        return PiSettings.fromJson(opened.json);
       } catch (_) {}
     }
     return PiSettings(baseUrl: '', apiKey: '');
   }
 
+  static const _secretFields = ['apiKey'];
+  static String _secret(String field) => 'pi.$field';
+
   static Future<void> save(PiSettings settings) async {
     final prefs = await SharedPreferences.getInstance();
-    await prefs.setString(_key, jsonEncode(settings.toJson()));
+    await prefs.setString(_key, jsonEncode(await SecretFields.seal(settings.toJson(), _secret, _secretFields)));
   }
 
   /// Forgets the host entirely, which hides the chat button again.
   static Future<void> clear() async {
     final prefs = await SharedPreferences.getInstance();
     await prefs.remove(_key);
+    await SecretStore.delete(_secret('apiKey'));
   }
 }
