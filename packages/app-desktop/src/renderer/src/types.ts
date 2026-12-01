@@ -9,6 +9,8 @@ export type {
   ApprovalMode,
   ApprovalModeChangedPayload,
   AgentInfo,
+  EngineInfo,
+  EngineUsagePayload,
   CreateAgentResult,
   GetAgentResult,
   ProviderModelInfo,
@@ -122,7 +124,17 @@ export type GetAgentParams = { id: string; scope: "local" | "global" };
 export type SessionRecord = {
   sessionKey: string;
   title?: string;
-  messages: Array<{ role: string; content: string; timestamp?: number }>;
+  // The tool and engine fields are what ui-kit's historyMessages rebuilds the cards from.
+  messages: Array<{
+    role: string;
+    content: string;
+    timestamp?: number;
+    name?: string;
+    tool_call_id?: string;
+    tool_calls?: Array<{ id: string; name: string; arguments: string }>;
+    toolStatus?: "ok" | "error";
+    agentRun?: unknown;
+  }>;
 };
 
 export type HarnessInfo = { id: string; label: string };

@@ -105,6 +105,7 @@ Generated from each `package.json` description with `pnpm package-map`.
 | [`context-system-docs`](packages/context-system-docs) | Ships the platform guides and serves them through the `docs.list` and `docs.get` methods. |
 | [`gateway`](packages/gateway) | HTTP and WebSocket RPC server that every channel and client talks to. |
 | [`git-worktrees`](packages/git-worktrees) | The rules for creating git worktrees, shared by the gateway and the desktop app. |
+| [`harness-claude-code`](packages/harness-claude-code) | Chat engine that drives the user's own Claude Code CLI |
 | [`harness-llm`](packages/harness-llm) | The LLM harness: calls the provider and runs the tool loop. |
 | [`harness-runtime`](packages/harness-runtime) | Chooses the harness for a turn and ships the fallback echo harness. |
 | [`kernel`](packages/kernel) | Process-wide plugin registry, discovery and lifecycle. |

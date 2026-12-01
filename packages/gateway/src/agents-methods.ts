@@ -52,6 +52,8 @@ export function registerAgentMethods(deps: AgentMethodsDeps): void {
         })),
       ),
       defaultAgent: ctx.config.defaultAgent,
+      // Apart from the agents: only the chat can run these, so nothing else should list them.
+      engines: listHarnesses().flatMap(({ harness }) => (harness.virtualAgent ? [harness.virtualAgent] : [])),
     };
   });
 

@@ -52,6 +52,43 @@ export type ApprovalModeChangedPayload = {
   mode: ApprovalMode;
 };
 
+/** A chat engine that isn't an agent of the project (e.g. the user's own Claude Code). */
+export type EngineInfo = {
+  id: string;
+  label: string;
+  provider: string;
+  models: Array<{ id: string; label: string }>;
+};
+
+/** One subagent of an engine's turn, with everything under it (harness-claude-code's AgentRun). */
+export type AgentRunInfo = {
+  id: string;
+  name: string;
+  type?: string;
+  background?: boolean;
+  status: "running" | "waiting" | "done" | "failed" | "stopped";
+  startedAt: number;
+  endedAt?: number;
+  steps: Array<
+    | { kind: "tool"; id: string; name: string; args: Record<string, unknown>; status: "running" | "ok" | "error"; result?: string }
+    | { kind: "text"; text: string }
+    | { kind: "agent"; agent: AgentRunInfo }
+  >;
+};
+
+export type EngineAgentPayload = { sessionKey: string; agent: AgentRunInfo };
+
+/** What an engine reported after its last turn. */
+export type EngineUsagePayload = {
+  sessionKey: string;
+  model?: string;
+  /** "none": the signed-in account; anything else: an API key from that source. */
+  apiKeySource?: string;
+  contextPercent?: number;
+  fiveHour?: { usedPercentage: number; resetsAt: number };
+  sevenDay?: { usedPercentage: number; resetsAt: number };
+};
+
 export type AgentInfo = {
   id: string;
   label?: string;

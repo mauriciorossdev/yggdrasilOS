@@ -1,4 +1,4 @@
-import type { AgentInfo, ApprovalMode, ProviderInfo } from "../types.js";
+import type { AgentInfo, ApprovalMode, EngineInfo, ProviderInfo } from "../types.js";
 import type { ModelOverride } from "@yggdrasil/ui-kit";
 import { useI18n } from "../i18n/index.js";
 import type { TerminalPaneSummary } from "../terminal/terminalPanesStore.js";
@@ -17,6 +17,11 @@ type Props = {
   /** Live terminal panes that can be shown beside the chat (read-only mirror). */
   terminalPanes?: TerminalPaneSummary[];
   onOpenTerminalPanel?: (paneId: string) => void;
+  engines?: EngineInfo[];
+  /** The engine this conversation is tied to, if any: the picker is then fixed. */
+  sessionEngine?: string | null;
+  /** A conversation already under way with an agent can't move to an engine. */
+  hasMessages?: boolean;
 };
 
 /** Not an agent id: picking it opens Settings → Agents and leaves the selection as it was. */
@@ -44,20 +49,33 @@ export function ComposerToolbar({
   onSelectMode,
   terminalPanes,
   onOpenTerminalPanel,
+  engines = [],
+  sessionEngine = null,
+  hasMessages = false,
 }: Props) {
   const { t } = useI18n();
+  const engine = engines.find((e) => e.id === activeAgentId);
+  const offered = hasMessages && !sessionEngine ? [] : engines;
+  // An engine brings its own models: the providers' ones don't apply to it.
+  const modelGroups = engine ? [{ id: engine.provider, label: engine.label, models: engine.models }] : providers;
   return (
     <div className="composer-toolbar">
       <select
         className="composer-pill"
         value={activeAgentId ?? ""}
         onChange={(e) => (e.target.value === MANAGE_AGENTS ? onManageAgents() : onSelectAgent(e.target.value))}
-        title={t("chat.composer.agent")}
+        title={sessionEngine ? t("chat.engine.fixed") : t("chat.composer.agent")}
+        disabled={!!sessionEngine}
       >
         {agents.length === 0 && <option value="">{t("chat.composer.noAgents")}</option>}
         {agents.map((a) => (
           <option key={a.id} value={a.id}>
             {a.label ?? a.id}
+          </option>
+        ))}
+        {offered.map((e) => (
+          <option key={e.id} value={e.id}>
+            {t("chat.engine.option", { engine: e.label })}
           </option>
         ))}
         <option disabled>──────────</option>
@@ -68,11 +86,11 @@ export function ComposerToolbar({
         className="composer-pill"
         value={modelOverride ? encode(modelOverride) : ""}
         onChange={(e) => onSelectModel(decode(e.target.value))}
-        disabled={providers.length === 0}
+        disabled={modelGroups.length === 0}
         title={t("chat.composer.model")}
       >
         <option value="">{t("chat.composer.defaultModel")}</option>
-        {providers.map((p) => (
+        {modelGroups.map((p) => (
           <optgroup key={p.id} label={p.label}>
             {p.models.map((m) => (
               <option key={m.id} value={encode({ provider: p.id, model: m.id })}>

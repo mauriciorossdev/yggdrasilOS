@@ -4,6 +4,10 @@ import type {
   ApprovalMode,
   ChatDeltaPayload,
   ChatFinalPayload,
+  AgentRunInfo,
+  EngineAgentPayload,
+  EngineInfo,
+  EngineUsagePayload,
   ProviderInfo,
   SessionInfo,
   ToolApprovalRequestedPayload,
@@ -12,7 +16,7 @@ import type {
   TurnEndPayload,
 } from "../types.js";
 
-export type MessageRole = "user" | "assistant" | "system" | "tool";
+export type MessageRole = "user" | "assistant" | "system" | "tool" | "agent";
 
 export type ChatMessage = {
   id: string;
@@ -23,6 +27,7 @@ export type ChatMessage = {
   toolStatus?: "running" | "ok" | "error";
   toolArgs?: Record<string, unknown>;
   toolImage?: { base64: string; mimeType: string; path?: string };
+  agent?: AgentRunInfo;
 };
 
 export type PendingApproval = {
@@ -57,7 +62,59 @@ export type ChatState = {
   lastUsage: { inputTokens?: number; outputTokens?: number } | null;
 
   mode: ApprovalMode;
+
+  engines: EngineInfo[];
+  /** The engine this conversation belongs to; once set it can't change. */
+  sessionEngine: string | null;
+  engineUsage: EngineUsagePayload | null;
+  /** Engine turns: streamed text already closed into its own bubble, so the final reply doesn't repeat it. */
+  closedText: string[];
 };
+
+/** The saved history entry of a subagent section, if that is what `message` is. */
+export function historyAgent(message: { name?: string; agentRun?: unknown }): AgentRunInfo | undefined {
+  return message.name === "yggdrasil:agent" && message.agentRun ? (message.agentRun as AgentRunInfo) : undefined;
+}
+
+type SavedMessage = {
+  role: string;
+  content: string;
+  timestamp?: number;
+  name?: string;
+  tool_call_id?: string;
+  tool_calls?: Array<{ id: string; name: string; arguments: string }>;
+  toolStatus?: "ok" | "error";
+  agentRun?: unknown;
+};
+
+function parseArgs(raw: string | undefined): Record<string, unknown> | undefined {
+  try {
+    const value = JSON.parse(raw ?? "") as unknown;
+    return value && typeof value === "object" ? (value as Record<string, unknown>) : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+/** A saved conversation as the chat draws it: tool cards with their name and arguments, subagent sections. */
+export function historyMessages(saved: SavedMessage[]): ChatMessage[] {
+  const args = new Map(saved.flatMap((m) => (m.tool_calls ?? []).map((c) => [c.id, c.arguments] as const)));
+  return saved.flatMap((m, i): ChatMessage[] => {
+    const timestamp = m.timestamp ?? Date.now();
+    const agent = historyAgent(m);
+    if (agent) return [{ id: `agent-${agent.id}`, role: "agent", text: agent.name, timestamp, agent }];
+    // An assistant turn that only called tools has no text: its cards follow.
+    if (m.role === "assistant" && !m.content) return [];
+    const role = m.role === "user" || m.role === "assistant" || m.role === "tool" ? m.role : "system";
+    const message: ChatMessage = { id: `resumed-${i}`, role, text: m.content, timestamp };
+    if (role === "tool") {
+      message.toolName = m.name;
+      message.toolArgs = parseArgs(args.get(m.tool_call_id ?? ""));
+      message.toolStatus = m.toolStatus ?? (m.content.startsWith("Error:") ? "error" : "ok");
+    }
+    return [message];
+  });
+}
 
 export function initialChatState(): ChatState {
   return {
@@ -77,6 +134,10 @@ export function initialChatState(): ChatState {
     toolCalls: new Map(),
     lastUsage: null,
     mode: "auto",
+    engines: [],
+    sessionEngine: null,
+    engineUsage: null,
+    closedText: [],
   };
 }
 
@@ -98,11 +159,37 @@ export type ChatAction =
   | { type: "SET_SESSIONS"; sessions: SessionInfo[] }
   | { type: "RESET_MESSAGES" }
   | { type: "LOAD_SESSION"; sessionKey: string; messages: ChatMessage[] }
-  | { type: "SET_MODE"; mode: ApprovalMode };
+  | { type: "SET_MODE"; mode: ApprovalMode }
+  | { type: "SET_ENGINES"; engines: EngineInfo[] }
+  | { type: "SET_SESSION_ENGINE"; engine: string | null }
+  | { type: "ENGINE_USAGE"; payload: EngineUsagePayload }
+  | { type: "ENGINE_AGENT"; payload: EngineAgentPayload };
 
 let messageCounter = 0;
 function nextMessageId(): string {
   return `msg-${++messageCounter}`;
+}
+
+/** An engine says something, then calls a tool or an agent: the text belongs above it. */
+function closeStreamed(state: ChatState): ChatState {
+  const text = state.streamingText.trim();
+  if (!state.sessionEngine || !text) return state;
+  return {
+    ...state,
+    messages: [...state.messages, { id: nextMessageId(), role: "assistant", text, timestamp: Date.now() }],
+    closedText: [...state.closedText, text],
+    streamingText: "",
+    isStreaming: false,
+  };
+}
+
+/** What's left of the final reply once the closed bubbles are taken off its start. */
+function unclosed(text: string, closed: string[]): string {
+  let rest = text.trim();
+  for (const part of closed) {
+    if (rest.startsWith(part)) rest = rest.slice(part.length).trim();
+  }
+  return rest;
 }
 
 export function chatReducer(state: ChatState, action: ChatAction): ChatState {
@@ -125,25 +212,26 @@ export function chatReducer(state: ChatState, action: ChatAction): ChatState {
     case "CHAT_DELTA":
       return { ...state, streamingText: state.streamingText + action.payload.text, isStreaming: true };
 
-    case "CHAT_FINAL":
+    case "CHAT_FINAL": {
+      const text = state.closedText.length ? unclosed(action.payload.text, state.closedText) : action.payload.text;
       return {
         ...state,
-        messages: [
-          ...state.messages,
-          { id: nextMessageId(), role: "assistant", text: action.payload.text, timestamp: Date.now() },
-        ],
+        messages: text ? [...state.messages, { id: nextMessageId(), role: "assistant", text, timestamp: Date.now() }] : state.messages,
+        closedText: [],
         streamingText: "",
         isStreaming: false,
         lastUsage: action.payload.usage ?? state.lastUsage,
       };
+    }
 
     case "TURN_START":
-      return { ...state, isTurnActive: true, turnDurationMs: null };
+      return { ...state, isTurnActive: true, turnDurationMs: null, closedText: [] };
 
     case "TURN_END":
       return { ...state, isTurnActive: false, turnDurationMs: action.payload.durationMs };
 
     case "TOOL_EXECUTE": {
+      state = closeStreamed(state);
       const toolCalls = new Map(state.toolCalls);
       const key = `${action.payload.toolName}-${Date.now()}`;
       toolCalls.set(key, action.payload);
@@ -171,6 +259,7 @@ export function chatReducer(state: ChatState, action: ChatAction): ChatState {
     }
 
     case "TOOL_APPROVAL_REQUESTED":
+      state = closeStreamed(state);
       return {
         ...state,
         pendingApproval: {
@@ -217,7 +306,33 @@ export function chatReducer(state: ChatState, action: ChatAction): ChatState {
         activeAgentId: state.activeAgentId ?? action.defaultAgent,
       };
 
+    case "SET_ENGINES":
+      return { ...state, engines: action.engines };
+
+    case "SET_SESSION_ENGINE": {
+      if (action.engine) return { ...state, sessionEngine: action.engine, activeAgentId: action.engine };
+      // Leaving an engine's conversation: don't carry the engine's model into a normal agent.
+      return { ...state, sessionEngine: null };
+    }
+
+    case "ENGINE_AGENT": {
+      const { agent } = action.payload;
+      const id = `agent-${agent.id}`;
+      const message: ChatMessage = { id, role: "agent", text: agent.name, timestamp: agent.startedAt, agent };
+      // Updated in place, so the section stays where the agent was started.
+      if (state.messages.some((m) => m.id === id)) return { ...state, messages: state.messages.map((m) => (m.id === id ? message : m)) };
+      const before = closeStreamed(state);
+      return { ...before, messages: [...before.messages, message] };
+    }
+
+    case "ENGINE_USAGE": {
+      // A stopped or failed turn reports less: keep what the last full one said.
+      const known = Object.fromEntries(Object.entries(action.payload).filter(([, value]) => value !== undefined));
+      return { ...state, engineUsage: { ...state.engineUsage, ...known } as EngineUsagePayload };
+    }
+
     case "SET_ACTIVE_AGENT":
+      if (state.sessionEngine) return state;
       // Switching agents clears any model override — the picker falls back
       // to showing (and using) the newly-selected agent's own model.
       return { ...state, activeAgentId: action.agentId, modelOverride: null };
@@ -232,7 +347,7 @@ export function chatReducer(state: ChatState, action: ChatAction): ChatState {
       return { ...state, sessions: action.sessions };
 
     case "RESET_MESSAGES":
-      return { ...state, messages: [], streamingText: "", isStreaming: false };
+      return { ...state, messages: [], streamingText: "", isStreaming: false, sessionEngine: null, engineUsage: null };
 
     case "LOAD_SESSION":
       return {
@@ -241,6 +356,10 @@ export function chatReducer(state: ChatState, action: ChatAction): ChatState {
         messages: action.messages,
         streamingText: "",
         isStreaming: false,
+        // Its turn.end would be filtered out as another session's.
+        isTurnActive: false,
+        sessionEngine: null,
+        engineUsage: null,
       };
 
     case "SET_MODE":

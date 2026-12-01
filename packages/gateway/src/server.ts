@@ -312,6 +312,13 @@ export async function startGatewayServer(options: GatewayServerOptions): Promise
     const unsubToolExec = context.events.on("tool.execute", (payload) => {
       sendEvent({ type: "event", event: "tool.execute", payload });
     });
+    // Context, quota and credential of an external engine's last turn.
+    const unsubEngineUsage = context.events.on("engine.usage", (payload) => {
+      sendEvent({ type: "event", event: "engine.usage", payload });
+    });
+    const unsubEngineAgent = context.events.on("engine.agent", (payload) => {
+      sendEvent({ type: "event", event: "engine.agent", payload });
+    });
     const unsubProviderLatency = context.events.on("provider.latency", (payload) => {
       sendEvent({ type: "event", event: "provider.latency", payload });
     });
@@ -450,6 +457,8 @@ export async function startGatewayServer(options: GatewayServerOptions): Promise
       unsubKeysChanged();
       unsubFinal();
       unsubDelta();
+      unsubEngineUsage();
+      unsubEngineAgent();
       unsubApprovalReq();
       unsubApprovalRes();
       unsubTurnStart();

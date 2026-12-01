@@ -2,6 +2,7 @@ import { ApprovalBar, MessageList } from "@yggdrasil/ui-kit";
 import type { useTerminalPanes } from "../terminal/terminalPanesStore.js";
 import { ChatInput } from "./ChatInput.js";
 import { ComposerToolbar } from "./ComposerToolbar.js";
+import { EngineUsageBar } from "./EngineUsageBar.js";
 import type { useAttachments } from "./useAttachments.js";
 import type { useChatSession } from "./useChatSession.js";
 
@@ -19,6 +20,8 @@ type Props = {
 export function ChatPanel(props: Props) {
   const { chat, attachments, onStop, onOpenFile: openFile, onManageAgents, terminalPanes, onOpenTerminalPanel: openTerminalPanel } = props;
   const { state, dispatch, send, setMode, cycleMode, respondApproval } = chat;
+  // An engine's turn can run for minutes without streaming text: keep "Stop" up for all of it.
+  const busy = state.isStreaming || (!!state.sessionEngine && state.isTurnActive);
   const runningTools = [...state.toolCalls.values()]
     .filter((t) => t.status === "running")
     .map((t) => t.toolName);
@@ -37,7 +40,7 @@ export function ChatPanel(props: Props) {
           )}
           <ChatInput
             disabled={!state.sessionKey || !!state.pendingApproval}
-            isStreaming={state.isStreaming}
+            isStreaming={busy}
             onSend={(text) => void send(text)}
             onStop={onStop}
             attachments={attachments.attachedFiles}
@@ -57,7 +60,11 @@ export function ChatPanel(props: Props) {
             onSelectMode={setMode}
             terminalPanes={terminalPanes}
             onOpenTerminalPanel={openTerminalPanel}
+            engines={state.engines}
+            sessionEngine={state.sessionEngine}
+            hasMessages={state.messages.length > 0}
           />
+          {state.engines.some((e) => e.id === state.activeAgentId) && <EngineUsageBar usage={state.engineUsage} />}
         </>
   );
 }

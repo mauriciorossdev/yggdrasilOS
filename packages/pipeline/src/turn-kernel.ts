@@ -15,7 +15,7 @@ import type {
   HarnessAttemptResult,
 } from "@yggdrasil/sdk";
 import type { ApprovalMode } from "@yggdrasil/tools-sdk";
-import { getChannel, getHarness, getProvider } from "@yggdrasil/kernel";
+import { getChannel, getHarness, getProvider, listHarnesses } from "@yggdrasil/kernel";
 import { selectHarness, BUILTIN_ECHO_HARNESS_ID } from "@yggdrasil/harness-runtime";
 import {
   getSessionStore,
@@ -90,7 +90,11 @@ export class ReplyDispatcher {
 
   async dispatchToHarness(message: NormalizedInboundMessage): Promise<DispatchResult> {
     const requestedAgentId = message.metadata?.agentId as string | undefined;
-    const agent = resolveAgent(this.options.config, requestedAgentId);
+    // Engines such as Claude Code are agents no config file lists.
+    const virtual = requestedAgentId ? getHarness(requestedAgentId)?.harness.virtualAgent : undefined;
+    const agent: AgentConfig = virtual
+      ? { id: virtual.id, label: virtual.label, provider: virtual.provider, harness: virtual.id }
+      : resolveAgent(this.options.config, requestedAgentId);
     if (requestedAgentId && agent.id !== requestedAgentId) {
       // resolveAgent fell back (e.g. the phone's "assistant" on a desktop project): say so.
       console.warn(`[turn] agent "${requestedAgentId}" not configured here; using "${agent.id}" for ${message.sessionKey}`);
@@ -140,6 +144,10 @@ export class ReplyDispatcher {
           modelId,
           runtime: "default",
         });
+
+    // A conversation stays with the engine that keeps its history: another one wouldn't know what was said.
+    const owner = await engineOwning(this.options.workspaceRoot, message.sessionKey);
+    const takenBy = owner && owner.harness.id !== selection.harness.id && history?.some((m) => m.role === "assistant") ? owner.harness : undefined;
 
     const turnStarted = Date.now();
     void this.options.events?.emit("turn.start", {
@@ -217,7 +225,12 @@ export class ReplyDispatcher {
     const isPinned = selection.reason === "pinned" || selection.reason === "agent-pinned";
     const nothingToAnswer = !isPinned && harnessId === BUILTIN_ECHO_HARNESS_ID && provider !== "builtin";
 
-    const result: HarnessAttemptResult = nothingToAnswer
+    const result: HarnessAttemptResult = takenBy
+      ? {
+          text: `This conversation belongs to ${takenBy.label}. Open a new chat to use another agent.`,
+          classification: "error",
+        }
+      : nothingToAnswer
       ? {
           text: `No provider "${provider}" is available. Choose another model, or set one up in Settings → Providers.`,
           classification: "error",
@@ -241,7 +254,10 @@ export class ReplyDispatcher {
       if (result.sessionAppend?.length) {
         await this.sessionStore.appendMessages(message.sessionKey, result.sessionAppend);
       }
-      await this.sessionStore.appendAssistant(message.sessionKey, result.text);
+      // Empty `historyText`: everything said is already saved, in its place.
+      const closing = result.historyText ?? result.text;
+      const saidAlready = result.sessionAppend?.some((m) => m.role === "assistant" && m.content);
+      if (closing || !saidAlready) await this.sessionStore.appendAssistant(message.sessionKey, closing);
     }
 
     void this.options.events?.emit("turn.end", {
@@ -291,6 +307,14 @@ export type CompactSessionNowResult = {
   before: number;
   after: number;
 };
+
+async function engineOwning(workspaceRoot: string | undefined, sessionKey: string) {
+  if (!workspaceRoot) return undefined;
+  for (const entry of listHarnesses()) {
+    if (await entry.harness.ownsSession?.(workspaceRoot, sessionKey)) return entry;
+  }
+  return undefined;
+}
 
 export async function compactSessionNow(
   options: CompactSessionNowOptions,
