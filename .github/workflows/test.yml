@@ -51,6 +51,28 @@ jobs:
       - run: pnpm test:integration
       - run: pnpm test:e2e
 
+  # The Flutter app (mobile/app) is outside the pnpm workspace, so it needs its own job.
+  test-mobile:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: mobile/app
+    steps:
+      - uses: actions/checkout@v7
+
+      # Third-party action: pinned to a commit.
+      - uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2.23.0
+        with:
+          channel: stable
+          flutter-version: "3.44.2"
+          cache: true
+
+      # Not --enforce-lockfile: the committed lock was resolved with Flutter 3.47, whose
+      # SDK pins newer versions of a few packages than the release used here.
+      - run: flutter pub get
+      - run: flutter test
+
   # The worktree code handles paths git prints as C:/..., case-insensitive folders and
   # a Windows-only process lookup; the rest of the suite stays on Linux.
   test-worktrees-windows:
