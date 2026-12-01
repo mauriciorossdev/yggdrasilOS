@@ -167,21 +167,18 @@ class _SettingsScreenState extends State<SettingsScreen> {
     if (mounted) setState(() {});
   }
 
-  Future<void> _openActiveConnection() async {
-    final hadNoProfile = _activeProfile == null;
+  Future<void> _addConnection() async {
     final result = await Navigator.push<bool>(
       context,
-      MaterialPageRoute(builder: (_) => ProfileEditorScreen(existing: _activeProfile)),
+      MaterialPageRoute(builder: (_) => const ProfileEditorScreen()),
     );
     if (result != true) return;
-    if (hadNoProfile) {
-      // "Conectar a un gateway" saved a profile that nothing points to yet —
-      // make it active, otherwise the user sees no change at all.
-      final profiles = await ProfileStore.list();
-      if (profiles.isNotEmpty) {
-        profiles.sort((a, b) => b.createdAt.compareTo(a.createdAt));
-        await ProfileStore.setActiveId(profiles.first.id);
-      }
+    // Nothing points to the new connection yet: make it the one in use,
+    // otherwise the user sees no change at all.
+    final profiles = await ProfileStore.list();
+    if (profiles.isNotEmpty) {
+      profiles.sort((a, b) => b.createdAt.compareTo(a.createdAt));
+      await ProfileStore.setActiveId(profiles.first.id);
     }
     await widget.onProfileChanged();
     await _load();
@@ -258,15 +255,15 @@ class _SettingsScreenState extends State<SettingsScreen> {
             ],
           ),
           const SizedBox(height: 22),
-          YggSectionLabel(AppStrings.t('settings.activeConnection')),
+          YggSectionLabel(AppStrings.t('profiles.title')),
           YggListGroup(
             children: [
               if (profile != null)
                 YggListRow(
                   leading: Icon(profileIcon(profile, _hub)),
                   title: profile.name.isNotEmpty ? profile.name : AppStrings.t('profiles.unnamed'),
-                  subtitle: profileSubtitle(profile, _hub),
-                  onTap: _openActiveConnection,
+                  subtitle: AppStrings.t('settings.connectionInUse'),
+                  onTap: _openProfiles,
                 )
               else ...[
                 YggListRow(
@@ -279,7 +276,12 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 YggListRow(
                   leading: const Icon(Icons.edit_outlined),
                   title: AppStrings.t('connect.manual'),
-                  onTap: _openActiveConnection,
+                  onTap: _addConnection,
+                ),
+                YggListRow(
+                  leading: const Icon(Icons.list),
+                  title: AppStrings.t('settings.connectionsAll'),
+                  onTap: _openProfiles,
                 ),
               ],
               if (profile != null)
@@ -351,19 +353,6 @@ class _SettingsScreenState extends State<SettingsScreen> {
               YggListRow(
                 title: AppStrings.t('settings.localCompanion'),
                 onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const LocalCompanionSettingsScreen())),
-              ),
-            ],
-          ),
-          const SizedBox(height: 22),
-          YggSectionLabel(AppStrings.t('settings.general')),
-          YggListGroup(
-            children: [
-              YggListRow(
-                title: AppStrings.t('settings.profilesRow'),
-                subtitle: profile != null
-                    ? AppStrings.tp('settings.profilesActiveSuffix', {'name': profile.name})
-                    : AppStrings.t('settings.profilesNoneActive'),
-                onTap: _openProfiles,
               ),
             ],
           ),

@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../l10n/app_strings.dart';
 import '../theme/ygg_theme.dart';
+import '../ui/ygg_secret_field.dart';
 import 'pi_settings.dart';
 
 /// Ajustes > Host — name, URL, api key, chat pane and Tailscale toggle of the
@@ -113,10 +114,9 @@ class _PiSettingsScreenState extends State<PiSettingsScreen> {
                   keyboardType: TextInputType.url,
                 ),
                 const SizedBox(height: 12),
-                TextField(
+                YggSecretField(
                   controller: _apiKeyController,
-                  decoration: InputDecoration(labelText: AppStrings.t('pi.apiKeyLabel')),
-                  obscureText: true,
+                  label: AppStrings.t('pi.apiKeyLabel'),
                 ),
                 const SizedBox(height: 12),
                 TextField(

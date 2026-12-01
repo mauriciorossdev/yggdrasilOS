@@ -22,6 +22,7 @@ import 'services/voice_trigger_bus.dart';
 import 'services/gateway_scope.dart';
 import 'services/yggdrasil_client.dart';
 import 'theme/ygg_theme.dart';
+import 'ui/ygg_system_insets.dart';
 import 'workflows_local/background_entry.dart';
 
 Future<void> main() async {
@@ -373,7 +374,7 @@ class _YggdrasilAppState extends State<YggdrasilApp> {
         builder: (context, child) => AnnotatedRegion<SystemUiOverlayStyle>(
           value: (YggThemeController.instance.palette.isDark ? SystemUiOverlayStyle.light : SystemUiOverlayStyle.dark)
               .copyWith(statusBarColor: Colors.transparent),
-          child: child ?? const SizedBox.shrink(),
+          child: YggSystemInsets(child: child ?? const SizedBox.shrink()),
         ),
         home: AssistantHomeScreen(
           client: _client,

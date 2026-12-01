@@ -1,3 +1,4 @@
+import 'dart:math' as math;
 import 'package:flutter/material.dart';
 
 import '../l10n/app_strings.dart';
@@ -556,65 +557,84 @@ class _ChatListScreenState extends State<ChatListScreen> {
               ? YggChip(AppStrings.t('home.connected'), tone: YggChipTone.ready, dot: true)
               : const SizedBox.shrink(),
         ),
+        ValueListenableBuilder<bool>(
+          valueListenable: _client.keyRejected,
+          builder: (context, rejected, _) => rejected
+              ? YggChip(AppStrings.t('connect.rejectedChip'), tone: YggChipTone.danger, dot: true)
+              : const SizedBox.shrink(),
+        ),
         _avatar(44),
       ],
     );
   }
 
   Widget _buildHomeBody(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(22, 0, 22, 8),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        mainAxisAlignment: MainAxisAlignment.end,
-        children: [
-          const RootRing(size: 28, opacity: 0.8),
-          const SizedBox(height: 14),
-          Text('$_greeting,', style: TextStyle(fontSize: 40, height: 1.08, letterSpacing: -0.4, fontFamily: YggFonts.serif, color: YggColors.text)),
-          Text(
-            _userName,
-            style: TextStyle(fontSize: 40, height: 1.08, letterSpacing: -0.4, fontFamily: YggFonts.serif, fontStyle: FontStyle.italic, color: YggColors.accent),
-          ),
-          const SizedBox(height: 10),
-          Padding(
-            padding: const EdgeInsets.only(bottom: 22),
-            child: Text(
-              AppStrings.t('home.subtitle'),
-              style: TextStyle(fontSize: 15, height: 1.5, color: YggColors.textMuted),
-            ),
-          ),
-          SizedBox(
-            height: 112,
-            child: ListView.separated(
-              scrollDirection: Axis.horizontal,
-              itemCount: _suggestions.length,
-              separatorBuilder: (_, _) => const SizedBox(width: 10),
-              itemBuilder: (context, i) {
-                final (tag, text) = _suggestions[i];
-                return SizedBox(
-                  width: 168,
-                  child: YggCard(
-                    onTap: () => _startNewChat(initialMessage: text),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        YggSectionLabel(tag, accent: true, padding: EdgeInsets.zero),
-                        const Spacer(),
-                        Text(
-                          text,
-                          maxLines: 3,
-                          overflow: TextOverflow.ellipsis,
-                          style: TextStyle(fontSize: 15, height: 1.3, color: YggColors.text),
-                        ),
-                      ],
-                    ),
-                  ),
-                );
-              },
-            ),
-          ),
-        ],
+    // Anchored to the bottom, and scrollable for when the keyboard (or a large
+    // font) leaves less room than the content needs: the greeting scrolls away,
+    // the suggestions stay next to the composer.
+    return LayoutBuilder(
+      builder: (context, constraints) => SingleChildScrollView(
+        reverse: true,
+        padding: const EdgeInsets.fromLTRB(22, 0, 22, 8),
+        child: ConstrainedBox(
+          constraints: BoxConstraints(minHeight: math.max(0, constraints.maxHeight - 8)),
+          child: _buildHomeContent(context),
+        ),
       ),
+    );
+  }
+
+  Widget _buildHomeContent(BuildContext context) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      mainAxisAlignment: MainAxisAlignment.end,
+      children: [
+        const RootRing(size: 28, opacity: 0.8),
+        const SizedBox(height: 14),
+        Text('$_greeting,', style: TextStyle(fontSize: 40, height: 1.08, letterSpacing: -0.4, fontFamily: YggFonts.serif, color: YggColors.text)),
+        Text(
+          _userName,
+          style: TextStyle(fontSize: 40, height: 1.08, letterSpacing: -0.4, fontFamily: YggFonts.serif, fontStyle: FontStyle.italic, color: YggColors.accent),
+        ),
+        const SizedBox(height: 10),
+        Padding(
+          padding: const EdgeInsets.only(bottom: 22),
+          child: Text(
+            AppStrings.t('home.subtitle'),
+            style: TextStyle(fontSize: 15, height: 1.5, color: YggColors.textMuted),
+          ),
+        ),
+        SizedBox(
+          height: 112,
+          child: ListView.separated(
+            scrollDirection: Axis.horizontal,
+            itemCount: _suggestions.length,
+            separatorBuilder: (_, _) => const SizedBox(width: 10),
+            itemBuilder: (context, i) {
+              final (tag, text) = _suggestions[i];
+              return SizedBox(
+                width: 168,
+                child: YggCard(
+                  onTap: () => _startNewChat(initialMessage: text),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      YggSectionLabel(tag, accent: true, padding: EdgeInsets.zero),
+                      const Spacer(),
+                      Text(
+                        text,
+                        maxLines: 3,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(fontSize: 15, height: 1.3, color: YggColors.text),
+                      ),
+                    ],
+                  ),
+                ),
+              );
+            },
+          ),
+        ),
+      ],
     );
   }
 
@@ -649,6 +669,13 @@ class _ChatListScreenState extends State<ChatListScreen> {
   }
 
   Widget _buildNotConnected() {
+    return ValueListenableBuilder<bool>(
+      valueListenable: _client.keyRejected,
+      builder: (context, rejected, _) => _buildNotConnectedBody(rejected),
+    );
+  }
+
+  Widget _buildNotConnectedBody(bool rejected) {
     // No profile = never connected (fresh install); otherwise a connection that
     // dropped and is retrying on its own — don't call that "not connected yet".
     final profile = _activeProfile;
@@ -658,18 +685,28 @@ class _ChatListScreenState extends State<ChatListScreen> {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text(
-            profile == null ? AppStrings.t('connect.notConnectedTitle') : AppStrings.tp('connect.droppedTitle', {'name': profile.name}),
+            profile == null
+                ? AppStrings.t('connect.notConnectedTitle')
+                : AppStrings.tp(rejected ? 'connect.rejectedTitle' : 'connect.droppedTitle', {'name': profile.name}),
             style: TextStyle(color: YggColors.text, fontSize: 15, fontWeight: FontWeight.w600),
           ),
           const SizedBox(height: 6),
           Text(
-            AppStrings.t(profile == null ? 'connect.notConnectedBody' : 'connect.droppedBody'),
+            AppStrings.t(profile == null
+                ? 'connect.notConnectedBody'
+                : rejected
+                    ? 'connect.rejectedBody'
+                    : 'connect.droppedBody'),
             style: TextStyle(color: YggColors.textMuted, fontSize: 13.5),
           ),
           const SizedBox(height: 14),
           YggNavButton(
             icon: Icons.qr_code_scanner,
-            label: AppStrings.t(profile == null ? 'connect.cta' : 'connect.another'),
+            label: AppStrings.t(profile == null
+                ? 'connect.cta'
+                : rejected
+                    ? 'connect.action'
+                    : 'connect.another'),
             onTap: () {
               Navigator.pop(context);
               _connectComputer();

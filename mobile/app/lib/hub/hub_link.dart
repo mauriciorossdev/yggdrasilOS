@@ -84,6 +84,13 @@ class HubStore {
     await p.setBool(_kLocal, link.local);
   }
 
+  static Future<void> clear() async {
+    final p = await SharedPreferences.getInstance();
+    await p.remove(_kUrl);
+    await p.remove(_kKey);
+    await p.remove(_kLocal);
+  }
+
   static Future<HubLink?> saved() async {
     final p = await SharedPreferences.getInstance();
     final url = p.getString(_kUrl);

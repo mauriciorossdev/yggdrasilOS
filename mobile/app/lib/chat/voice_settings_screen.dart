@@ -101,12 +101,9 @@ class _VoiceSettingsScreenState extends State<VoiceSettingsScreen> {
                 if (replicate) ...[
                   const SizedBox(height: 22),
                   YggSectionLabel('Replicate'),
-                  TextField(
+                  YggSecretField(
                     controller: _token,
-                    obscureText: true,
-                    autocorrect: false,
-                    enableSuggestions: false,
-                    decoration: InputDecoration(labelText: AppStrings.t('voice.settings.token')),
+                    label: AppStrings.t('voice.settings.token'),
                     onChanged: (v) => _update(_settings.copyWith(replicateToken: v.trim())),
                   ),
                   const SizedBox(height: 12),

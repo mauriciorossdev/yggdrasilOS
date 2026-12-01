@@ -81,8 +81,8 @@ class AppStrings {
       'en': "This provider doesn't report usage yet.",
     },
     'usage.noCatalog': {
-      'es': 'El modelo de este proveedor se cambia desde el perfil.',
-      'en': "This provider's model is changed from the profile.",
+      'es': 'El modelo de este proveedor se cambia desde la conexión.',
+      'en': "This provider's model is changed from the connection.",
     },
     'usage.currentModel': {'es': 'Modelo actual', 'en': 'Current model'},
     'usage.cached': {'es': '⚡ {n} leídos de la caché (10 % del precio)', 'en': '⚡ {n} read from cache (10% of the price)'},
@@ -130,6 +130,11 @@ class AppStrings {
     'connect.another': {'es': 'Conectar otra computadora', 'en': 'Connect another computer'},
     'connect.homeHint': {'es': 'Aún no estás conectado. Conecta tu computadora para empezar a hablar con tu asistente.', 'en': "You're not connected yet. Connect your computer to start talking to your assistant."},
     'connect.droppedHint': {'es': 'Sin conexión con {name}. Reintentando…', 'en': 'No connection to {name}. Retrying…'},
+    'connect.rejectedChip': {'es': 'Sin acceso', 'en': 'No access'},
+    'connect.rejectedTitle': {'es': '{name} pide una clave válida', 'en': '{name} needs a valid key'},
+    'connect.rejectedBody': {'es': 'Falta la clave, no es correcta o fue revocada. Vuelve a conectar con una clave vigente.', 'en': 'The key is missing, wrong or was revoked. Connect again with a valid key.'},
+    'secret.show': {'es': 'Mostrar clave', 'en': 'Show key'},
+    'secret.hide': {'es': 'Ocultar clave', 'en': 'Hide key'},
     'connect.droppedTitle': {'es': 'Sin conexión con {name}', 'en': 'No connection to {name}'},
     'connect.droppedBody': {'es': 'Reintentando solo. Si cambiaste de red o tu computadora se reinició, puede tardar unos segundos.', 'en': 'Retrying on its own. After a network change or a computer restart it can take a few seconds.'},
     'connect.notConnectedTitle': {'es': 'No estás conectado', 'en': "You're not connected"},
@@ -167,10 +172,10 @@ class AppStrings {
 
     // ---- dialogs ----
     'dialog.renameChatTitle': {'es': 'Nombre del chat', 'en': 'Chat name'},
-    'dialog.profileNeedsName': {'es': 'Ponle un nombre al perfil', 'en': 'Give the profile a name'},
-    'dialog.deleteProfileTitle': {'es': 'Borrar perfil', 'en': 'Delete profile'},
+    'dialog.profileNeedsName': {'es': 'Ponle un nombre a la conexión', 'en': 'Give the connection a name'},
+    'dialog.deleteProfileTitle': {'es': 'Borrar conexión', 'en': 'Delete connection'},
     'dialog.deleteProfileConfirm': {'es': '¿Borrar "{name}"?', 'en': 'Delete "{name}"?'},
-    'dialog.activeProfileSnackbar': {'es': 'Perfil activo: {name}', 'en': 'Active profile: {name}'},
+    'dialog.activeProfileSnackbar': {'es': 'En uso: {name}', 'en': 'In use: {name}'},
 
     // ---- home ----
     'home.greetingLateNight': {'es': 'Sigues despierto', 'en': 'Still up'},
@@ -221,6 +226,7 @@ class AppStrings {
     'chat.retryingNote': {'es': '🔄 Reintentando: {label}', 'en': '🔄 Retrying: {label}'},
     'chat.retryLabelFallback': {'es': 'la acción', 'en': 'the action'},
     'chat.turnError': {'es': 'Error en el turno', 'en': 'Turn error'},
+    'chat.sendKeyRejected': {'es': 'No se pudo enviar: falta una clave válida para tu computadora.', 'en': 'Not sent: your computer needs a valid key.'},
     'chat.sendFailed': {'es': 'No se pudo enviar: el teléfono no está conectado.', 'en': "Not sent: the phone isn't connected."},
     'chat.sendInterrupted': {
       'es': 'Se cortó la conexión. Si el gateway lo recibió, la respuesta llegará al reconectar.',
@@ -455,13 +461,8 @@ class AppStrings {
       'es': 'Te ayuda a aclarar y avanzar con pasos pequeños',
       'en': 'Helps you clarify and move forward in small steps',
     },
-    'settings.activeConnection': {'es': 'Conexión activa', 'en': 'Active connection'},
     'settings.agentSection': {'es': 'Agente', 'en': 'Agent'},
     'settings.agentConfig': {'es': 'Configuración de agente', 'en': 'Agent configuration'},
-    'settings.general': {'es': 'General', 'en': 'General'},
-    'settings.profilesRow': {'es': 'Perfiles de conexión', 'en': 'Connection profiles'},
-    'settings.profilesActiveSuffix': {'es': '{name} activo', 'en': '{name} active'},
-    'settings.profilesNoneActive': {'es': 'Ninguno activo', 'en': 'None active'},
     'settings.language': {'es': 'Idioma', 'en': 'Language'},
     'settings.theme': {'es': 'Tema', 'en': 'Theme'},
     'composer.attach': {'es': 'Adjuntar', 'en': 'Attach'},
@@ -956,19 +957,34 @@ class AppStrings {
     },
 
     // ---- profiles list ----
-    'profiles.title': {'es': 'Perfiles de conexión', 'en': 'Connection profiles'},
+    'profiles.title': {'es': 'Conexiones', 'en': 'Connections'},
+    'settings.connectionInUse': {'es': 'En uso. Toca para ver todas', 'en': 'In use. Tap to see all'},
+    'settings.connectionsAll': {'es': 'Ver conexiones guardadas', 'en': 'See saved connections'},
+    'forget.linkAction': {'es': 'Olvidar enlace del QR', 'en': 'Forget the QR link'},
+    'forget.linkTitle': {'es': 'Olvidar enlace', 'en': 'Forget link'},
+    'forget.action': {'es': 'Olvidar', 'en': 'Forget'},
+    'forget.linkBody': {'es': 'Se borra la clave del enlace. No verás la lista de computadoras hasta escanear el QR otra vez.', 'en': "The link's key is deleted. The computer list is gone until you scan the QR again."},
+    'forget.alsoLink': {'es': 'También se olvida el enlace del QR: no verás la lista de computadoras hasta escanearlo otra vez.', 'en': 'The QR link is forgotten too: the computer list is gone until you scan it again.'},
+    'forget.alsoProfiles': {'es': 'También se borran: {names}.', 'en': 'Also deleted: {names}.'},
+    'forget.projects': {'es': 'Proyectos queda sin configurar.', 'en': 'Projects is left unconfigured.'},
+    'forget.stranded': {'es': 'Sin el enlace, {names} no se reconectará sola si esa computadora se reinicia.', 'en': "Without the link, {names} won't reconnect on its own after that computer restarts."},
+    'forget.inUse': {'es': 'Es la conexión en uso: el chat queda desconectado hasta que elijas otra.', 'en': "It's the connection in use: chat stays disconnected until you pick another."},
+    'forget.pushFailed': {'es': 'No se pudo avisar a {names}: puede seguir enviando notificaciones a este teléfono.', 'en': "Couldn't tell {names}: it may keep sending notifications to this phone."},
+    'forget.localChats': {'es': 'Sus chats guardados en el teléfono dejan de verse.', 'en': "Its chats saved on this phone won't show any more."},
+    'assistant.talksTo': {'es': 'Habla con: {name}', 'en': 'Talks to: {name}'},
+    'assistant.talksToDirect': {'es': '{provider}, con tu clave de API', 'en': '{provider}, with your API key'},
     'profiles.empty': {
-      'es': 'Sin perfiles guardados. Agrega uno para elegir manualmente entre, por ejemplo, '
-          'tu gateway de casa y un provider cloud directo.',
-      'en': 'No saved profiles yet. Add one to manually pick between, for example, your home '
-          'gateway and a direct cloud provider.',
+      'es': 'Sin conexiones guardadas. Agrega una para elegir entre, por ejemplo, '
+          'tu computadora y un provider cloud directo.',
+      'en': 'No saved connections yet. Add one to pick between, for example, your '
+          'computer and a direct cloud provider.',
     },
-    'profiles.newProfile': {'es': 'Nuevo perfil', 'en': 'New profile'},
+    'profiles.newProfile': {'es': 'Nueva conexión', 'en': 'New connection'},
     'profiles.unnamed': {'es': '(sin nombre)', 'en': '(unnamed)'},
 
     // ---- profile editor ----
-    'editor.newProfileTitle': {'es': 'Nuevo perfil', 'en': 'New profile'},
-    'editor.editProfileTitle': {'es': 'Editar perfil', 'en': 'Edit profile'},
+    'editor.newProfileTitle': {'es': 'Nueva conexión', 'en': 'New connection'},
+    'editor.editProfileTitle': {'es': 'Editar conexión', 'en': 'Edit connection'},
     'editor.nameLabel': {'es': 'Nombre', 'en': 'Name'},
     'editor.nameHint': {'es': 'ej. Gateway de casa vía Tailscale', 'en': 'e.g. Home gateway via Tailscale'},
     'editor.gatewaySegment': {'es': 'Gateway', 'en': 'Gateway'},
@@ -981,10 +997,10 @@ class AppStrings {
     'editor.modelOptionalLabel': {'es': 'Modelo (opcional)', 'en': 'Model (optional)'},
     'editor.modelOptionalHint': {'es': 'ej. claude-sonnet-5-5', 'en': 'e.g. claude-sonnet-5-5'},
     'editor.standaloneNote': {
-      'es': 'Modo standalone: los chats de este perfil no comparten historial con el gateway y '
+      'es': 'Modo standalone: los chats de esta conexión no comparten historial con el gateway y '
           'ejecutan las 4 acciones del teléfono (abrir apps, listar apps, elegir archivo, listar '
           'una carpeta) sin pedir aprobación.',
-      'en': "Standalone mode: this profile's chats don't share history with the gateway and run "
+      'en': "Standalone mode: this connection's chats don't share history with the gateway and run "
           'the 4 phone actions (open apps, list apps, pick a file, list a folder) without asking '
           'for approval.',
     },

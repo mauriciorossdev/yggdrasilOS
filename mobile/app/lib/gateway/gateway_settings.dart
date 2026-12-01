@@ -38,6 +38,23 @@ class GatewaySettingsStore {
   static const _prefPrefix = 'yggdrasil_pref_';
   static const _key = '${_prefPrefix}gateway_settings';
 
+  /// What's stored, without the one-time seed [load] does. Null: nothing saved.
+  static Future<GatewaySettings?> saved() async {
+    final prefs = await SharedPreferences.getInstance();
+    final raw = prefs.getString(_key);
+    if (raw == null || raw.isEmpty) return null;
+    try {
+      return GatewaySettings.fromJson(jsonDecode(raw) as Map<String, dynamic>);
+    } catch (_) {
+      return null;
+    }
+  }
+
+  static Future<void> clear() async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.remove(_key);
+  }
+
   static Future<GatewaySettings> load() async {
     final prefs = await SharedPreferences.getInstance();
     final raw = prefs.getString(_key);

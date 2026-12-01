@@ -582,7 +582,8 @@ class _ChatScreenState extends State<ChatScreen> {
       if (!mounted) return;
       setState(() {
         _thinking = false;
-        _items.add(_Item(id: _nextId(), kind: _Kind.note, text: AppStrings.t('chat.sendFailed')));
+        final key = _client.keyRejected.value ? 'chat.sendKeyRejected' : 'chat.sendFailed';
+        _items.add(_Item(id: _nextId(), kind: _Kind.note, text: AppStrings.t(key)));
       });
     });
     _scrollToBottom();
@@ -864,7 +865,18 @@ class _ChatScreenState extends State<ChatScreen> {
   }
 
   Widget _buildSendFailure(_Item item) {
-    final message = item.sendFailure == _SendFailure.interrupted ? 'chat.sendInterrupted' : 'chat.sendFailed';
+    return ValueListenableBuilder<bool>(
+      valueListenable: _client.keyRejected,
+      builder: (context, rejected, _) => _buildSendFailureRow(item, rejected),
+    );
+  }
+
+  Widget _buildSendFailureRow(_Item item, bool rejected) {
+    final message = rejected
+        ? 'chat.sendKeyRejected'
+        : item.sendFailure == _SendFailure.interrupted
+            ? 'chat.sendInterrupted'
+            : 'chat.sendFailed';
     return Padding(
       padding: const EdgeInsets.only(bottom: 2),
       child: Row(
@@ -873,10 +885,12 @@ class _ChatScreenState extends State<ChatScreen> {
           Icon(Icons.error_outline, size: 15, color: YggColors.danger),
           const SizedBox(width: 6),
           Flexible(child: Text(AppStrings.t(message), style: TextStyle(color: YggColors.textMuted, fontSize: 12.5))),
-          TextButton(
-            onPressed: _thinking ? null : () => _resend(item),
-            child: Text(AppStrings.t('common.retry')),
-          ),
+          // Resending with a refused key can't work.
+          if (!rejected)
+            TextButton(
+              onPressed: _thinking ? null : () => _resend(item),
+              child: Text(AppStrings.t('common.retry')),
+            ),
           if (!_client.isOpen)
             TextButton(
               onPressed: _thinking ? null : () => _connectAndResend(item),
