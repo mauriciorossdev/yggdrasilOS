@@ -22,7 +22,11 @@ export const promptFilesProvider: ContextProvider = {
 
   async assemble(ctx: ContextProviderContext): Promise<ContextBlock[]> {
     const cfg = ctx.config as { paths?: string[] } | undefined;
-    const dirs = cfg?.paths ?? ["prompts"];
+    // The runtime passes the settings under the provider id ("prompt-files");
+    // the plugin id ("context-prompt-files") is accepted too.
+    const global = ctx.globalConfig as { pluginConfig?: Record<string, unknown> } | undefined;
+    const byPlugin = global?.pluginConfig?.["context-prompt-files"] as { paths?: string[] } | undefined;
+    const dirs = byPlugin?.paths ?? cfg?.paths ?? ["prompts"];
     const allContents: string[] = [];
 
     for (const dir of dirs) {

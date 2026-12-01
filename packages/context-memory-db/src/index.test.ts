@@ -201,6 +201,26 @@ describe("memoryDbProvider", () => {
     expect(blocks[0]!.content).toContain("user likes dark mode");
     expect(blocks[0]!.source).toBe("memory-db");
   });
+
+  it("uses the same database whichever of the two keys sets dbPath", async () => {
+    addMemory(getMemoryDb(root, "shared.db"), "one database", "fact");
+
+    for (const key of ["memory-db", "context-memory-db"]) {
+      const globalConfig = { pluginConfig: { [key]: { dbPath: "shared.db" } } };
+      const blocks = await memoryDbProvider.assemble({
+        sessionKey: "s1",
+        agentId: "default",
+        workspaceRoot: root,
+        config: {},
+        globalConfig,
+      });
+      expect(blocks[0]!.content).toContain("one database");
+
+      const { methods } = registerPlugin({ globalConfig: { workspaceRoot: root, ...globalConfig } });
+      const listed = (await methods.get("memory.list")!({}, {} as never)) as { memories: unknown[] };
+      expect(listed.memories).toHaveLength(1);
+    }
+  });
 });
 
 describe("memory tools", () => {

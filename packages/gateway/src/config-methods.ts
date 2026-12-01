@@ -138,6 +138,7 @@ export function registerConfigMethods(deps: ConfigMethodsDeps): void {
     const kernelConfig = getKernelContext()?.config;
     if (kernelConfig && kernelConfig !== newConfig) Object.assign(kernelConfig, newConfig);
     ctx.channelManager?.updateConfig(newConfig);
+    if (patch.auth) await ctx.events.emit("auth.keys.changed", {});
 
     // Hot-reload channels: stop disabled, start newly-enabled
     const channelChanges: Array<{ channelId: string; accountId: string; action: "started" | "stopped" }> = [];
@@ -249,6 +250,7 @@ export function registerConfigMethods(deps: ConfigMethodsDeps): void {
     };
     await writeConfigFile(workspaceRoot, patch);
     ctx.config = mergeConfig(ctx.config, patch);
+    await ctx.events.emit("auth.keys.changed", {});
 
     return { ok: true, revoked: name, remaining: remaining.length };
   });

@@ -77,9 +77,9 @@ ContextProviders (plugins, parallel)
 
 ### Provider-specific config
 
-Context providers read `pluginConfig` by **provider id** (`prompt-files`, `memory-db`), not by plugin
-id. The memory tools and gateway methods read the plugin id (`context-memory-db`), so set `dbPath`
-under both.
+Each plugin accepts its settings under the provider id (`prompt-files`,
+`memory-db`) or the plugin id (`context-prompt-files`, `context-memory-db`).
+If both are set, the plugin id wins.
 
 ```json
 {
@@ -88,9 +88,6 @@ under both.
       "paths": ["prompts/", "rules/"]
     },
     "memory-db": {
-      "dbPath": ".yggdrasil/memory.db"
-    },
-    "context-memory-db": {
       "dbPath": ".yggdrasil/memory.db"
     }
   }

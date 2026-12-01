@@ -36,6 +36,17 @@ describe("promptFilesProvider", () => {
     expect(blocks[0]!.source).toBe("prompt-files");
   });
 
+  it("also reads paths set under the plugin id, which win", async () => {
+    const dir = join(root, "plugin-prompts");
+    mkdirSync(dir, { recursive: true });
+    writeFileSync(join(dir, "a.md"), "from the plugin id");
+
+    const ctx = makeCtx(root, { paths: ["missing"] });
+    ctx.globalConfig = { pluginConfig: { "context-prompt-files": { paths: ["plugin-prompts"] } } };
+    const blocks = await promptFilesProvider.assemble(ctx);
+    expect(blocks[0]!.content).toContain("from the plugin id");
+  });
+
   it("reads from custom paths given in config", async () => {
     const dir = join(root, "custom-prompts");
     mkdirSync(dir, { recursive: true });
