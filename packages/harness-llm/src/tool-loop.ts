@@ -200,7 +200,7 @@ type ToolCallResult = {
   imagePart?: ContentPart[];
 };
 
-export function approvalDecision(mode: ApprovalMode, level: ToolRiskLevel, readOnly = false): "run" | "ask" | "auto-deny" {
+export function approvalDecision(mode: ApprovalMode, level: ToolRiskLevel, readOnly = false, asksInAuto = false): "run" | "ask" | "auto-deny" {
   switch (mode) {
     case "yolo":
       return "run";
@@ -209,7 +209,7 @@ export function approvalDecision(mode: ApprovalMode, level: ToolRiskLevel, readO
     case "plan":
       return level === "safe" || (readOnly && level === "moderate") ? "run" : "auto-deny";
     case "auto-safe":
-      return level === "destructive" ? "ask" : "run";
+      return level === "destructive" || asksInAuto ? "ask" : "run";
     default:
       return level === "safe" ? "run" : "ask"; // "auto", shown as Manual
   }
@@ -240,11 +240,18 @@ async function executeOneToolCall(
       : def?.requiresApproval === true && (!def.riskLevel || def.riskLevel === "safe")
         ? "destructive"
         : (def?.riskLevel ?? "safe");
-    const decision = approvalDecision(options.approvalMode ?? "auto", level, def?.readOnly === true);
+    const decision = approvalDecision(options.approvalMode ?? "auto", level, def?.readOnly === true, def?.asksInAuto === true);
     const riskLevel = def?.assessRisk ? level : def?.riskLevel;
 
     if (decision === "auto-deny") {
       content = `Error: tool execution blocked — plan mode is read-only investigation; "${call.name}" would require approval (risk: ${riskLevel ?? "unknown"}). Investigate further and present a plan instead of attempting to act.`;
+      options.onToolExecute?.({ name: call.name, durationMs: Date.now() - started, ok: false, args, error: content });
+      return { call, content };
+    }
+
+    // Nobody to ask (a channel, a scheduled job): refuse rather than run unattended.
+    if (decision === "ask" && !options.approveTool) {
+      content = "Error: tool execution denied — this conversation has no way to ask the user for permission";
       options.onToolExecute?.({ name: call.name, durationMs: Date.now() - started, ok: false, args, error: content });
       return { call, content };
     }

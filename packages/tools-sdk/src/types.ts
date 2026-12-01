@@ -16,6 +16,11 @@ export type ToolContext = {
   workspaceRoot?: string;
   metadata?: Record<string, unknown>;
   events?: ToolEventBus;
+  /** How this turn asks the user for permission, so a tool that starts another turn can ask through the same chat. */
+  approval?: {
+    approveTool?: (request: { sessionKey: string; toolName: string; args: Record<string, unknown>; riskLevel?: ToolRiskLevel }) => Promise<boolean>;
+    mode?: ApprovalMode;
+  };
 };
 
 // A JSON Schema object describing a tool's arguments. Kept loose (not the
@@ -54,6 +59,8 @@ export type AgentToolDefinition = {
    * "destructive", not "safe".
    */
   assessRisk?: (args: Record<string, unknown>, context?: { workspaceRoot?: string }) => ToolRiskLevel;
+  /** Reads private data of the user (location, contacts...): asks in Auto too, even though nothing changes. */
+  asksInAuto?: boolean;
   /** Only reads: Plan mode runs it even when this call would otherwise need approval. */
   readOnly?: boolean;
   execute(ctx: ToolContext, args: Record<string, unknown>): Promise<unknown>;

@@ -89,11 +89,13 @@ export const invokeAgentTool = defineTool({
       config: kernelContext.config,
       workspaceRoot: kernelContext.workspaceRoot,
       sessionStore: getSessionStore(),
-      // No interactive approval channel exists inside a nested delegation —
-      // fail safe (deny) rather than silently auto-approving a destructive
-      // tool call the user never saw a prompt for. The delegated agent can
-      // still use safe tools.
-      approveTool: async () => false,
+      // The delegated agent asks through the conversation that started it, in the same mode. Where
+      // that conversation has nobody to ask, the request is refused.
+      approvalMode: ctx.approval?.mode,
+      approveTool: async (request) => {
+        const approve = ctx.approval?.approveTool;
+        return approve ? approve({ ...request, sessionKey: ctx.sessionKey, toolName: `${agentId} · ${request.toolName}` }) : false;
+      },
       events: ctx.events,
       onDelta: (delta) => {
         void ctx.events?.emit("chat.delta", { sessionKey: subSessionKey, text: delta, partial: true });
