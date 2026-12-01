@@ -13,6 +13,8 @@ export const enGroupF = {
   "chat.composer.terminalPanel": "Terminal in panel…",
   "chat.composer.terminalPanelTitle": "Show a terminal beside the chat",
   "chat.composer.agent": "Agent",
+  "chat.waiting.notice": "Another conversation is waiting for your permission: {tool}",
+  "chat.waiting.go": "Go there",
   "chat.engine.option": "{engine} · your account",
   "chat.engine.fixed": "This conversation belongs to this engine",
   "chat.engine.waiting": "Runs on your Claude Code sign-in",

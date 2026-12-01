@@ -3498,6 +3498,28 @@ body {
   padding: 0 20px 14px;
 }
 
+.approval-elsewhere {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin: 0 20px 8px;
+  padding: 7px 12px;
+  border: 1px solid var(--ygg-status-checking);
+  border-radius: 8px;
+  font-size: 12px;
+}
+.approval-elsewhere button {
+  flex: none;
+  padding: 3px 12px;
+  border: 1px solid var(--ygg-border-strong);
+  border-radius: 6px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
 .engine-usage {
   display: flex;
   justify-content: space-between;

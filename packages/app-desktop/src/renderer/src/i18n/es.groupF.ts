@@ -14,6 +14,8 @@ export const esGroupF: Record<keyof typeof enGroupF, string> = {
   "chat.composer.terminalPanel": "Terminal en panel…",
   "chat.composer.terminalPanelTitle": "Mostrar una terminal junto al chat",
   "chat.composer.agent": "Agente",
+  "chat.waiting.notice": "Otra conversación espera tu permiso: {tool}",
+  "chat.waiting.go": "Ir",
   "chat.engine.option": "{engine} · tu sesión",
   "chat.engine.fixed": "Esta conversación es de este motor",
   "chat.engine.waiting": "Usa tu sesión de Claude Code",

@@ -1,7 +1,8 @@
-import { ApprovalBar, MessageList } from "@yggdrasil/ui-kit";
+import { ApprovalBar, MessageList, waitingElsewhere } from "@yggdrasil/ui-kit";
 import type { useTerminalPanes } from "../terminal/terminalPanesStore.js";
 import { ChatInput } from "./ChatInput.js";
 import { ComposerToolbar } from "./ComposerToolbar.js";
+import { useI18n } from "../i18n/index.js";
 import { EngineUsageBar } from "./EngineUsageBar.js";
 import type { useAttachments } from "./useAttachments.js";
 import type { useChatSession } from "./useChatSession.js";
@@ -19,7 +20,9 @@ type Props = {
 /** The conversation column: messages, the approval bar, the input and its toolbar. */
 export function ChatPanel(props: Props) {
   const { chat, attachments, onStop, onOpenFile: openFile, onManageAgents, terminalPanes, onOpenTerminalPanel: openTerminalPanel } = props;
-  const { state, dispatch, send, setMode, cycleMode, respondApproval } = chat;
+  const { state, dispatch, send, setMode, cycleMode, respondApproval, selectSession } = chat;
+  const { t } = useI18n();
+  const elsewhere = waitingElsewhere(state)[0];
   // An engine's turn can run for minutes without streaming text: keep "Stop" up for all of it.
   const busy = state.isStreaming || (!!state.sessionEngine && state.isTurnActive);
   const runningTools = [...state.toolCalls.values()]
@@ -35,6 +38,14 @@ export function ChatPanel(props: Props) {
             runningTools={runningTools}
             onOpenFile={openFile}
           />
+          {elsewhere && (
+            <div className="approval-elsewhere" role="status">
+              <span>{t("chat.waiting.notice", { tool: elsewhere.toolName })}</span>
+              <button type="button" onClick={() => void selectSession(elsewhere.sessionKey!)}>
+                {t("chat.waiting.go")}
+              </button>
+            </div>
+          )}
           {state.pendingApproval && (
             <ApprovalBar key={state.pendingApproval.requestId} approval={state.pendingApproval} onRespond={respondApproval} />
           )}
