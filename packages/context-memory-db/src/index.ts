@@ -32,18 +32,24 @@ function getIndexableExtensions(cfg: MemoryDbConfig | undefined): string[] {
   return Array.isArray(cfg?.extensions) && cfg.extensions.length > 0 ? cfg.extensions : DEFAULT_INDEXABLE_EXTENSIONS;
 }
 
+/**
+ * Settings can sit under the provider id ("memory-db") or the plugin id
+ * ("context-memory-db"). Every reader merges both, so they can't end up on
+ * different database files; the plugin id wins.
+ */
+function memoryDbConfig(config: unknown): MemoryDbConfig {
+  const all = (config as { pluginConfig?: Record<string, unknown> } | null | undefined)?.pluginConfig;
+  return {
+    ...(all?.["memory-db"] as MemoryDbConfig | undefined),
+    ...(all?.["context-memory-db"] as MemoryDbConfig | undefined),
+  };
+}
+
 function getDb(ctx: { config: unknown; workspaceRoot?: string }): ReturnType<typeof getMemoryDb> {
-  const pluginCfg = (ctx.config as Record<string, unknown> | null)?.pluginConfig as Record<string, unknown> | undefined;
-  const cfg = (pluginCfg?.["context-memory-db"] ?? {}) as MemoryDbConfig;
   // ctx.workspaceRoot is what a standalone MCP shim (memoryControlMcpShim.ts)
   // actually sets — falling back to process.cwd() keeps the kernel-plugin
   // call sites (which never set it) working exactly as before.
-  return getMemoryDb(ctx.workspaceRoot ?? process.cwd(), cfg.dbPath);
-}
-
-function getDbConfig(ctx: { config: unknown }): MemoryDbConfig {
-  const pluginCfg = (ctx.config as Record<string, unknown> | null)?.pluginConfig as Record<string, unknown> | undefined;
-  return (pluginCfg?.["context-memory-db"] ?? {}) as MemoryDbConfig;
+  return getMemoryDb(ctx.workspaceRoot ?? process.cwd(), memoryDbConfig(ctx.config).dbPath);
 }
 
 const memoryAddTool = defineTool({
@@ -119,7 +125,7 @@ const projectIndexAllTool = defineTool({
   parameters: { type: "object", properties: {} },
   async execute(ctx) {
     const db = getDb(ctx);
-    await indexAllFiles(db, process.cwd(), undefined, getIndexableExtensions(getDbConfig(ctx)));
+    await indexAllFiles(db, process.cwd(), undefined, getIndexableExtensions(memoryDbConfig(ctx.config)));
     return { success: true };
   }
 });
@@ -176,8 +182,8 @@ export const memoryDbProvider: ContextProvider = {
   label: "Memory Database",
   priority: 20,
   async assemble(ctx: ContextProviderContext): Promise<ContextBlock[]> {
-    const cfg = ctx.config as { dbPath?: string } | undefined;
-    const database = getMemoryDb(ctx.workspaceRoot, cfg?.dbPath);
+    const cfg = { ...(ctx.config as MemoryDbConfig | undefined), ...memoryDbConfig(ctx.globalConfig) };
+    const database = getMemoryDb(ctx.workspaceRoot, cfg.dbPath);
     const rows = queryMemories(database, ctx.agentId);
     if (rows.length === 0) return [];
     return [{
@@ -196,6 +202,7 @@ export const memoryDbPlugin = definePlugin({
   name: "Memory Database Context",
   version: "0.1.0",
   register(api) {
+    const settings = (): MemoryDbConfig => ({ ...memoryDbConfig(api.globalConfig), ...(api.config as MemoryDbConfig | undefined) });
     api.registerContextProvider(memoryDbProvider);
     api.registerTool(memoryAddTool);
     api.registerTool(memoryListTool);
@@ -212,9 +219,8 @@ export const memoryDbPlugin = definePlugin({
     // the Docker image) so these RPCs hit the same memory.db as the agent's tools.
     const rpcDb = (_ctx: unknown) => {
       const globalCfg = api.globalConfig as { workspaceRoot?: string };
-      const cfg = api.config as { dbPath?: string } | undefined;
       const root = globalCfg?.workspaceRoot ?? (process.env.YGGDRASIL_WORKSPACE?.trim() || process.cwd());
-      return getMemoryDb(root, cfg?.dbPath);
+      return getMemoryDb(root, settings().dbPath);
     };
 
     api.registerGatewayMethod("memory.add", async (params, ctx) => {
@@ -242,8 +248,8 @@ export const memoryDbPlugin = definePlugin({
     api.registerGatewayMethod("project_index_all", async (_params, ctx) => {
       const globalCfg = api.globalConfig as { workspaceRoot?: string };
       const workspaceRoot = globalCfg?.workspaceRoot ?? process.cwd();
-      const cfg = api.config as MemoryDbConfig | undefined;
-      const database = getMemoryDb(workspaceRoot, cfg?.dbPath);
+      const cfg = settings();
+      const database = getMemoryDb(workspaceRoot, cfg.dbPath);
       // SessionSidebar.tsx's "Indx" button progress bar (project_index.progress,
       // forwarded to WS clients by gateway/src/server.ts) — a real
       // processed/total count as the walk runs, not the old fake fixed bar.
@@ -273,11 +279,11 @@ export const memoryDbPlugin = definePlugin({
     api.registerService({
       id: "context-memory-db-watcher",
       start() {
-        const cfg = api.config as MemoryDbConfig | undefined;
-        if (cfg?.watch === false) return;
+        const cfg = settings();
+        if (cfg.watch === false) return;
         const globalCfg = api.globalConfig as { workspaceRoot?: string };
         const workspaceRoot = globalCfg?.workspaceRoot ?? process.cwd();
-        const database = getMemoryDb(workspaceRoot, cfg?.dbPath);
+        const database = getMemoryDb(workspaceRoot, cfg.dbPath);
         const extensions = getIndexableExtensions(cfg);
         unsubscribeContentChanged = api.events.on("fs.contentChanged", (payload) => {
           const { paths } = payload as { paths: string[] };

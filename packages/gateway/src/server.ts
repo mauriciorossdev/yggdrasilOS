@@ -234,7 +234,8 @@ export async function startGatewayServer(options: GatewayServerOptions): Promise
   // Phone link phase B: /tunnel-host/* and /tunnel/* are relay sockets, not the
   // gateway protocol (tunnel.ts). Everything else is a normal gateway socket.
   const tunnelHub = new TunnelHub({
-    validateHostKey: (key) => validateGatewayApiKey(key, options.config),
+    validateHostKey: (key) =>
+      remoteNeedsKey() ? hasValidGatewayKey(context.config, key) : validateGatewayApiKey(key, context.config),
     desktopKey: (desktopId) => assistantServices?.desktops.gatewayKeyOf(desktopId),
   });
   setTunnelLookup((desktopId) => tunnelHub.isAttached(desktopId));
@@ -257,11 +258,21 @@ export async function startGatewayServer(options: GatewayServerOptions): Promise
     const strictRemote = (viaTunnel || !isLoopbackAddress(req.socket.remoteAddress)) && remoteNeedsKey();
     const strict = strictRemote || foreignOrigin;
     const queryKey = url.searchParams.get("apiKey");
+    // Keys are checked against context.config, the live one: options.config is the snapshot from
+    // boot, which still holds keys revoked or replaced since.
     const state = {
       authenticated: strict
-        ? hasValidGatewayKey(options.config, queryKey)
-        : isWsAuthenticatedByDefault(options.config) || tryAuthenticateFromQuery(options.config, queryKey) || trustedLocal,
+        ? hasValidGatewayKey(context.config, queryKey)
+        : isWsAuthenticatedByDefault(context.config) || tryAuthenticateFromQuery(context.config, queryKey) || trustedLocal,
+      // The key this socket presented, if a real one: revoking it drops the socket.
+      key: queryKey && hasValidGatewayKey(context.config, queryKey) ? queryKey : null,
     };
+    const unsubKeysChanged = context.events.on("auth.keys.changed", () => {
+      if (!state.key || hasValidGatewayKey(context.config, state.key)) return;
+      state.authenticated = false;
+      // Next tick, so a device revoking its own key still gets the reply.
+      setImmediate(() => ws.close(4001, "key revoked"));
+    });
     if (foreignOrigin && !state.authenticated) {
       console.warn(`[gateway] WebSocket from foreign origin ${String(req.headers.origin)}: key required`);
     }
@@ -382,11 +393,13 @@ export async function startGatewayServer(options: GatewayServerOptions): Promise
       }
 
       if (!state.authenticated) {
+        const provided = String(request.params?.apiKey ?? "");
         const accepted = strict
-          ? request.method === "auth" && hasValidGatewayKey(options.config, String(request.params?.apiKey ?? ""))
-          : tryAuthenticateFromRequest(options.config, request);
+          ? request.method === "auth" && hasValidGatewayKey(context.config, provided)
+          : tryAuthenticateFromRequest(context.config, request);
         if (accepted) {
           state.authenticated = true;
+          state.key = hasValidGatewayKey(context.config, provided) ? provided : null;
           sendJson(ws, { id: request.id, result: { ok: true } });
           return;
         }
@@ -405,7 +418,7 @@ export async function startGatewayServer(options: GatewayServerOptions): Promise
           error: {
             code: "UNAUTHORIZED",
             message: strictRemote
-              ? remoteAuthMessage(options.config)
+              ? remoteAuthMessage(context.config)
               : foreignOrigin
                 ? "This gateway only accepts web pages from other sites with an API key. Connect with ?apiKey= or send { method: 'auth', params: { apiKey } }."
                 : "Authentication required. Send { method: 'auth', params: { apiKey } } first.",
@@ -434,6 +447,7 @@ export async function startGatewayServer(options: GatewayServerOptions): Promise
     });
 
     ws.on("close", () => {
+      unsubKeysChanged();
       unsubFinal();
       unsubDelta();
       unsubApprovalReq();

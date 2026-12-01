@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
-import { mkdtemp, rm } from "node:fs/promises";
+import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import type { AddressInfo } from "node:net";
@@ -112,5 +112,60 @@ describe("remote connections need a key", () => {
     process.env.YGGDRASIL_ALLOW_UNAUTHENTICATED_REMOTE = "1";
     await start();
     expect((await request(await connect(true), "1", "config.get")).error).toBeUndefined();
+  });
+
+  describe("revoking a key", () => {
+    const auth = {
+      gateway: {
+        apiKeys: [
+          { key: "key-phone-aaaa", name: "phone" },
+          { key: "key-tablet-bbbb", name: "tablet" },
+        ],
+      },
+    };
+
+    async function startWithKeys() {
+      await start({ auth });
+      await writeFile(join(dir, "yggdrasil.config.json"), JSON.stringify({ auth }));
+    }
+
+    function closed(ws: WebSocket): Promise<number> {
+      return new Promise((resolve) => ws.once("close", (code) => resolve(code)));
+    }
+
+    it("drops the devices using it at once and refuses it from then on", async () => {
+      await startWithKeys();
+      const local = await connect(false);
+      await request(local, "0", "auth", { apiKey: "key-tablet-bbbb" });
+      const phone = await connect(true);
+      await request(phone, "1", "auth", { apiKey: "key-phone-aaaa" });
+      const phoneByQuery = await connect(true, "?apiKey=key-phone-aaaa");
+      const tablet = await connect(true);
+      await request(tablet, "2", "auth", { apiKey: "key-tablet-bbbb" });
+
+      const dropped = Promise.all([closed(phone), closed(phoneByQuery)]);
+      const revoked = await request(local, "3", "auth.apiKeys.revoke", { name: "phone" });
+      expect(revoked.error).toBeUndefined();
+      expect(await dropped).toEqual([4001, 4001]);
+
+      const again = await connect(true);
+      expect((await request(again, "4", "auth", { apiKey: "key-phone-aaaa" })).error?.code).toBe("UNAUTHORIZED");
+      const againByQuery = await connect(true, "?apiKey=key-phone-aaaa");
+      expect((await request(againByQuery, "5", "sessions.list")).error?.code).toBe("UNAUTHORIZED");
+
+      // The other device keeps working.
+      expect((await request(tablet, "6", "sessions.list")).error).toBeUndefined();
+    });
+
+    it("answers the device that revokes its own key before dropping it", async () => {
+      await startWithKeys();
+      const phone = await connect(true);
+      await request(phone, "1", "auth", { apiKey: "key-phone-aaaa" });
+
+      const dropped = closed(phone);
+      const revoked = await request(phone, "2", "auth.apiKeys.revoke", { name: "phone" });
+      expect(revoked.result?.ok).toBe(true);
+      expect(await dropped).toBe(4001);
+    });
   });
 });
