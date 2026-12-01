@@ -9,6 +9,7 @@ import 'package:web_socket_channel/web_socket_channel.dart';
 
 import '../capabilities/capability_registry.dart';
 import '../capabilities/device_capability.dart';
+import '../l10n/app_strings.dart';
 import 'capabilities_store.dart';
 import 'device_tool_specs.dart';
 import 'phone_auto_approve_store.dart';
@@ -16,6 +17,21 @@ import 'phone_auto_approve_store.dart';
 // Names/params match notes/yggdrasil-mobile/phone-gateway-connectivity-design.md
 // section 3.1 — shared with the standalone tool-loop via device_tool_specs.dart
 // so gateway and standalone never declare these 4 tools differently.
+
+/// The gateway answered and refused this phone's key (wrong, expired or revoked).
+class KeyRejectedException implements Exception {
+  const KeyRejectedException();
+
+  /// Screens that print the error as is show this.
+  @override
+  String toString() => AppStrings.t('connect.rejectedBody');
+}
+
+/// Connection diagnostics, debug builds only. Never pass anything the user or
+/// the gateway wrote: the device log is readable over USB and in bug reports.
+void _debugLog(String message) {
+  if (kDebugMode) debugPrint('gateway socket: $message');
+}
 
 class YggdrasilClient {
   final String baseUrl;
@@ -50,6 +66,10 @@ class YggdrasilClient {
   /// flight or never completes (gateway down, wrong address).
   final ValueNotifier<bool> connection = ValueNotifier<bool>(false);
   bool get isOpen => connection.value;
+
+  /// True while the gateway's last answer was a refusal of [apiKey]. Retrying
+  /// with the same key won't help, so the UI says so instead of "no connection".
+  final ValueNotifier<bool> keyRejected = ValueNotifier<bool>(false);
 
   /// A connect that hasn't been answered by then is treated as failed, so
   /// requests queued on it fail instead of waiting forever.
@@ -88,8 +108,7 @@ class YggdrasilClient {
     final payload = jsonEncode({"id": id, "method": method, "params": params});
     final completer = Completer<dynamic>();
     _pendingRequests[id] = completer;
-    
-    print("Enviando vía WS: $payload");
+
     _channel?.sink.add(payload);
     if (timeout == null) return completer.future;
     return completer.future.timeout(timeout, onTimeout: () {
@@ -103,7 +122,6 @@ class YggdrasilClient {
     final config = res['config'] ?? {};
     currentProvider = config['provider']?.toString();
     currentModel = config['model']?.toString();
-    print("Configuración refrescada: Provider=$currentProvider, Model=$currentModel");
   }
 
   Future<List<dynamic>> getSlashCommands() async {
@@ -123,7 +141,6 @@ class YggdrasilClient {
       final cmds = res['commands'] ?? [];
       return [...tuiCommands, ...cmds];
     } catch (e) {
-      print("Error obteniendo comandos dinámicos: $e");
       return tuiCommands;
     }
   }
@@ -294,15 +311,23 @@ class YggdrasilClient {
   /// TimeoutException after [timeout]. Lets callers ride out a reconnect
   /// instead of failing on a closed socket. A client that was never told to
   /// connect has nothing to wait for and completes right away.
+  /// Fails right away with [KeyRejectedException] if the key is refused.
   Future<void> whenOpen({Duration timeout = const Duration(seconds: 20)}) {
     if (_onMessage == null || connection.value) return Future.value();
+    if (keyRejected.value) return Future.error(const KeyRejectedException());
     final opened = Completer<void>();
     void listener() {
-      if (connection.value && !opened.isCompleted) opened.complete();
+      if (opened.isCompleted) return;
+      if (connection.value) {
+        opened.complete();
+      } else if (keyRejected.value) {
+        opened.completeError(const KeyRejectedException());
+      }
     }
 
-    connection.addListener(listener);
-    return opened.future.timeout(timeout).whenComplete(() => connection.removeListener(listener));
+    final state = Listenable.merge([connection, keyRejected]);
+    state.addListener(listener);
+    return opened.future.timeout(timeout).whenComplete(() => state.removeListener(listener));
   }
 
   void _scheduleReconnect() {
@@ -342,6 +367,7 @@ class YggdrasilClient {
       if (!identical(channel, _channel)) return;
       _closed = true;
       connection.value = false;
+      keyRejected.value = false;
       // Nothing will ever answer these now — fail them instead of leaving
       // their callers awaiting forever.
       final pending = Map.of(_pendingRequests);
@@ -356,7 +382,7 @@ class YggdrasilClient {
     var answered = false;
     final connectTimer = Timer(connectTimeout, () {
       if (answered) return;
-      print('Conexión sin respuesta tras ${connectTimeout.inSeconds}s: $uri');
+      _debugLog('no answer after ${connectTimeout.inSeconds}s');
       handleClosed();
       channel.sink.close();
     });
@@ -395,7 +421,6 @@ class YggdrasilClient {
     _channel!.stream.listen(
       (data) {
         final response = jsonDecode(data.toString());
-        print("Respuesta recibida: $response");
         if (!answered) {
           answered = true;
           connectTimer.cancel();
@@ -406,7 +431,10 @@ class YggdrasilClient {
           // key means this socket can't be used. (With no auth required it
           // reports the extra `auth` call as an error, but the socket is fine.)
           final code = response['error'] is Map ? response['error']['code'] : null;
-          if (identical(channel, _channel)) connection.value = code != 'UNAUTHORIZED';
+          if (identical(channel, _channel)) {
+            keyRejected.value = code == 'UNAUTHORIZED';
+            connection.value = code != 'UNAUTHORIZED';
+          }
         }
         if (response['id'] != null && _pendingRequests.containsKey(response['id'])) {
           final completer = _pendingRequests.remove(response['id']);
@@ -429,9 +457,9 @@ class YggdrasilClient {
           onMessage(response);
         }
       },
-      onError: (error) => print('Error WS: $error'),
+      onError: (Object error) => _debugLog('socket error: ${error.runtimeType}'),
       onDone: () {
-        print('Conexión cerrada. Código: ${channel.closeCode}, Razón: ${channel.closeReason}');
+        _debugLog('closed with code ${channel.closeCode}');
         connectTimer.cancel();
         handleClosed();
       },
@@ -581,6 +609,7 @@ class YggdrasilClient {
     _intentionalClose = true;
     _reconnectTimer?.cancel();
     connection.value = false;
+    keyRejected.value = false;
     _channel?.sink.close();
   }
 }

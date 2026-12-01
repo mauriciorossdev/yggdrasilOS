@@ -177,6 +177,7 @@ class AssistantHomeScreen extends StatelessWidget {
                       AppStrings.t('assistant.tapToTalk'),
                       style: TextStyle(color: YggColors.textMuted, fontSize: 14),
                     ),
+                    _AssistantTarget(client: client),
                     _ConnectBanner(client: client, connected: connected),
                   ],
                 ),
@@ -193,6 +194,70 @@ class AssistantHomeScreen extends StatelessWidget {
             const SizedBox(height: 24),
           ],
         ),
+      ),
+    );
+  }
+}
+
+/// Which saved connection the big button talks to: it picks on its own
+/// (resolveAssistantRoute), not necessarily the one in use for chats.
+class _AssistantTarget extends StatefulWidget {
+  final YggdrasilClient client;
+
+  const _AssistantTarget({required this.client});
+
+  @override
+  State<_AssistantTarget> createState() => _AssistantTargetState();
+}
+
+class _AssistantTargetState extends State<_AssistantTarget> {
+  AssistantRoute? _route;
+  int _request = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    widget.client.connection.addListener(_resolve);
+    ProfileStore.revision.addListener(_resolve);
+    _resolve();
+  }
+
+  @override
+  void didUpdateWidget(_AssistantTarget oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (identical(oldWidget.client, widget.client)) return;
+    oldWidget.client.connection.removeListener(_resolve);
+    widget.client.connection.addListener(_resolve);
+    _resolve();
+  }
+
+  @override
+  void dispose() {
+    widget.client.connection.removeListener(_resolve);
+    ProfileStore.revision.removeListener(_resolve);
+    super.dispose();
+  }
+
+  Future<void> _resolve() async {
+    final request = ++_request;
+    final route = await resolveAssistantRoute(activeIsOpen: widget.client.isOpen);
+    // A slower, older answer must not overwrite a newer one.
+    if (mounted && request == _request) setState(() => _route = route);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final profile = _route?.profile;
+    if (profile == null) return const SizedBox.shrink();
+    final name = _route!.kind == AssistantRouteKind.direct
+        ? AppStrings.tp('assistant.talksToDirect', {'provider': profile.provider?.label ?? profile.name})
+        : profile.name;
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(40, 8, 40, 0),
+      child: Text(
+        AppStrings.tp('assistant.talksTo', {'name': name}),
+        textAlign: TextAlign.center,
+        style: TextStyle(color: YggColors.textFainter, fontSize: 12.5),
       ),
     );
   }
@@ -287,6 +352,7 @@ class _ConnectBannerState extends State<_ConnectBanner> {
   void initState() {
     super.initState();
     widget.client.connection.addListener(_onConnection);
+    widget.client.keyRejected.addListener(_onKeyRejected);
     _watch();
   }
 
@@ -296,6 +362,8 @@ class _ConnectBannerState extends State<_ConnectBanner> {
     if (!identical(oldWidget.client, widget.client)) {
       oldWidget.client.connection.removeListener(_onConnection);
       widget.client.connection.addListener(_onConnection);
+      oldWidget.client.keyRejected.removeListener(_onKeyRejected);
+      widget.client.keyRejected.addListener(_onKeyRejected);
     }
     if (!identical(oldWidget.connected, widget.connected)) _watch();
   }
@@ -303,6 +371,7 @@ class _ConnectBannerState extends State<_ConnectBanner> {
   @override
   void dispose() {
     widget.client.connection.removeListener(_onConnection);
+    widget.client.keyRejected.removeListener(_onKeyRejected);
     _dropTimer?.cancel();
     super.dispose();
   }
@@ -316,6 +385,10 @@ class _ConnectBannerState extends State<_ConnectBanner> {
     _dropTimer = Timer(_graceForDrops, () {
       if (mounted && !widget.client.connection.value) setState(() => _showDrop = true);
     });
+  }
+
+  void _onKeyRejected() {
+    if (mounted) setState(() {});
   }
 
   Future<void> _watch() async {
@@ -342,14 +415,17 @@ class _ConnectBannerState extends State<_ConnectBanner> {
     return ValueListenableBuilder<bool>(
       valueListenable: widget.client.connection,
       builder: (context, open, _) {
-        if (open || (profile != null && !_showDrop)) return const SizedBox.shrink();
+        final rejected = widget.client.keyRejected.value;
+        if (open || (profile != null && !_showDrop && !rejected)) return const SizedBox.shrink();
         final fresh = profile == null;
         return Padding(
           padding: const EdgeInsets.fromLTRB(40, 32, 40, 0),
           child: Column(
             children: [
               Text(
-                fresh ? AppStrings.t('connect.homeHint') : AppStrings.tp('connect.droppedHint', {'name': profile.name}),
+                fresh
+                    ? AppStrings.t('connect.homeHint')
+                    : AppStrings.tp(rejected ? 'connect.rejectedTitle' : 'connect.droppedHint', {'name': profile.name}),
                 textAlign: TextAlign.center,
                 style: TextStyle(color: YggColors.textMuted, fontSize: 13.5),
               ),
@@ -357,7 +433,7 @@ class _ConnectBannerState extends State<_ConnectBanner> {
               YggNavButton(
                 primary: fresh,
                 icon: Icons.qr_code_scanner,
-                label: AppStrings.t(fresh ? 'connect.cta' : 'connect.another'),
+                label: AppStrings.t(fresh ? 'connect.cta' : rejected ? 'connect.action' : 'connect.another'),
                 onTap: () => ConnectFlow.open(context),
               ),
             ],

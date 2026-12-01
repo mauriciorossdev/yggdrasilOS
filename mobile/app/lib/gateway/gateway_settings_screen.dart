@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../l10n/app_strings.dart';
 import '../theme/ygg_theme.dart';
+import '../ui/ygg_secret_field.dart';
 import 'gateway_settings.dart';
 
 /// Ajustes > Gateway — config for gateway-backed "manage the computer"
@@ -99,10 +100,9 @@ class _GatewaySettingsScreenState extends State<GatewaySettingsScreen> {
             keyboardType: TextInputType.url,
           ),
           const SizedBox(height: 12),
-          TextField(
+          YggSecretField(
             controller: _apiKeyController,
-            decoration: InputDecoration(labelText: AppStrings.t('editor.apiKeyOptionalLabel')),
-            obscureText: true,
+            label: AppStrings.t('editor.apiKeyOptionalLabel'),
           ),
           const SizedBox(height: 24),
           ElevatedButton(onPressed: _save, child: Text(AppStrings.t('common.save'))),

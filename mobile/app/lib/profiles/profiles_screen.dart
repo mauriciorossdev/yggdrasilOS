@@ -1,7 +1,11 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 
+import '../hub/connect_flow.dart';
 import '../l10n/app_strings.dart';
 import 'connection_profile.dart';
+import 'forget_connection.dart';
 import 'profile_editor_screen.dart';
 import 'profile_store.dart';
 import '../hub/desktops_screen.dart';
@@ -71,20 +75,69 @@ class _ProfilesScreenState extends State<ProfilesScreen> {
   }
 
   Future<void> _deleteProfile(ConnectionProfile profile) async {
+    final plan = await planForgetProfile(profile);
+    if (!mounted) return;
+    final others = plan.profiles.where((p) => p.id != profile.id).map((p) => p.name).join(', ');
+    await _confirmForget(
+      plan,
+      title: AppStrings.t('dialog.deleteProfileTitle'),
+      action: AppStrings.t('common.delete'),
+      lines: [
+        AppStrings.tp('dialog.deleteProfileConfirm', {'name': profile.name}),
+        if (plan.link) AppStrings.t('forget.alsoLink'),
+        if (others.isNotEmpty) AppStrings.tp('forget.alsoProfiles', {'names': others}),
+        if (plan.projects) AppStrings.t('forget.projects'),
+        ..._consequences(plan),
+        if (profile.type == ConnectionProfileType.direct) AppStrings.t('forget.localChats'),
+      ],
+    );
+  }
+
+  Future<void> _forgetLink() async {
+    final plan = await planForgetLink();
+    if (!mounted) return;
+    final names = plan.profiles.map((p) => p.name).join(', ');
+    await _confirmForget(
+      plan,
+      title: AppStrings.t('forget.linkTitle'),
+      action: AppStrings.t('forget.action'),
+      lines: [
+        AppStrings.t('forget.linkBody'),
+        if (names.isNotEmpty) AppStrings.tp('forget.alsoProfiles', {'names': names}),
+        if (plan.projects) AppStrings.t('forget.projects'),
+        ..._consequences(plan),
+      ],
+    );
+  }
+
+  List<String> _consequences(ForgetPlan plan) => [
+        if (plan.stranded.isNotEmpty) AppStrings.tp('forget.stranded', {'names': plan.stranded.map((p) => p.name).join(', ')}),
+        if (plan.profiles.any((p) => p.id == _activeId)) AppStrings.t('forget.inUse'),
+      ];
+
+  Future<void> _confirmForget(ForgetPlan plan, {required String title, required String action, required List<String> lines}) async {
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
-        title: Text(AppStrings.t('dialog.deleteProfileTitle')),
-        content: Text(AppStrings.tp('dialog.deleteProfileConfirm', {'name': profile.name})),
+        title: Text(title),
+        content: Text(lines.join('\n\n')),
         actions: [
           TextButton(onPressed: () => Navigator.pop(context, false), child: Text(AppStrings.t('common.cancel'))),
-          ElevatedButton(onPressed: () => Navigator.pop(context, true), child: Text(AppStrings.t('common.delete'))),
+          ElevatedButton(onPressed: () => Navigator.pop(context, true), child: Text(action)),
         ],
       ),
     );
-    if (confirmed != true) return;
-    await ProfileStore.delete(profile.id);
-    _load();
+    if (confirmed != true || !mounted) return;
+    final messenger = ScaffoldMessenger.of(context);
+    final failed = await forget(plan, onRemoved: () async {
+      // Not awaited: it only ends once the next connection is up. The old one
+      // is dropped right away, which is what matters here.
+      unawaited(ConnectFlow.onProfileChanged?.call());
+      if (mounted) unawaited(_load());
+    });
+    if (failed.isNotEmpty) {
+      messenger.showSnackBar(SnackBar(content: Text(AppStrings.tp('forget.pushFailed', {'names': failed.join(', ')}))));
+    }
   }
 
   Future<void> _connectComputer() async {
@@ -169,6 +222,12 @@ class _ProfilesScreenState extends State<ProfilesScreen> {
                   trailing: const Icon(Icons.chevron_right),
                   onTap: _connectComputer,
                 ),
+                if (_hub != null)
+                  ListTile(
+                    leading: const Icon(Icons.link_off),
+                    title: Text(AppStrings.t('forget.linkAction')),
+                    onTap: _forgetLink,
+                  ),
                 const Divider(height: 1),
                 Expanded(child: _buildList()),
               ],

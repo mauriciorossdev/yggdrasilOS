@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'connection_profile.dart';
@@ -8,6 +9,9 @@ import 'connection_profile.dart';
 /// constant is private there, so it's duplicated here verbatim — it's a
 /// literal string, not a moving target, keep them in sync if it ever changes).
 class ProfileStore {
+  /// Bumped on every change, for screens that stay up while another one edits.
+  static final ValueNotifier<int> revision = ValueNotifier<int>(0);
+
   static const _prefPrefix = 'yggdrasil_pref_';
   static const _profilesKey = '${_prefPrefix}connection_profiles';
   static const _activeIdKey = '${_prefPrefix}active_profile_id';
@@ -54,6 +58,7 @@ class ProfileStore {
   static Future<void> _saveAll(List<ConnectionProfile> profiles) async {
     final prefs = await SharedPreferences.getInstance();
     await prefs.setString(_profilesKey, jsonEncode(profiles.map((p) => p.toJson()).toList()));
+    revision.value++;
   }
 
   static Future<void> upsert(ConnectionProfile profile) async {
@@ -87,6 +92,7 @@ class ProfileStore {
     } else {
       await prefs.setString(_activeIdKey, id);
     }
+    revision.value++;
     if (id != null) {
       final profiles = await list();
       final match = profiles.where((p) => p.id == id).toList();

@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../l10n/app_strings.dart';
 import '../theme/ygg_theme.dart';
+import '../ui/ygg_secret_field.dart';
 import 'local_companion_client.dart';
 import 'local_companion_settings.dart';
 
@@ -115,10 +116,9 @@ class _LocalCompanionSettingsScreenState extends State<LocalCompanionSettingsScr
             keyboardType: TextInputType.url,
           ),
           const SizedBox(height: 12),
-          TextField(
+          YggSecretField(
             controller: _tokenController,
-            decoration: InputDecoration(labelText: AppStrings.t('localCompanion.tokenLabel')),
-            obscureText: true,
+            label: AppStrings.t('localCompanion.tokenLabel'),
           ),
           const SizedBox(height: 12),
           OutlinedButton(
