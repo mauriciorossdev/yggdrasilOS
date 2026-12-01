@@ -6,6 +6,7 @@ const alias = {
   "@yggdrasil/config": resolve(__dirname, "packages/config/src/index.ts"),
   "@yggdrasil/kernel": resolve(__dirname, "packages/kernel/src/index.ts"),
   "@yggdrasil/harness-runtime": resolve(__dirname, "packages/harness-runtime/src/index.ts"),
+  "@yggdrasil/harness-claude-code": resolve(__dirname, "packages/harness-claude-code/src/index.ts"),
   "@yggdrasil/harness-llm": resolve(__dirname, "packages/harness-llm/src/index.ts"),
   "@yggdrasil/pipeline": resolve(__dirname, "packages/pipeline/src/index.ts"),
   "@yggdrasil/git-worktrees": resolve(__dirname, "packages/git-worktrees/src/index.ts"),

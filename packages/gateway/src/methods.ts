@@ -22,6 +22,7 @@ import {
   getRegistry,
   listChannels,
   listPlugins,
+  listHarnesses,
 } from "@yggdrasil/kernel";
 import { ingestInboundMessage, runChannelTurn, compactSessionNow } from "@yggdrasil/pipeline";
 import type { SessionStore } from "@yggdrasil/sessions";
@@ -575,7 +576,11 @@ function registerBuiltinMethods(): void {
     const store = ctx.sessionStore;
     if (!store) return { session: null };
     const session = await store.get(sessionKey);
-    return { session };
+    let engine: string | undefined;
+    for (const { harness } of listHarnesses()) {
+      if (ctx.workspaceRoot && (await harness.ownsSession?.(ctx.workspaceRoot, sessionKey))) engine = harness.id;
+    }
+    return { session, engine };
   });
 
   registerCoreMethod("sessions.patch", async (params, ctx) => {

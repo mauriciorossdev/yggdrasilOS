@@ -3498,6 +3498,16 @@ body {
   padding: 0 20px 14px;
 }
 
+.engine-usage {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  padding: 0 20px 10px;
+  font-size: 11px;
+  color: var(--ygg-text-dim);
+}
+
 .composer-pill {
   appearance: none;
   -webkit-appearance: none;
@@ -9821,6 +9831,93 @@ textarea.repo-input.mono { font-family: var(--ygg-font-mono); font-size: 12px; }
   padding: 6px 10px;
   background: transparent;
   max-width: 100%;
+}
+
+.bubble.tool.agent-section {
+  width: 85%;
+  flex: none;
+}
+.agent-section .agent-header {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.agent-section .agent-chevron {
+  flex: none;
+  color: var(--ygg-text-dim);
+  transition: transform 0.15s;
+}
+.agent-section .agent-header[aria-expanded="true"] .agent-chevron {
+  transform: rotate(90deg);
+}
+.agent-section .agent-title {
+  font-weight: 600;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.agent-section .agent-type {
+  flex: none;
+  padding: 0 7px;
+  border: 1px solid var(--ygg-border);
+  border-radius: 999px;
+  font-size: 11px;
+  color: var(--ygg-text-dim);
+}
+.agent-section .agent-note {
+  margin-left: auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 12px;
+  color: var(--ygg-text-muted);
+}
+.bubble.tool.agent-section.agent-running {
+  border-color: var(--ygg-accent);
+}
+.bubble.tool.agent-section.agent-waiting {
+  border-color: var(--ygg-status-checking);
+}
+.agent-waiting > .agent-header .agent-note,
+.agent-waiting > .agent-header .tool-icon {
+  color: var(--ygg-status-checking);
+}
+.agent-running > .agent-header .agent-icon {
+  animation: agent-spin 1.2s linear infinite;
+}
+@keyframes agent-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+.agent-section .agent-body {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 8px 0 2px 7px;
+  padding-left: 12px;
+  border-left: 2px solid var(--ygg-border);
+}
+.agent-body .bubble.agent-section {
+  width: 100%;
+}
+.agent-section .agent-text,
+.agent-section .agent-empty {
+  font-size: 13px;
+  white-space: normal;
+}
+.agent-section .agent-empty {
+  color: var(--ygg-text-dim);
 }
 
 .tool-compact .tool-args {

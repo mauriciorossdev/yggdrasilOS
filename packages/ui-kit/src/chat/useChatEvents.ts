@@ -4,6 +4,8 @@ import type {
   ApprovalModeChangedPayload,
   ChatDeltaPayload,
   ChatFinalPayload,
+  EngineAgentPayload,
+  EngineUsagePayload,
   ToolApprovalRequestedPayload,
   ToolApprovalResolvedPayload,
   ToolExecutePayload,
@@ -61,6 +63,16 @@ export function useChatEvents(
           const p = ev.payload as ToolApprovalResolvedPayload;
           // Not filtered by session: the bar may still be up after switching conversations (the reducer sorts it out).
           dispatch({ type: "TOOL_APPROVAL_RESOLVED", payload: p });
+          break;
+        }
+        case "engine.agent": {
+          const p = ev.payload as EngineAgentPayload;
+          if (matchesSession(p)) dispatch({ type: "ENGINE_AGENT", payload: p });
+          break;
+        }
+        case "engine.usage": {
+          const p = ev.payload as EngineUsagePayload;
+          if (matchesSession(p)) dispatch({ type: "ENGINE_USAGE", payload: p });
           break;
         }
         case "tools.approvalMode.changed": {

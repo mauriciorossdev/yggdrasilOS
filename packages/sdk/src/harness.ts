@@ -66,6 +66,8 @@ export type HarnessAttemptParams = {
 
 export type HarnessAttemptResult = {
   text: string;
+  /** What to save as the closing message when part of `text` is already in `sessionAppend`, before the calls it preceded. */
+  historyText?: string;
   usage?: { inputTokens?: number; outputTokens?: number; cacheReadTokens?: number; cacheWriteTokens?: number };
   classification?: HarnessResultClassification;
   metadata?: Record<string, unknown>;
@@ -92,10 +94,21 @@ export type HarnessResetParams = {
 
 export type HarnessResultClassification = "ok" | "error" | "retry" | "fallback" | "cancelled";
 
+/** An engine offered as an agent without being written to any config. */
+export type VirtualAgent = {
+  id: string;
+  label: string;
+  provider: string;
+  models: Array<{ id: string; label: string }>;
+};
+
 export type AgentHarness = {
   id: string;
   label: string;
   pluginId?: string;
+  virtualAgent?: VirtualAgent;
+  /** For engines that keep their own history: whether this conversation is theirs, so no other engine takes it over. */
+  ownsSession?(workspaceRoot: string, sessionKey: string): Promise<boolean>;
   supports(ctx: HarnessSupportContext): HarnessSupport;
   runAttempt(params: HarnessAttemptParams): Promise<HarnessAttemptResult>;
   classify?(

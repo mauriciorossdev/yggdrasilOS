@@ -2,6 +2,7 @@ import { useEffect, useRef } from "react";
 import { ArrowTopRightOnSquareIcon, CheckIcon, XMarkIcon } from "@heroicons/react/20/solid";
 import type { ChatMessage } from "./chatReducer.js";
 import { Markdown } from "./Markdown.js";
+import { AgentSection } from "./AgentSection.js";
 import { useI18n } from "../i18n/index.js";
 import { useKitHost } from "../host.js";
 import { formatToolResult, openableFilePath, summarizeArgs } from "./toolFormat.js";
@@ -107,7 +108,9 @@ export function MessageList({ messages, streamingText, isStreaming, isTurnActive
         </div>
       )}
       {messages.map((m) =>
-        m.role === "tool" ? (
+        m.role === "agent" && m.agent ? (
+          <AgentSection key={m.id} agent={m.agent} />
+        ) : m.role === "tool" ? (
           <ToolBubble key={m.id} message={m} onOpenFile={onOpenFile} />
         ) : m.role === "assistant" ? (
           <div key={m.id} className="bubble assistant">

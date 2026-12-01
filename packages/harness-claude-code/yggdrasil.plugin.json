@@ -1,0 +1,8 @@
+{
+  "id": "harness-claude-code",
+  "kind": ["harness"],
+  "entry": "./dist/index.js",
+  "name": "Claude Code engine",
+  "version": "0.1.0",
+  "compat": { "pluginApi": ">=0.3.0" }
+}

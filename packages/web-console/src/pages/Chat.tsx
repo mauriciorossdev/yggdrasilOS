@@ -4,6 +4,7 @@ import { useGateway } from "@yggdrasil/client-web";
 import {
   ApprovalBar,
   chatReducer,
+  historyMessages,
   initialChatState,
   MessageList,
   useChatEvents,
@@ -40,12 +41,7 @@ export function sessionOrigin(sessionKey: string): "tui" | "app" | "web" | "othe
 }
 
 function toMessages(record: SessionRecord): ChatMessage[] {
-  return record.messages.map((m, i) => ({
-    id: `resumed-${i}`,
-    role: (m.role === "user" || m.role === "assistant" || m.role === "tool" ? m.role : "system") as ChatMessage["role"],
-    text: m.content,
-    timestamp: m.timestamp ?? Date.now(),
-  }));
+  return historyMessages(record.messages);
 }
 
 export function ChatPage() {

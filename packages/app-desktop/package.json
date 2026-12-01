@@ -54,6 +54,7 @@
     "@yggdrasil/context-memory-db": "workspace:*",
     "@yggdrasil/context-runtime": "workspace:*",
     "@yggdrasil/git-worktrees": "workspace:*",
+    "@yggdrasil/harness-claude-code": "workspace:*",
     "@yggdrasil/harness-llm": "workspace:*",
     "@yggdrasil/harness-runtime": "workspace:*",
     "@yggdrasil/provider-anthropic": "workspace:*",

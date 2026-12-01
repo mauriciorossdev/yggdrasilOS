@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useReducer } from "react";
 import type { useGateway } from "@yggdrasil/client-web";
-import { chatReducer, initialChatState, onAgentsChanged, useChatEvents } from "@yggdrasil/ui-kit";
+import { chatReducer, getLanguage, historyMessages, initialChatState, onAgentsChanged, useChatEvents } from "@yggdrasil/ui-kit";
 import { t as tStatic, type useI18n } from "../i18n/index.js";
-import type { AgentInfo, ApprovalMode, ChatSendResult, ProviderInfo, SessionInfo, SessionRecord } from "../types.js";
+import type { AgentInfo, ApprovalMode, ChatSendResult, EngineInfo, ProviderInfo, SessionInfo, SessionRecord } from "../types.js";
 import type { useAttachments } from "./useAttachments.js";
 
 const CHANNEL_ID = "desktop";
@@ -36,12 +36,13 @@ export function useChatSession({ call, onEvent, t, attachments }: Params) {
     (async () => {
       try {
         const [agentsRes, providersRes] = await Promise.all([
-          call<{ agents: AgentInfo[]; defaultAgent: string }>("agents.list"),
+          call<{ agents: AgentInfo[]; defaultAgent: string; engines?: EngineInfo[] }>("agents.list"),
           call<{ providers: ProviderInfo[] }>("providers.list"),
           refreshSessions(),
         ]);
         dispatch({ type: "SET_AGENTS", agents: agentsRes.agents, defaultAgent: agentsRes.defaultAgent });
         dispatch({ type: "SET_PROVIDERS", providers: providersRes.providers ?? [] });
+        dispatch({ type: "SET_ENGINES", engines: agentsRes.engines ?? [] });
         const sessionKey = newSessionKey();
         dispatch({ type: "SET_SESSION_KEY", sessionKey });
         try {
@@ -63,6 +64,8 @@ export function useChatSession({ call, onEvent, t, attachments }: Params) {
     async (text: string) => {
       if (!state.sessionKey) return;
       dispatch({ type: "ADD_USER_MESSAGE", text });
+      // The first message sent to an engine ties the conversation to it.
+      if (state.engines.some((e) => e.id === state.activeAgentId)) dispatch({ type: "SET_SESSION_ENGINE", engine: state.activeAgentId });
 
       let outgoing = text;
       const pendingAttachments = attachedFiles;
@@ -81,6 +84,8 @@ export function useChatSession({ call, onEvent, t, attachments }: Params) {
             agentId: state.activeAgentId ?? undefined,
             provider: state.modelOverride?.provider,
             model: state.modelOverride?.model,
+            // Engines word their own messages in the app's language.
+            metadata: { uiLanguage: getLanguage() },
             channelId: CHANNEL_ID,
             accountId: ACCOUNT_ID,
             senderId: "user",
@@ -107,7 +112,7 @@ export function useChatSession({ call, onEvent, t, attachments }: Params) {
         }
       }
     },
-    [call, t, state.sessionKey, state.activeAgentId, state.modelOverride, refreshSessions, attachedFiles, resolveAttachments],
+    [call, t, state.sessionKey, state.activeAgentId, state.engines, state.modelOverride, refreshSessions, attachedFiles, resolveAttachments],
   );
 
   const setMode = useCallback(
@@ -143,22 +148,19 @@ export function useChatSession({ call, onEvent, t, attachments }: Params) {
 
   const selectSession = useCallback(
     async (sessionKey: string) => {
-      const res = await call<{ session: SessionRecord | null }>("sessions.get", { sessionKey });
+      const res = await call<{ session: SessionRecord | null; engine?: string }>("sessions.get", { sessionKey });
       if (!res.session) return;
       dispatch({
         type: "LOAD_SESSION",
         sessionKey,
-        messages: res.session.messages.map((m, i) => ({
-          id: `resumed-${i}`,
-          role: (m.role === "user" || m.role === "assistant" || m.role === "tool" ? m.role : "system") as
-            | "user"
-            | "assistant"
-            | "tool"
-            | "system",
-          text: m.content,
-          timestamp: m.timestamp ?? Date.now(),
-        })),
+        messages: historyMessages(res.session.messages),
       });
+      if (res.engine) {
+        dispatch({ type: "SET_SESSION_ENGINE", engine: res.engine });
+      } else if (res.session.messages.length > 0 && state.engines.some((e) => e.id === state.activeAgentId) && state.defaultAgent) {
+        // A conversation started with an agent: an engine can't take it over.
+        dispatch({ type: "SET_ACTIVE_AGENT", agentId: state.defaultAgent });
+      }
       try {
         const { mode } = await call<{ mode: ApprovalMode }>("tools.approvalMode", { sessionKey });
         dispatch({ type: "SET_MODE", mode });
@@ -166,7 +168,7 @@ export function useChatSession({ call, onEvent, t, attachments }: Params) {
         // non-fatal — keep whatever mode was already shown
       }
     },
-    [call],
+    [call, state.engines, state.activeAgentId, state.defaultAgent],
   );
 
   const newChat = useCallback(() => {

@@ -33,6 +33,7 @@
   },
   "devDependencies": {
     "@types/ws": "^8.18.2",
+    "@yggdrasil/harness-claude-code": "workspace:*",
     "@yggdrasil/harness-llm": "workspace:*"
   },
   "files": [
