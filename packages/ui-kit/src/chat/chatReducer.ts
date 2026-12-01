@@ -183,6 +183,12 @@ export function chatReducer(state: ChatState, action: ChatAction): ChatState {
       };
 
     case "TOOL_APPROVAL_RESOLVED": {
+      const { requestId, sessionKey } = action.payload;
+      // Whatever conversation is on screen, a bar for this request has nothing left to ask. Another
+      // request's bar stays.
+      const pendingApproval = state.pendingApproval?.requestId === requestId ? null : state.pendingApproval;
+      // The note belongs only to the conversation that asked.
+      if (sessionKey && sessionKey !== state.sessionKey) return pendingApproval === state.pendingApproval ? state : { ...state, pendingApproval };
       // The gateway resolves this on its own after a timeout (see
       // APPROVAL_TIMEOUT_MS in gateway/methods.ts) as well as on an explicit
       // click — without a message here, a timed-out approval just silently
@@ -190,7 +196,7 @@ export function chatReducer(state: ChatState, action: ChatAction): ChatState {
       const text = t(action.payload.approved ? "chat.reducer.approved" : "chat.reducer.denied", { tool: action.payload.toolName });
       return {
         ...state,
-        pendingApproval: null,
+        pendingApproval,
         messages: [
           ...state.messages,
           {

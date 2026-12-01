@@ -59,7 +59,8 @@ export function useChatEvents(
         }
         case "tool.approval.resolved": {
           const p = ev.payload as ToolApprovalResolvedPayload;
-          if (matchesSession(p)) dispatch({ type: "TOOL_APPROVAL_RESOLVED", payload: p });
+          // Not filtered by session: the bar may still be up after switching conversations (the reducer sorts it out).
+          dispatch({ type: "TOOL_APPROVAL_RESOLVED", payload: p });
           break;
         }
         case "tools.approvalMode.changed": {
