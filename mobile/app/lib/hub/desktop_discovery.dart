@@ -91,7 +91,7 @@ Future<String?> firstReachable(HubDesktop desktop, HubProject project, {String? 
 }
 
 /// Creates (or updates) the profile for [project] on [desktop] pointing at
-/// [baseUrl] and points Proyectos (Ajustes → Gateway) at the same computer.
+/// [baseUrl] and makes Proyectos use that same connection.
 /// With [switchChat] it also becomes the chat's active profile; without it
 /// (picked from Proyectos) the chat stays where it was, unless nothing was active.
 Future<ConnectionProfile> saveDesktopProfile(HubDesktop desktop, HubProject project, String baseUrl, {bool switchChat = true}) async {
@@ -111,7 +111,7 @@ Future<ConnectionProfile> saveDesktopProfile(HubDesktop desktop, HubProject proj
     ..apiKey = desktop.gatewayKey;
   await ProfileStore.upsert(profile);
   if (switchChat || await ProfileStore.getActiveId() == null) await ProfileStore.setActiveId(profile.id);
-  await GatewaySettingsStore.useComputer(baseUrl, desktop.gatewayKey);
+  await GatewaySettingsStore.use(profile.id);
   return profile;
 }
 
@@ -129,7 +129,6 @@ Future<bool> refreshHubProfile(ConnectionProfile profile, {Prober probe = probeG
       if (p.id != profile.hubProjectId) continue;
       final url = await firstReachable(d, p, hubUrl: hub.url, probe: probe);
       if (url == null || (url == profile.baseUrl && d.gatewayKey == profile.apiKey)) return false;
-      await GatewaySettingsStore.followMove(profile.baseUrl, url, d.gatewayKey);
       profile
         ..baseUrl = url
         ..apiKey = d.gatewayKey;

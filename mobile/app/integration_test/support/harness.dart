@@ -64,8 +64,8 @@ Future<void> resetApp() async {
 }
 
 /// A fresh install that was pointed at the QA gateway: the chat's active
-/// connection profile plus Ajustes > Gateway (Proyectos), which the app keeps
-/// as a separate setting.
+/// connection profile, and the same connection chosen for Proyectos (Ajustes >
+/// Proyectos usa…), which the app keeps as a separate setting.
 Future<void> seedQaGateway({String? url, String? apiKey, String locale = 'es'}) async {
   await resetApp();
   final profile = ConnectionProfile(
@@ -77,7 +77,7 @@ Future<void> seedQaGateway({String? url, String? apiKey, String locale = 'es'}) 
   );
   await ProfileStore.upsert(profile);
   await ProfileStore.setActiveId(profile.id);
-  await GatewaySettingsStore.save(GatewaySettings(enabled: true, baseUrl: url ?? E2E.gatewayUrl, apiKey: apiKey ?? E2E.apiKey));
+  await GatewaySettingsStore.use(profile.id);
   await LocaleStore.set(locale);
   AppStrings.current = locale;
 }

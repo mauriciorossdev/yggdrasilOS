@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 
-import '../gateway/gateway_settings.dart';
 import '../l10n/app_strings.dart';
 import '../ui/ygg_secret_field.dart';
 import 'connection_profile.dart';
@@ -69,14 +68,6 @@ class _ProfileEditorScreenState extends State<ProfileEditorScreen> {
           : null,
     );
     await ProfileStore.upsert(profile);
-    // Proyectos keeps its own copy of the address and key: move it along, so no
-    // outdated key stays behind.
-    final old = widget.existing;
-    if (old != null && profile.baseUrl != null && (old.baseUrl != profile.baseUrl || old.apiKey != profile.apiKey)) {
-      if (await GatewaySettingsStore.saved() != null) {
-        await GatewaySettingsStore.followMove(old.baseUrl, profile.baseUrl!, profile.apiKey);
-      }
-    }
     if (!mounted) return;
     Navigator.pop(context, true);
   }

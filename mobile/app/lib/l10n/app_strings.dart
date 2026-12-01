@@ -473,7 +473,6 @@ class AppStrings {
     'settings.connectorsRow': {'es': 'Conectores', 'en': 'Connectors'},
     'settings.capabilitiesRow': {'es': 'Capacidades', 'en': 'Capabilities'},
     'settings.capabilitiesSubtitle': {'es': '{enabled} de {total} activas', 'en': '{enabled} of {total} active'},
-    'settings.gateway': {'es': 'Gateway', 'en': 'Gateway'},
     'settings.host': {'es': 'Host', 'en': 'Host'},
 
     // ---- always-on Claude chat on a remote host, e.g. a Raspberry Pi (pi/) ----
@@ -527,12 +526,23 @@ class AppStrings {
     },
     'pi.statsContext': {'es': 'Contexto (última llamada)', 'en': 'Context (last call)'},
 
-    // ---- gateway settings (independent of the active chat profile) ----
-    'gateway.enableLabel': {'es': 'Activar Gateway', 'en': 'Enable Gateway'},
-    'gateway.enableSubtitle': {
-      'es': 'Usado para funciones que manejan cosas en la computadora, como Proyectos.',
-      'en': 'Used for features that manage things on the computer, like Projects.',
+    // ---- Proyectos' connection (independent of the connection the chat uses) ----
+    'projectsUses.title': {'es': 'Proyectos usa…', 'en': 'Projects uses…'},
+    'projectsUses.subtitle': {
+      'es': 'La conexión con la que Proyectos maneja tu computadora. Se elige aparte de la del chat.',
+      'en': 'The connection Projects uses to manage your computer. Chosen apart from the chat\'s.',
     },
+    'projectsUses.none': {'es': 'Ninguna (Proyectos apagado)', 'en': 'None (Projects off)'},
+    'projectsUses.empty': {
+      'es': 'Aún no hay conexiones a un computador. Agrégala o escanea el QR de tu computadora.',
+      'en': 'No connection to a computer yet. Add one or scan your computer\'s QR.',
+    },
+    'projectsUses.missing': {
+      'es': 'La conexión que usaba Proyectos ya no existe. Elige otra.',
+      'en': 'The connection Projects used no longer exists. Choose another.',
+    },
+    'projectsUses.manage': {'es': 'Ver o agregar conexiones', 'en': 'See or add connections'},
+    'projectsUses.off': {'es': 'Apagado', 'en': 'Off'},
 
     // ---- local companion settings (Termux, independent of gateway/chat) ----
     'settings.localCompanion': {'es': 'Terminal Local', 'en': 'Local Terminal'},

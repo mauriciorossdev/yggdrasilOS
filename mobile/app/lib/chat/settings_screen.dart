@@ -16,7 +16,8 @@ import '../services/user_name_store.dart';
 import '../services/yggdrasil_client.dart';
 import '../theme/ygg_theme.dart';
 import '../ui/ui.dart';
-import '../gateway/gateway_settings_screen.dart';
+import '../gateway/gateway_settings.dart';
+import '../gateway/projects_connection_screen.dart';
 import '../pi/pi_settings_screen.dart';
 import '../local_projects/local_companion_settings_screen.dart';
 import '../standalone/persona.dart';
@@ -55,12 +56,14 @@ class _SettingsScreenState extends State<SettingsScreen> {
   String _voiceLabel = '';
   int _enabledCapabilitiesCount = 0;
   bool _loading = true;
+  String? _projectsUses;
   HubLink? _hub;
 
   @override
   void initState() {
     super.initState();
     _load();
+    _loadProjectsUses();
   }
 
   Future<void> _load() async {
@@ -85,6 +88,12 @@ class _SettingsScreenState extends State<SettingsScreen> {
 
   String _voiceEngineLabel(TtsSettings tts) =>
       tts.effectiveEngine == TtsEngine.replicate ? 'Replicate' : AppStrings.t('voice.settings.system');
+
+  Future<void> _loadProjectsUses() async {
+    final settings = await GatewaySettingsStore.load();
+    if (!mounted) return;
+    setState(() => _projectsUses = settings.enabled && settings.connection != null ? settings.connection!.name : AppStrings.t('projectsUses.off'));
+  }
 
   Future<void> _loadVoiceLabel() async {
     final tts = await TtsSettingsStore.load();
@@ -343,8 +352,12 @@ class _SettingsScreenState extends State<SettingsScreen> {
           YggListGroup(
             children: [
               YggListRow(
-                title: AppStrings.t('settings.gateway'),
-                onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const GatewaySettingsScreen())),
+                title: AppStrings.t('projectsUses.title'),
+                value: _projectsUses,
+                onTap: () async {
+                  await Navigator.push(context, MaterialPageRoute(builder: (_) => const ProjectsConnectionScreen()));
+                  await _loadProjectsUses();
+                },
               ),
               YggListRow(
                 title: AppStrings.t('settings.host'),

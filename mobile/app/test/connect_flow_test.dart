@@ -92,12 +92,11 @@ void main() {
       expect((await GatewaySettingsStore.load()).baseUrl, 'http://192.168.1.20:51234');
     });
 
-    test('a new port moves Proyectos only if it pointed at the old one', () async {
-      await GatewaySettingsStore.useComputer('http://192.168.1.20:51234', 'k');
-      await GatewaySettingsStore.followMove('http://192.168.1.20:51234', 'http://192.168.1.20:60000', 'k');
-      expect((await GatewaySettingsStore.load()).baseUrl, 'http://192.168.1.20:60000');
-
-      await GatewaySettingsStore.followMove('http://192.168.1.99:1', 'http://192.168.1.99:2', 'k');
+    test('a new address reaches Proyectos through the connection, with no second copy to move', () async {
+      final desk = _desk();
+      final profile = await saveDesktopProfile(desk, desk.projects.first, 'http://192.168.1.20:51234');
+      profile.baseUrl = 'http://192.168.1.20:60000';
+      await ProfileStore.upsert(profile);
       expect((await GatewaySettingsStore.load()).baseUrl, 'http://192.168.1.20:60000');
     });
   });
