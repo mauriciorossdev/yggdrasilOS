@@ -272,6 +272,9 @@ const DEVICE_TOOL_RISK_LEVELS: Record<string, ToolRiskLevel> = {
   phone_launch_intent: "destructive",
 };
 
+// Read the user's private data: Auto asks before them, as it does before anything that changes something.
+const PRIVATE_DEVICE_TOOLS = new Set(["phone_get_location", "phone_search_contacts", "phone_read_calendar", "phone_clipboard_get"]);
+
 /** Exported for extensions/service-workflows's `phone.tool` node — the grant preflight needs the same risk table chat's device tools already use, not a second copy of it. */
 export function deviceToolRiskLevel(name: string): ToolRiskLevel {
   return DEVICE_TOOL_RISK_LEVELS[name] ?? "destructive";
@@ -295,6 +298,7 @@ function buildDeviceToolDefinitions(sessionKey: string): AgentToolDefinition[] {
     description: decl.description,
     parameters: decl.parameters,
     riskLevel: deviceToolRiskLevel(decl.name),
+    asksInAuto: PRIVATE_DEVICE_TOOLS.has(decl.name),
     kind: decl.kind,
     execute: async (toolCtx, args) => {
       if (!toolCtx.events) {

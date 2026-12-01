@@ -82,12 +82,11 @@ Rellena un input o textarea. **Requiere aprobación del usuario** (riskLevel: mo
 | `browser_navigate` | safe | No |
 | `browser_screenshot` | safe | No |
 | `browser_extract` | safe | No |
-| `browser_click` | moderate | Según `harness.toolApproval` |
-| `browser_fill` | moderate | Según `harness.toolApproval` |
+| `browser_navigate` | moderate | Pregunta en Manual; en Auto no |
+| `browser_click` | destructive | Pregunta en Manual y en Auto |
+| `browser_fill` | destructive | Pregunta en Manual y en Auto |
 
-La política de aprobación se configura en `harness.toolApproval`:
-- `"destructive-only"` (default) — click/fill NO piden aprobación (solo `destructive`)
-- `"always"` — todos piden aprobación
+El modo de aprobación («Manual», «Auto», «Plan», «Restringido», «Yolo») se elige en el chat. Los canales y las tareas programadas no tienen a quién preguntar: sus herramientas que piden permiso se rechazan, salvo que el proyecto ponga `harness.toolApproval: "never"`.
 
 ## Sesiones
 

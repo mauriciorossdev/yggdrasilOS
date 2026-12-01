@@ -26,7 +26,7 @@ afterAll(async () => {
 });
 
 /** Runs one call of a real tool and says whether the user was asked, and whether it ran. */
-async function call(mode: ApprovalMode, def: typeof readFileTool, args: Record<string, unknown>) {
+async function call(mode: ApprovalMode, def: typeof readFileTool, args: Record<string, unknown>, withApprover = true) {
   let asked = false;
   let ran = false;
   let turns = 0;
@@ -52,10 +52,12 @@ async function call(mode: ApprovalMode, def: typeof readFileTool, args: Record<s
       ran = true;
       return "ok";
     },
-    approveTool: async () => {
-      asked = true;
-      return false;
-    },
+    approveTool: withApprover
+      ? async () => {
+          asked = true;
+          return false;
+        }
+      : undefined,
   });
   return { asked, ran };
 }
@@ -72,6 +74,11 @@ describe("approval of real tools", () => {
 
   it("asks before writing in Auto too", async () => {
     expect(await call("auto-safe", writeFileTool, { path: join(project, "new.txt"), content: "x" })).toEqual({ asked: true, ran: false });
+  });
+
+  it("refuses, instead of running, when nobody can be asked", async () => {
+    expect(await call("auto", writeFileTool, { path: join(project, "new.txt"), content: "x" }, false)).toEqual({ asked: false, ran: false });
+    expect(await call("yolo", writeFileTool, { path: join(project, "new.txt"), content: "x" }, false)).toEqual({ asked: false, ran: true });
   });
 
   it("keeps the risk information through the registry", () => {

@@ -6,6 +6,7 @@ import { DEFAULT_CONFIG, mergeConfig } from "@yggdrasil/config";
 import { registerHarness, registerProvider, resetRegistryForTest } from "@yggdrasil/kernel";
 import { registerBuiltinHarnesses } from "@yggdrasil/harness-runtime";
 import { runChannelTurn } from "@yggdrasil/pipeline";
+import { defaultApprover } from "./turn-kernel.js";
 import { SessionStore, resetSessionStoreForTest, initSessionStore } from "@yggdrasil/sessions";
 
 describe("pipeline", () => {
@@ -282,5 +283,14 @@ describe("pipeline", () => {
 
     expect(result.harnessId).toBe("agent-pinned-fallback-harness");
     expect(result.replyText).toBe("still no provider");
+  });
+});
+
+describe("defaultApprover", () => {
+  it("answers nothing unless the project turned approvals off", async () => {
+    expect(defaultApprover(DEFAULT_CONFIG)).toBeUndefined();
+    expect(defaultApprover(mergeConfig(DEFAULT_CONFIG, { harness: { toolApproval: "always" } }))).toBeUndefined();
+    const never = defaultApprover(mergeConfig(DEFAULT_CONFIG, { harness: { toolApproval: "never" } }));
+    expect(await never?.({ sessionKey: "s", toolName: "run_command", args: {} })).toBe(true);
   });
 });

@@ -70,6 +70,7 @@ export function createLlmHarness(options?: { config?: YggdrasilConfig }): AgentH
           workspaceRoot: params.workspaceRoot,
           metadata: params.metadata,
           events: params.events,
+          approval: { approveTool: params.approveTool, mode: params.approvalMode },
         };
         // Per-agent tool allowlist (AgentConfig.tools.allow): filters what the
         // model is shown, and executeTool below refuses anything outside it

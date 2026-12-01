@@ -384,6 +384,15 @@ function resolveAdmission(
   return "dispatch";
 }
 
+/**
+ * What answers permission requests when the caller has no one to ask (a channel, a scheduled job):
+ * nothing, so they are refused — unless the project says `harness.toolApproval: "never"`, which is
+ * the explicit way to run without approvals.
+ */
+export function defaultApprover(config: RunChannelTurnParams["config"]): ToolApprovalHandler | undefined {
+  return config.harness?.toolApproval === "never" ? async () => true : undefined;
+}
+
 export async function runChannelTurn(params: RunChannelTurnParams): Promise<RunChannelTurnResult> {
   const admission = resolveAdmission(params.admission, params.message);
 
@@ -400,7 +409,7 @@ export async function runChannelTurn(params: RunChannelTurnParams): Promise<RunC
     workspaceRoot: params.workspaceRoot,
     sessionStore: params.sessionStore,
     onBlock: params.onDelta ?? params.onBlock,
-    approveTool: params.approveTool,
+    approveTool: params.approveTool ?? defaultApprover(params.config),
     events: params.events,
     approvalMode: params.approvalMode,
     signal: params.signal,

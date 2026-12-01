@@ -19,6 +19,11 @@ describe("approvalDecision", () => {
     });
   }
 
+  it("Auto also asks before tools that read private data", () => {
+    expect(approvalDecision("auto-safe", "moderate", false, true)).toBe("ask");
+    expect(approvalDecision("yolo", "moderate", false, true)).toBe("run");
+  });
+
   it("plan still reads outside the project, and only reads", () => {
     expect(approvalDecision("plan", "moderate", true)).toBe("run");
     expect(approvalDecision("plan", "destructive", true)).toBe("auto-deny");
