@@ -65,7 +65,7 @@ export const sheetWriteRangeTool = defineTool({
     "Writes cells into the spreadsheet the user has open, live: the change appears on screen right away and is saved to the file. " +
     "`values` is a rectangular 2D array (rows of cells) written with its top-left cell at the start of `range`. A cell is a string, number, boolean or null (clears the cell); " +
     "a string starting with \"=\" is a formula, e.g. \"=SUM(B2:B4)\". At most 5000 cells per call.",
-  riskLevel: "moderate",
+  riskLevel: "destructive",
   parameters: {
     type: "object",
     properties: {
@@ -131,7 +131,7 @@ export const docWriteTool = defineTool({
     "Edits the Word document the user has open, live: the change appears on screen and is saved to the file. Content is Markdown (# headings, **bold**, *italic*, lists, tables, [links](url)). " +
     "`mode`: \"replace\" the whole document, \"append\" at the end, \"prepend\" at the start, \"insert_after\" block `index`, \"replace_block\" block `index`, or \"delete_block\" block `index` (no markdown needed). " +
     "Block numbers come from doc_read and start at 0. To change one paragraph, prefer replace_block over replacing everything.",
-  riskLevel: "moderate",
+  riskLevel: "destructive",
   parameters: {
     type: "object",
     properties: {
@@ -150,7 +150,7 @@ export const docWriteTool = defineTool({
 export const docFindReplaceTool = defineTool({
   name: "doc_find_replace",
   description: "Replaces text in the Word document the user has open, live. Matches within a single formatted stretch of text. By default replaces every occurrence; set all=false for the first only. Returns how many were replaced.",
-  riskLevel: "moderate",
+  riskLevel: "destructive",
   parameters: {
     type: "object",
     properties: {
@@ -220,7 +220,7 @@ export const deckWriteTool = defineTool({
     "Edits the presentation the user has open, live: the change appears on screen and is saved to the file. " +
     "`mode`: \"replace\" the whole deck, \"append\" slides at the end, \"insert_after\" slide `index`, \"replace_slide\" slide `index` (markdown holds one or more slides), or \"delete_slide\" slide `index` (no markdown needed). " +
     `Slide numbers come from deck_read and start at 0. ${DECK_FORMAT}`,
-  riskLevel: "moderate",
+  riskLevel: "destructive",
   parameters: {
     type: "object",
     properties: {

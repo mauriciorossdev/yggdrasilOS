@@ -105,6 +105,7 @@ export function createLlmHarness(options?: { config?: YggdrasilConfig }): AgentH
           },
           approveTool: params.approveTool,
           approvalMode: params.approvalMode,
+          workspaceRoot: params.workspaceRoot,
           signal: params.signal,
           onProviderRetry: (info) => {
             void params.events?.emit("provider.retry", { sessionKey: params.sessionKey, ...info });

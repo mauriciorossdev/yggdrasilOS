@@ -256,7 +256,7 @@ async function probeGateway(host: string, port: number): Promise<boolean> {
   }
 }
 
-const TUI_MODES = ["auto", "plan", "restrict", "yolo"] as const;
+const TUI_MODES = ["auto", "auto-safe", "plan", "restrict", "yolo"] as const;
 
 async function cmdTui(args: string[]): Promise<void> {
   if (args.includes("--legacy")) {

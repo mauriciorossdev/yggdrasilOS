@@ -101,6 +101,12 @@ describe("Claude Code engine", () => {
     expect(events.find((e) => e.name === "tool.execute")?.payload).toMatchObject({ status: "ok" });
   });
 
+  it("auto still asks before a command", async () => {
+    const { run, asked } = setup();
+    await run("tool", { approvalMode: "auto-safe" });
+    expect(asked.length).toBeGreaterThan(1);
+  });
+
   it("builds a section per subagent, nested ones inside, and says which one asks", async () => {
     const { run, asked, events } = setup();
     const result = await run("agent");
@@ -204,6 +210,18 @@ describe("how claude is started", () => {
   it("never passes the gateway's secrets or an API key", () => {
     const env = claudeEnv({ PATH: "/bin", HOME: "/h", ANTHROPIC_API_KEY: "a", YGGDRASIL_API_KEY: "b", YGGDRASIL_PANE_CONTROL_TOKEN: "c" });
     expect(Object.keys(env).sort()).toEqual(["HOME", "PATH"]);
+  });
+
+  it("loads the user's own settings and MCP servers only when asked", () => {
+    const own = claudeArgs({ mcpConfig: "m", mode: "auto" });
+    expect(own).toContain("--strict-mcp-config");
+    expect(own[own.indexOf("--setting-sources") + 1]).toBe("project");
+
+    const asTerminal = claudeArgs({ mcpConfig: "m", mode: "auto", userSettings: true });
+    expect(asTerminal).not.toContain("--strict-mcp-config");
+    expect(asTerminal[asTerminal.indexOf("--setting-sources") + 1]).toBe("user,project,local");
+    // Our approver stays either way.
+    expect(asTerminal).toContain("--permission-prompt-tool");
   });
 
   it("maps the chat's modes and ignores a model that looks like a flag", () => {

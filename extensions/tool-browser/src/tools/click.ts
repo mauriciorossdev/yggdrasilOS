@@ -4,7 +4,7 @@ import { getPage } from "../browser-pool.js";
 export const clickTool = defineTool({
   name: "browser_click",
   description: "Click an element on the current page by CSS selector.",
-  riskLevel: "moderate",
+  riskLevel: "destructive",
   parameters: {
     type: "object",
     properties: {

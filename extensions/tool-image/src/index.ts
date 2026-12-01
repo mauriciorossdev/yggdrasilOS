@@ -1,5 +1,5 @@
 import { definePlugin } from "@yggdrasil/sdk";
-import { defineTool } from "@yggdrasil/tools-sdk";
+import { defineTool, pathRisk } from "@yggdrasil/tools-sdk";
 import { readFile } from "node:fs/promises";
 import { resolve, extname } from "node:path";
 
@@ -14,6 +14,8 @@ const MIME: Record<string, string> = {
 
 const imageViewTool = defineTool({
   name: "image_view",
+  readOnly: true,
+  assessRisk: (args, context) => pathRisk(String(args.path ?? ""), process.cwd(), context?.workspaceRoot ?? process.cwd()),
   description:
     "Load a local image file and show it to the model. " +
     "Requires a vision-capable model (e.g. gpt-4o, claude-3-opus). " +
@@ -41,6 +43,8 @@ const imageViewTool = defineTool({
 
 const imageViewUrlTool = defineTool({
   name: "image_view_url",
+  riskLevel: "moderate",
+  readOnly: true,
   description:
     "Fetch an image from a URL and show it to the model. " +
     "Requires a vision-capable model (e.g. gpt-4o, claude-3-opus).",

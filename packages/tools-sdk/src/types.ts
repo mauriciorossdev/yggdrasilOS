@@ -32,7 +32,12 @@ export type ToolParameterSchema = {
 
 export type ToolRiskLevel = "safe" | "moderate" | "destructive";
 
-export type ApprovalMode = "auto" | "plan" | "restrict" | "yolo";
+/**
+ * `auto` is shown as "Manual": it asks before anything moderate or destructive. It keeps its name
+ * on the wire because older clients and saved configs send it. `auto-safe` is shown as "Auto" and
+ * only asks before destructive calls.
+ */
+export type ApprovalMode = "auto" | "auto-safe" | "plan" | "restrict" | "yolo";
 
 export type AgentToolDefinition = {
   name: string;
@@ -48,7 +53,9 @@ export type AgentToolDefinition = {
    * Must fail closed: an ambiguous/unrecognized invocation should return
    * "destructive", not "safe".
    */
-  assessRisk?: (args: Record<string, unknown>) => ToolRiskLevel;
+  assessRisk?: (args: Record<string, unknown>, context?: { workspaceRoot?: string }) => ToolRiskLevel;
+  /** Only reads: Plan mode runs it even when this call would otherwise need approval. */
+  readOnly?: boolean;
   execute(ctx: ToolContext, args: Record<string, unknown>): Promise<unknown>;
   /**
    * Set only for tools backed by a remote device connection (gateway

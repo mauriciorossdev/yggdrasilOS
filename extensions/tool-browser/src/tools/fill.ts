@@ -4,7 +4,7 @@ import { getPage } from "../browser-pool.js";
 export const fillTool = defineTool({
   name: "browser_fill",
   description: "Fill a text input or textarea on the current page.",
-  riskLevel: "moderate",
+  riskLevel: "destructive",
   parameters: {
     type: "object",
     properties: {

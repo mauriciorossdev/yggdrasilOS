@@ -92,7 +92,7 @@ export const invokeCliTool = defineTool({
     },
     required: ["cli", "task"],
   },
-  riskLevel: "moderate",
+  riskLevel: "destructive",
   async execute(ctx, rawArgs) {
     const cli = rawArgs.cli as DelegateCli;
     const task = String(rawArgs.task ?? "").trim();

@@ -6,3 +6,4 @@ export {
   type ToolParameterSchema,
   type ToolRiskLevel,
 } from "./types.js";
+export { pathRisk } from "./path-risk.js";

@@ -30,7 +30,7 @@ import { SlashAutocomplete, getSlashSuggestions } from "./SlashAutocomplete.js";
 import type { ChatMessage } from "../state/store.js";
 import { runLocalCommand } from "../shell/run-local-command.js";
 
-const MODE_ORDER: ApprovalMode[] = ["auto", "plan", "restrict", "yolo"];
+const MODE_ORDER: ApprovalMode[] = ["auto", "auto-safe", "plan", "restrict", "yolo"];
 
 type Props = {
   gatewayUrl: string;

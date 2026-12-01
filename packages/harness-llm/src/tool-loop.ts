@@ -10,7 +10,7 @@ import type {
   ContentPart,
 } from "@yggdrasil/sdk";
 import type { HarnessAttemptResult } from "@yggdrasil/sdk";
-import type { AgentToolDefinition, ApprovalMode } from "@yggdrasil/tools-sdk";
+import type { AgentToolDefinition, ApprovalMode, ToolRiskLevel } from "@yggdrasil/tools-sdk";
 import {
   callSignature,
   looksUnfinished,
@@ -59,6 +59,8 @@ export type ToolLoopOptions = {
   parallelToolCalls?: boolean;
   onDelta?: (text: string) => void;
   executeTool: (name: string, args: Record<string, unknown>) => Promise<unknown>;
+  /** The project's folder, for tools whose risk depends on where they point. */
+  workspaceRoot?: string;
   approveTool?: ToolApprovalHandler;
   getToolDefinition?: (name: string) => AgentToolDefinition | undefined;
   onToolExecute?: (event: ToolExecuteEvent) => void;
@@ -198,6 +200,21 @@ type ToolCallResult = {
   imagePart?: ContentPart[];
 };
 
+export function approvalDecision(mode: ApprovalMode, level: ToolRiskLevel, readOnly = false): "run" | "ask" | "auto-deny" {
+  switch (mode) {
+    case "yolo":
+      return "run";
+    case "restrict":
+      return "ask";
+    case "plan":
+      return level === "safe" || (readOnly && level === "moderate") ? "run" : "auto-deny";
+    case "auto-safe":
+      return level === "destructive" ? "ask" : "run";
+    default:
+      return level === "safe" ? "run" : "ask"; // "auto", shown as Manual
+  }
+}
+
 async function executeOneToolCall(
   call: ChatToolCall,
   options: ToolLoopOptions,
@@ -216,27 +233,18 @@ async function executeOneToolCall(
     const def = options.getToolDefinition?.(call.name);
     // A tool with assessRisk owns its risk decision entirely, based on the
     // actual call args (e.g. shell_exec allowlisting specific safe commands).
-    // Tools without it keep the static riskLevel/requiresApproval check.
-    const risky = def?.assessRisk
-      ? def.assessRisk(args) !== "safe"
-      : def?.requiresApproval === true || def?.riskLevel === "moderate" || def?.riskLevel === "destructive";
-
-    const mode = options.approvalMode ?? "auto";
-    const decision: "run" | "ask" | "auto-deny" =
-      mode === "yolo"
-        ? "run"
-        : mode === "restrict"
-          ? "ask"
-          : mode === "plan"
-            ? risky
-              ? "auto-deny"
-              : "run"
-            : risky
-              ? "ask"
-              : "run"; // auto
+    // Tools without it keep the static riskLevel; `requiresApproval` with no
+    // level counts as destructive.
+    const level: ToolRiskLevel = def?.assessRisk
+      ? def.assessRisk(args, { workspaceRoot: options.workspaceRoot })
+      : def?.requiresApproval === true && (!def.riskLevel || def.riskLevel === "safe")
+        ? "destructive"
+        : (def?.riskLevel ?? "safe");
+    const decision = approvalDecision(options.approvalMode ?? "auto", level, def?.readOnly === true);
+    const riskLevel = def?.assessRisk ? level : def?.riskLevel;
 
     if (decision === "auto-deny") {
-      content = `Error: tool execution blocked — plan mode is read-only investigation; "${call.name}" would require approval (risk: ${def?.riskLevel ?? "unknown"}). Investigate further and present a plan instead of attempting to act.`;
+      content = `Error: tool execution blocked — plan mode is read-only investigation; "${call.name}" would require approval (risk: ${riskLevel ?? "unknown"}). Investigate further and present a plan instead of attempting to act.`;
       options.onToolExecute?.({ name: call.name, durationMs: Date.now() - started, ok: false, args, error: content });
       return { call, content };
     }
@@ -247,7 +255,7 @@ async function executeOneToolCall(
           sessionKey,
           toolName: call.name,
           args,
-          riskLevel: def?.riskLevel,
+          riskLevel,
         }),
         options.signal,
       );

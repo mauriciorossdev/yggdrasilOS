@@ -763,8 +763,8 @@ function registerBuiltinMethods(): void {
     const sessionKey = String(params.sessionKey ?? "");
     if (!sessionKey) throw new Error("tools.setApprovalMode: sessionKey required");
     const mode = params.mode;
-    if (mode !== "auto" && mode !== "plan" && mode !== "restrict" && mode !== "yolo") {
-      throw new Error('tools.setApprovalMode: mode must be "auto", "plan", "restrict", or "yolo"');
+    if (mode !== "auto" && mode !== "auto-safe" && mode !== "plan" && mode !== "restrict" && mode !== "yolo") {
+      throw new Error('tools.setApprovalMode: mode must be "auto", "auto-safe", "plan", "restrict", or "yolo"');
     }
     approvalModes.set(sessionKey, mode);
     await ctx.events.emit("tools.approvalMode.changed", { sessionKey, mode });

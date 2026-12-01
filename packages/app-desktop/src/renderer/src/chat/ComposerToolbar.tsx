@@ -107,7 +107,8 @@ export function ComposerToolbar({
         onChange={(e) => onSelectMode(e.target.value as ApprovalMode)}
         title={t("chat.composer.modeTitle")}
       >
-        <option value="auto">{t("chat.composer.modeAuto")}</option>
+        <option value="auto">{t("chat.composer.modeManual")}</option>
+        <option value="auto-safe">{t("chat.composer.modeAuto")}</option>
         <option value="plan">{t("chat.composer.modePlan")}</option>
         <option value="restrict">{t("chat.composer.modeRestrict")}</option>
         <option value="yolo">{t("chat.composer.modeYolo")}</option>

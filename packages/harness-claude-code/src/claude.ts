@@ -24,7 +24,14 @@ export function safeModel(model: string | undefined): string | undefined {
   return model && model !== "default" && /^[A-Za-z0-9][A-Za-z0-9._-]*$/.test(model) ? model : undefined;
 }
 
-export function claudeArgs(options: { mcpConfig: string; mode: ApprovalMode; model?: string; resume?: string }): string[] {
+export function claudeArgs(options: {
+  mcpConfig: string;
+  mode: ApprovalMode;
+  model?: string;
+  resume?: string;
+  /** Behave like the user's own terminal: their settings, CLAUDE.md, hooks and MCP servers. */
+  userSettings?: boolean;
+}): string[] {
   const model = safeModel(options.model);
   return [
     "-p",
@@ -33,9 +40,9 @@ export function claudeArgs(options: { mcpConfig: string; mode: ApprovalMode; mod
     "--verbose",
     "--include-partial-messages",
     "--forward-subagent-text",
-    // Only the project's own settings: the user's personal allow rules would skip Yggdrasil's approvals.
-    "--setting-sources", "project",
-    "--strict-mcp-config",
+    // By default only the project's own settings: the user's personal allow rules would skip
+    // Yggdrasil's approvals, which is why loading them is the user's choice.
+    ...(options.userSettings ? ["--setting-sources", "user,project,local"] : ["--setting-sources", "project", "--strict-mcp-config"]),
     "--mcp-config", options.mcpConfig,
     "--permission-prompt-tool", APPROVE_TOOL,
     // Its answer can't be a yes/no, which is all the approval bar gives.

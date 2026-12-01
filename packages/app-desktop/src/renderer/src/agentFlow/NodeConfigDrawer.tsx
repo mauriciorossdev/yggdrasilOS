@@ -22,7 +22,9 @@ type Props = {
 const EFFORT_5 = ["low", "medium", "high", "xhigh", "max"] as const;
 const EFFORT_3 = ["low", "medium", "high"] as const;
 const OMP_THINKING = ["off", "minimal", "low", "medium", "high", "xhigh", "max", "auto"] as const;
-const YGG_APPROVAL_MODES = ["auto", "plan", "restrict", "yolo"] as const;
+const YGG_APPROVAL_MODES = ["auto", "auto-safe", "plan", "restrict", "yolo"] as const;
+// The saved values keep their names; these are what the chat calls them.
+const YGG_MODE_NAMES: Partial<Record<string, string>> = { auto: "manual", "auto-safe": "auto" };
 const OMP_APPROVAL_MODES = ["always-ask", "write", "yolo"] as const;
 const CLAUDE_PERMISSION_MODES = ["acceptEdits", "auto", "bypassPermissions", "manual", "dontAsk", "plan"] as const;
 
@@ -205,7 +207,7 @@ export function NodeConfigDrawer({
                     <option value="">{t("flow.drawer.default")}</option>
                     {YGG_APPROVAL_MODES.map((v) => (
                       <option key={v} value={v}>
-                        {v}
+                        {YGG_MODE_NAMES[v] ?? v}
                       </option>
                     ))}
                   </select>

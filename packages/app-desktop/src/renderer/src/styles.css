@@ -3520,6 +3520,15 @@ body {
   cursor: pointer;
 }
 
+.engine-own-settings {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  margin-right: auto;
+  margin-left: 8px;
+  cursor: pointer;
+}
+
 .engine-usage {
   display: flex;
   justify-content: space-between;

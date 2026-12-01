@@ -4,8 +4,9 @@ import { theme } from "../render/theme.js";
 import type { TuiState } from "../state/store.js";
 import type { ApprovalMode } from "../client/types.js";
 
-const MODE_STYLE: Record<ApprovalMode, { glyph: string; color: string }> = {
-  auto: { glyph: "◇", color: theme.dim },
+const MODE_STYLE: Record<ApprovalMode, { glyph: string; color: string; label?: string }> = {
+  auto: { glyph: "◇", color: theme.dim, label: "manual" },
+  "auto-safe": { glyph: "◈", color: theme.secondary, label: "auto" },
   plan: { glyph: "◐", color: theme.secondary },
   restrict: { glyph: "◆", color: theme.warning },
   yolo: { glyph: "●", color: theme.error },
@@ -77,7 +78,7 @@ export function StatusBar({ state }: Props): React.ReactElement {
       </Box>
       <Box gap={2}>
         <Text color={MODE_STYLE[state.mode].color} bold>
-          {MODE_STYLE[state.mode].glyph} {state.mode}
+          {MODE_STYLE[state.mode].glyph} {MODE_STYLE[state.mode].label ?? state.mode}
         </Text>
         {state.isCancelling ? (
           <Text color={theme.warning}>■ cancelling…</Text>
