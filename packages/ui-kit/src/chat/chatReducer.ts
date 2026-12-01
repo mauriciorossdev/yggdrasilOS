@@ -69,6 +69,13 @@ export type ChatState = {
   engineUsage: EngineUsagePayload | null;
   /** Engine turns: streamed text already closed into its own bubble, so the final reply doesn't repeat it. */
   closedText: string[];
+
+  /** Every permission waiting for an answer, of any conversation; `pendingApproval` is the one on screen. */
+  approvals: Array<PendingApproval & { sessionKey?: string }>;
+  /** Conversations this window sent a message to: their permissions are worth announcing from elsewhere. */
+  startedHere: string[];
+  /** Conversations with a turn under way, so "Stop" is there again when you come back to one. */
+  activeTurns: string[];
 };
 
 /** The saved history entry of a subagent section, if that is what `message` is. */
@@ -138,6 +145,9 @@ export function initialChatState(): ChatState {
     sessionEngine: null,
     engineUsage: null,
     closedText: [],
+    approvals: [],
+    startedHere: [],
+    activeTurns: [],
   };
 }
 
@@ -147,7 +157,7 @@ export type ChatAction =
   | { type: "ADD_SYSTEM_MESSAGE"; text: string }
   | { type: "CHAT_DELTA"; payload: ChatDeltaPayload }
   | { type: "CHAT_FINAL"; payload: ChatFinalPayload }
-  | { type: "TURN_START" }
+  | { type: "TURN_START"; sessionKey?: string }
   | { type: "TURN_END"; payload: TurnEndPayload }
   | { type: "TOOL_EXECUTE"; payload: ToolExecutePayload }
   | { type: "TOOL_APPROVAL_REQUESTED"; payload: ToolApprovalRequestedPayload }
@@ -192,14 +202,25 @@ function unclosed(text: string, closed: string[]): string {
   return rest;
 }
 
+/** The permission the bar asks about: the oldest of this conversation (or one that belongs to none). */
+function barFor(approvals: ChatState["approvals"], sessionKey: string | null): PendingApproval | null {
+  return approvals.find((a) => !a.sessionKey || a.sessionKey === sessionKey) ?? null;
+}
+
+/** Permissions waiting in other conversations this window started. */
+export function waitingElsewhere(state: ChatState): ChatState["approvals"] {
+  return state.approvals.filter((a) => a.sessionKey && a.sessionKey !== state.sessionKey && state.startedHere.includes(a.sessionKey));
+}
+
 export function chatReducer(state: ChatState, action: ChatAction): ChatState {
   switch (action.type) {
     case "SET_SESSION_KEY":
-      return { ...state, sessionKey: action.sessionKey };
+      return { ...state, sessionKey: action.sessionKey, pendingApproval: barFor(state.approvals, action.sessionKey) };
 
     case "ADD_USER_MESSAGE":
       return {
         ...state,
+        startedHere: !state.sessionKey || state.startedHere.includes(state.sessionKey) ? state.startedHere : [...state.startedHere, state.sessionKey],
         messages: [...state.messages, { id: nextMessageId(), role: "user", text: action.text, timestamp: Date.now() }],
       };
 
@@ -224,11 +245,19 @@ export function chatReducer(state: ChatState, action: ChatAction): ChatState {
       };
     }
 
-    case "TURN_START":
-      return { ...state, isTurnActive: true, turnDurationMs: null, closedText: [] };
+    case "TURN_START": {
+      const key = action.sessionKey;
+      const activeTurns = key && !state.activeTurns.includes(key) ? [...state.activeTurns, key] : state.activeTurns;
+      if (key && key !== state.sessionKey) return { ...state, activeTurns };
+      return { ...state, activeTurns, isTurnActive: true, turnDurationMs: null, closedText: [] };
+    }
 
-    case "TURN_END":
-      return { ...state, isTurnActive: false, turnDurationMs: action.payload.durationMs };
+    case "TURN_END": {
+      const key = action.payload.sessionKey;
+      const activeTurns = state.activeTurns.filter((k) => k !== key);
+      if (key && key !== state.sessionKey) return { ...state, activeTurns };
+      return { ...state, activeTurns, isTurnActive: false, turnDurationMs: action.payload.durationMs };
+    }
 
     case "TOOL_EXECUTE": {
       state = closeStreamed(state);
@@ -258,26 +287,20 @@ export function chatReducer(state: ChatState, action: ChatAction): ChatState {
       return { ...state, toolCalls };
     }
 
-    case "TOOL_APPROVAL_REQUESTED":
-      state = closeStreamed(state);
-      return {
-        ...state,
-        pendingApproval: {
-          requestId: action.payload.requestId,
-          toolName: action.payload.toolName,
-          args: action.payload.args,
-          riskLevel: action.payload.riskLevel,
-          deviceId: action.payload.deviceId,
-        },
-      };
+    case "TOOL_APPROVAL_REQUESTED": {
+      const { requestId, sessionKey, toolName, args, riskLevel, deviceId } = action.payload;
+      const approvals = [...state.approvals.filter((a) => a.requestId !== requestId), { requestId, sessionKey, toolName, args, riskLevel, deviceId }];
+      if (!sessionKey || sessionKey === state.sessionKey) state = closeStreamed(state);
+      return { ...state, approvals, pendingApproval: barFor(approvals, state.sessionKey) };
+    }
 
     case "TOOL_APPROVAL_RESOLVED": {
       const { requestId, sessionKey } = action.payload;
-      // Whatever conversation is on screen, a bar for this request has nothing left to ask. Another
-      // request's bar stays.
-      const pendingApproval = state.pendingApproval?.requestId === requestId ? null : state.pendingApproval;
+      const known = state.approvals.some((a) => a.requestId === requestId);
+      const approvals = known ? state.approvals.filter((a) => a.requestId !== requestId) : state.approvals;
+      const pendingApproval = known ? barFor(approvals, state.sessionKey) : state.pendingApproval;
       // The note belongs only to the conversation that asked.
-      if (sessionKey && sessionKey !== state.sessionKey) return pendingApproval === state.pendingApproval ? state : { ...state, pendingApproval };
+      if (sessionKey && sessionKey !== state.sessionKey) return known ? { ...state, approvals, pendingApproval } : state;
       // The gateway resolves this on its own after a timeout (see
       // APPROVAL_TIMEOUT_MS in gateway/methods.ts) as well as on an explicit
       // click — without a message here, a timed-out approval just silently
@@ -285,16 +308,9 @@ export function chatReducer(state: ChatState, action: ChatAction): ChatState {
       const text = t(action.payload.approved ? "chat.reducer.approved" : "chat.reducer.denied", { tool: action.payload.toolName });
       return {
         ...state,
+        approvals,
         pendingApproval,
-        messages: [
-          ...state.messages,
-          {
-            id: nextMessageId(),
-            role: "system",
-            text,
-            timestamp: Date.now(),
-          },
-        ],
+        messages: [...state.messages, { id: nextMessageId(), role: "system", text, timestamp: Date.now() }],
       };
     }
 
@@ -356,8 +372,8 @@ export function chatReducer(state: ChatState, action: ChatAction): ChatState {
         messages: action.messages,
         streamingText: "",
         isStreaming: false,
-        // Its turn.end would be filtered out as another session's.
-        isTurnActive: false,
+        isTurnActive: state.activeTurns.includes(action.sessionKey),
+        pendingApproval: barFor(state.approvals, action.sessionKey),
         sessionEngine: null,
         engineUsage: null,
       };

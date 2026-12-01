@@ -41,12 +41,13 @@ export function useChatEvents(
         }
         case "turn.start": {
           const p = ev.payload as { sessionKey?: string };
-          if (matchesSession(p)) dispatch({ type: "TURN_START" });
+          // Turns and permissions of every conversation: the reducer keeps them for when you switch.
+          dispatch({ type: "TURN_START", sessionKey: p.sessionKey });
           break;
         }
         case "turn.end": {
           const p = ev.payload as TurnEndPayload;
-          if (matchesSession(p)) dispatch({ type: "TURN_END", payload: p });
+          dispatch({ type: "TURN_END", payload: p });
           break;
         }
         case "tool.execute": {
@@ -56,12 +57,11 @@ export function useChatEvents(
         }
         case "tool.approval.requested": {
           const p = ev.payload as ToolApprovalRequestedPayload;
-          if (matchesSession(p)) dispatch({ type: "TOOL_APPROVAL_REQUESTED", payload: p });
+          dispatch({ type: "TOOL_APPROVAL_REQUESTED", payload: p });
           break;
         }
         case "tool.approval.resolved": {
           const p = ev.payload as ToolApprovalResolvedPayload;
-          // Not filtered by session: the bar may still be up after switching conversations (the reducer sorts it out).
           dispatch({ type: "TOOL_APPROVAL_RESOLVED", payload: p });
           break;
         }
