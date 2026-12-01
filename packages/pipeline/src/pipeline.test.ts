@@ -196,7 +196,7 @@ describe("pipeline", () => {
     // (defaults to "auto" when no approvalMode is passed).
     expect(result.replyText).not.toContain("Always respond in");
     expect(result.replyText).toContain("You are helpful.");
-    expect(result.replyText).toContain("Tool-approval mode: Auto.");
+    expect(result.replyText).toContain("Tool-approval mode: Manual.");
   });
 
   const turn = (config: ReturnType<typeof mergeConfig>, sessionKey: string) =>

@@ -10,7 +10,7 @@ export type AgentFlowHarness =
       /** `yggdrasil tui --model`: override for the agent's own model on every message. */
       model?: string;
       /** `yggdrasil tui --mode`: approval mode the session starts in. */
-      approvalMode?: "auto" | "plan" | "restrict" | "yolo";
+      approvalMode?: "auto" | "auto-safe" | "plan" | "restrict" | "yolo";
       /** Reopen this node's previous conversation instead of starting a new one (see buildFlowLeaves.ts). */
       continueSession?: boolean;
     }

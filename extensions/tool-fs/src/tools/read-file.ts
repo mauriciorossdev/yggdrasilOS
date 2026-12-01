@@ -1,9 +1,14 @@
-import { defineTool } from "@yggdrasil/tools-sdk";
+import { defineTool, pathRisk } from "@yggdrasil/tools-sdk";
 import { readFile } from "node:fs/promises";
 import { resolve } from "node:path";
 
 export const readFileTool = defineTool({
   name: "fs_read_file",
+  readOnly: true,
+  assessRisk(args, context) {
+    const root = context?.workspaceRoot ?? process.cwd();
+    return pathRisk(String(args.path ?? ""), root, root);
+  },
   description:
     "Read the contents of a file. Returns text content. Use offset/limit to read large files in chunks.",
   parameters: {

@@ -5,7 +5,7 @@ import { resolve, dirname } from "node:path";
 export const moveFileTool = defineTool({
   name: "fs_move",
   description: "Move or rename a file or directory.",
-  riskLevel: "moderate",
+  riskLevel: "destructive",
   parameters: {
     type: "object",
     properties: {

@@ -12,7 +12,7 @@ export const openPathTool = defineTool({
   name: "open_path",
   description:
     "Opens a file or folder in the OS's default file manager/app (e.g. File Explorer on Windows) so the user can see it themselves. Use this when the user asks to open/show/browse a folder or file — not list_directory, which only returns a text listing without opening anything.",
-  riskLevel: "safe",
+  riskLevel: "moderate",
   parameters: {
     type: "object",
     properties: {

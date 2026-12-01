@@ -3,7 +3,7 @@ import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js"
 import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
 import type { Transport } from "@modelcontextprotocol/sdk/shared/transport.js";
 import type { McpServerConfig } from "@yggdrasil/config";
-import { defineTool, type AgentToolDefinition } from "@yggdrasil/tools-sdk";
+import { defineTool, type AgentToolDefinition, type ToolRiskLevel } from "@yggdrasil/tools-sdk";
 
 export type McpConnection = {
   serverId: string;
@@ -87,6 +87,12 @@ function extractText(content: unknown): string {
     .join("\n");
 }
 
+/** What the server declares about its tool. Undeclared counts as destructive, as in the MCP spec. */
+export function mcpRisk(annotations?: { readOnlyHint?: boolean; destructiveHint?: boolean }): ToolRiskLevel {
+  if (annotations?.readOnlyHint === true) return "safe";
+  return annotations?.destructiveHint === false ? "moderate" : "destructive";
+}
+
 export async function bridgeMcpTools(
   serverId: string,
   client: Client,
@@ -95,6 +101,7 @@ export async function bridgeMcpTools(
   return tools.map((tool) =>
     defineTool({
       name: mcpToolName(serverId, tool.name),
+      riskLevel: mcpRisk(tool.annotations),
       description: tool.description ?? `MCP tool "${tool.name}" from server "${serverId}"`,
       parameters: {
         type: "object",

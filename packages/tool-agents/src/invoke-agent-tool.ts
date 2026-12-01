@@ -92,7 +92,7 @@ export const invokeAgentTool = defineTool({
       // No interactive approval channel exists inside a nested delegation —
       // fail safe (deny) rather than silently auto-approving a destructive
       // tool call the user never saw a prompt for. The delegated agent can
-      // still freely use non-destructive tools.
+      // still use safe tools.
       approveTool: async () => false,
       events: ctx.events,
       onDelta: (delta) => {

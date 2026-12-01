@@ -16,6 +16,7 @@ export const CLAUDE_CODE_ID = "claude-code";
 /** `name` of the history entry that holds a subagent section. */
 export const AGENT_ENTRY = "yggdrasil:agent";
 const MAX_RESULT_CHARS = 20_000;
+const READ_TOOLS = new Set(["Read", "Glob", "Grep", "WebFetch", "WebSearch"]);
 const SAFE_TOOLS = new Set(["Read", "Glob", "Grep"]);
 
 export type ClaudeCodeOptions = {
@@ -154,7 +155,8 @@ export function createClaudeCodeHarness(options: ClaudeCodeOptions = {}): AgentH
     let queue: Promise<unknown> = Promise.resolve();
     const decide = (request: PermissionRequest): Promise<PermissionReply> => {
       const allow: PermissionReply = { behavior: "allow", updatedInput: request.input };
-      if (mode === "yolo") return Promise.resolve(allow);
+      // Auto lets reading through (also outside the project) and still asks for everything else.
+      if (mode === "yolo" || (mode === "auto-safe" && READ_TOOLS.has(request.tool_name))) return Promise.resolve(allow);
       const next = queue.then(async (): Promise<PermissionReply> => {
         if (signal?.aborted || !approveTool) return { behavior: "deny", message: say.notApproved };
         const agent = turn.agents.owner(request.tool_use_id)?.name;
@@ -191,7 +193,8 @@ export function createClaudeCodeHarness(options: ClaudeCodeOptions = {}): AgentH
         { mode: 0o600 },
       );
 
-      const args = claudeArgs({ mcpConfig, mode, model: params.modelId, resume: resume || undefined });
+      const userSettings = params.metadata?.claudeUserSettings === true;
+      const args = claudeArgs({ mcpConfig, mode, model: params.modelId, resume: resume || undefined, userSettings });
       const child = spawn(command, [...(options.prefixArgs ?? []), ...args], { cwd: root, env: claudeEnv(), stdio: ["pipe", "pipe", "pipe"], windowsHide: true });
       live.add(child);
       const stop = () => {

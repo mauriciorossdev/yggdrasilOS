@@ -3,6 +3,8 @@ import { getPage } from "../browser-pool.js";
 
 export const navigateTool = defineTool({
   name: "browser_navigate",
+  riskLevel: "moderate",
+  readOnly: true,
   description:
     "Navigate to a URL and return the page title and visible text content (first 8000 chars).",
   parameters: {

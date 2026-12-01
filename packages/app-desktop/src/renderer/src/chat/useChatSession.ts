@@ -4,10 +4,14 @@ import { chatReducer, getLanguage, historyMessages, initialChatState, onAgentsCh
 import { t as tStatic, type useI18n } from "../i18n/index.js";
 import type { AgentInfo, ApprovalMode, ChatSendResult, EngineInfo, ProviderInfo, SessionInfo, SessionRecord } from "../types.js";
 import type { useAttachments } from "./useAttachments.js";
+import { usesClaudeUserSettings } from "./engineSettings.js";
+import { saveApprovalMode, savedApprovalMode } from "./modeSettings.js";
 
 const CHANNEL_ID = "desktop";
 const ACCOUNT_ID = "default";
-const MODE_ORDER: ApprovalMode[] = ["auto", "plan", "restrict", "yolo"];
+const MODE_ORDER: ApprovalMode[] = ["auto", "auto-safe", "plan", "restrict", "yolo"];
+/** Conversations started in this app take its mode; those of a phone or a channel keep their own. */
+const isOwnSession = (sessionKey: string) => sessionKey.startsWith(`${CHANNEL_ID}:`);
 
 function newSessionKey(): string {
   return `${CHANNEL_ID}:${ACCOUNT_ID}:user-${crypto.randomUUID()}`;
@@ -45,12 +49,7 @@ export function useChatSession({ call, onEvent, t, attachments }: Params) {
         dispatch({ type: "SET_ENGINES", engines: agentsRes.engines ?? [] });
         const sessionKey = newSessionKey();
         dispatch({ type: "SET_SESSION_KEY", sessionKey });
-        try {
-          const { mode } = await call<{ mode: ApprovalMode }>("tools.approvalMode", { sessionKey });
-          dispatch({ type: "SET_MODE", mode });
-        } catch {
-          // non-fatal — keep the local "auto" default
-        }
+        dispatch({ type: "SET_MODE", mode: savedApprovalMode() });
       } catch (err) {
         dispatch({
           type: "ADD_SYSTEM_MESSAGE",
@@ -76,6 +75,8 @@ export function useChatSession({ call, onEvent, t, attachments }: Params) {
       }
 
       try {
+        // The gateway forgets modes on restart: tell it what the selector shows before anything runs.
+        if (isOwnSession(state.sessionKey)) await call("tools.setApprovalMode", { sessionKey: state.sessionKey, mode: state.mode });
         await call<ChatSendResult>(
           "chat.send",
           {
@@ -85,7 +86,7 @@ export function useChatSession({ call, onEvent, t, attachments }: Params) {
             provider: state.modelOverride?.provider,
             model: state.modelOverride?.model,
             // Engines word their own messages in the app's language.
-            metadata: { uiLanguage: getLanguage() },
+            metadata: { uiLanguage: getLanguage(), claudeUserSettings: usesClaudeUserSettings() },
             channelId: CHANNEL_ID,
             accountId: ACCOUNT_ID,
             senderId: "user",
@@ -112,13 +113,14 @@ export function useChatSession({ call, onEvent, t, attachments }: Params) {
         }
       }
     },
-    [call, t, state.sessionKey, state.activeAgentId, state.engines, state.modelOverride, refreshSessions, attachedFiles, resolveAttachments],
+    [call, t, state.sessionKey, state.mode, state.activeAgentId, state.engines, state.modelOverride, refreshSessions, attachedFiles, resolveAttachments],
   );
 
   const setMode = useCallback(
     (next: ApprovalMode) => {
       if (!state.sessionKey) return;
       dispatch({ type: "SET_MODE", mode: next });
+      saveApprovalMode(next);
       void call("tools.setApprovalMode", { sessionKey: state.sessionKey, mode: next }).catch((err) => {
         dispatch({
           type: "ADD_SYSTEM_MESSAGE",
@@ -162,7 +164,9 @@ export function useChatSession({ call, onEvent, t, attachments }: Params) {
         dispatch({ type: "SET_ACTIVE_AGENT", agentId: state.defaultAgent });
       }
       try {
-        const { mode } = await call<{ mode: ApprovalMode }>("tools.approvalMode", { sessionKey });
+        const mode = isOwnSession(sessionKey)
+          ? savedApprovalMode()
+          : (await call<{ mode: ApprovalMode }>("tools.approvalMode", { sessionKey })).mode;
         dispatch({ type: "SET_MODE", mode });
       } catch {
         // non-fatal — keep whatever mode was already shown
@@ -173,7 +177,7 @@ export function useChatSession({ call, onEvent, t, attachments }: Params) {
 
   const newChat = useCallback(() => {
     dispatch({ type: "LOAD_SESSION", sessionKey: newSessionKey(), messages: [] });
-    dispatch({ type: "SET_MODE", mode: "auto" });
+    dispatch({ type: "SET_MODE", mode: savedApprovalMode() });
   }, []);
 
   const renameSession = useCallback(

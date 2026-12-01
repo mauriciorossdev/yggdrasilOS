@@ -6,6 +6,9 @@ const MAX_BYTES = 32_000;
 
 const httpFetchTool = defineTool({
   name: "http_fetch",
+  readOnly: true,
+  // Opening an address asks in Manual; anything that can change something on the other side asks in Auto too.
+  assessRisk: (args) => (["GET", "HEAD"].includes(String(args.method ?? "GET").toUpperCase()) ? "moderate" : "destructive"),
   description:
     "Make an HTTP request and return the response. " +
     "Lighter than browser_navigate — no JS execution. " +

@@ -1,9 +1,14 @@
-import { defineTool } from "@yggdrasil/tools-sdk";
+import { defineTool, pathRisk } from "@yggdrasil/tools-sdk";
 import { readdir, stat } from "node:fs/promises";
 import { resolve, join } from "node:path";
 
 export const listDirTool = defineTool({
   name: "fs_list_dir",
+  readOnly: true,
+  assessRisk(args, context) {
+    const root = context?.workspaceRoot ?? process.cwd();
+    return pathRisk(String(args.path ?? "."), root, root);
+  },
   description: "List files and directories at a path. Optionally recursive up to a max depth.",
   parameters: {
     type: "object",

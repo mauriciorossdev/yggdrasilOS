@@ -180,7 +180,8 @@ export class ReplyDispatcher {
     // in its own earlier replies (now baked into conversation history) even
     // after the mode has actually changed.
     const modeNotice: Record<ApprovalMode, string> = {
-      auto: "Tool-approval mode: Auto. Safe tools run automatically; moderate or destructive tools will prompt the user for approval before running.",
+      auto: "Tool-approval mode: Manual. Safe tools run automatically; moderate or destructive tools will prompt the user for approval before running.",
+      "auto-safe": "Tool-approval mode: Auto. Safe and moderate tools run automatically; destructive tools will prompt the user for approval before running.",
       plan:
         "You are running in Plan Mode: a read-only investigation mode. Tools that only read or inspect " +
         "(list files, read files, search, browse) run normally. Any tool that would write, delete, move, " +

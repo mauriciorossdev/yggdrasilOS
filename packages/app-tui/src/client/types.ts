@@ -94,7 +94,7 @@ export type ProviderRetryPayload = {
   reason: string;
 };
 
-export type ApprovalMode = "auto" | "plan" | "restrict" | "yolo";
+export type ApprovalMode = "auto" | "auto-safe" | "plan" | "restrict" | "yolo";
 
 export type ApprovalModeChangedPayload = {
   sessionKey: string;
