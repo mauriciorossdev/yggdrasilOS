@@ -1,6 +1,8 @@
 import 'dart:convert';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../services/secret_store.dart';
+
 /// Config for the Termux "Proyectos Locales" companion (mobile/termux/companion.js)
 /// — deliberately independent from GatewaySettings/ConnectionProfile, which
 /// point at a *remote* desktop's gateway. This one always points at
@@ -40,7 +42,10 @@ class LocalCompanionSettingsStore {
     final raw = prefs.getString(_key);
     if (raw != null && raw.isNotEmpty) {
       try {
-        return LocalCompanionSettings.fromJson(jsonDecode(raw) as Map<String, dynamic>);
+        final opened = await SecretFields.open(jsonDecode(raw) as Map<String, dynamic>, _secret, _secretFields);
+        // Saved by an earlier version with the token in plain text: move it.
+        if (opened.legacy) await prefs.setString(_key, jsonEncode(await SecretFields.seal(opened.json, _secret, _secretFields)));
+        return LocalCompanionSettings.fromJson(opened.json);
       } catch (_) {
         // fall through to the default below
       }
@@ -48,8 +53,11 @@ class LocalCompanionSettingsStore {
     return LocalCompanionSettings(enabled: false, baseUrl: 'http://127.0.0.1:8765');
   }
 
+  static const _secretFields = ['token'];
+  static String _secret(String field) => 'companion.$field';
+
   static Future<void> save(LocalCompanionSettings settings) async {
     final prefs = await SharedPreferences.getInstance();
-    await prefs.setString(_key, jsonEncode(settings.toJson()));
+    await prefs.setString(_key, jsonEncode(await SecretFields.seal(settings.toJson(), _secret, _secretFields)));
   }
 }

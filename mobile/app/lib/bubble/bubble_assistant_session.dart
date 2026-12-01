@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../services/secret_store.dart';
 import '../assistant/assistant_home_screen.dart' show assistantAgentId, assistantSessionKey;
 import '../assistant/assistant_tts.dart';
 import '../assistant/assistant_route.dart';
@@ -88,6 +89,7 @@ class BubbleAssistantSession {
     // SharedPreferences caches per isolate: pick up what the app changed since
     // (auto-approve, TTS voice) before deciding anything.
     await (await SharedPreferences.getInstance()).reload();
+    SecretStore.dropCache();
     final client = await _ensureClient();
     reportState('thinking');
 
