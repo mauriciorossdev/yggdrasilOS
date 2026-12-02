@@ -1,7 +1,7 @@
 #!/bin/sh
 # Installs the latest Yggdrasil release on macOS (Apple silicon) or Linux (x86_64):
 #
-#   curl -LsSf https://yggdrasil.mross.dev/install.sh | sh
+#   curl -LsSf https://yggdrasil-os.dev/install.sh | sh
 #
 # Run it again to update. The installers aren't code signed, so running this
 # means trusting this repository's releases. The sha512 check catches a broken or

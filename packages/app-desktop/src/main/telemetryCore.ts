@@ -1,6 +1,6 @@
 // Pure half of the anonymous usage ping (telemetry.ts): who may send, what is sent, when.
 
-export const DEFAULT_PING_URL = "https://yggdrasil.mross.dev/api/ping";
+export const DEFAULT_PING_URL = "https://yggdrasil-os.dev/api/ping";
 
 export type TelemetryState = {
   /** On unless the user switched it off. */

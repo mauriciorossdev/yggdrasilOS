@@ -28,13 +28,13 @@ The installers are not code signed yet. On Windows, choose **More info → Run a
 Or install from a terminal. macOS (Apple silicon) and Linux (x86_64):
 
 ```sh
-curl -LsSf https://yggdrasil.mross.dev/install.sh | sh
+curl -LsSf https://yggdrasil-os.dev/install.sh | sh
 ```
 
 Windows (x64), in PowerShell:
 
 ```powershell
-irm https://yggdrasil.mross.dev/install.ps1 | iex
+irm https://yggdrasil-os.dev/install.ps1 | iex
 ```
 
 Quit Yggdrasil and run the command again to update. Read the scripts first ([install.sh](https://github.com/mauriciorossdev/yggdrasilOS/blob/main/scripts/install.sh),
@@ -140,7 +140,7 @@ Nothing in this repository ships with secrets, and no feature needs a backend of
 
 ## Anonymous usage data
 
-Packaged desktop builds report once a day to `https://yggdrasil.mross.dev/api/ping`, so we know roughly how many people
+Packaged desktop builds report once a day to `https://yggdrasil-os.dev/api/ping`, so we know roughly how many people
 use the app and from where. It is **on by default**. This is the whole message:
 
 ```json
@@ -155,7 +155,7 @@ Turn it off in **Settings → General → Privacy** (the same screen shows the e
 `YGGDRASIL_TELEMETRY=0` or `DO_NOT_TRACK=1`. The first report goes out as soon as the app starts for the first time, and a
 notice in the app says so; to send nothing at all, set one of those variables before opening it. If you switched it off, the app asks once after each update
 whether you want to share again. Builds you run from source send nothing. Details:
-[yggdrasil.mross.dev/privacy](https://yggdrasil.mross.dev/privacy).
+[yggdrasil-os.dev/privacy](https://yggdrasil-os.dev/privacy).
 
 ## Docs
 
