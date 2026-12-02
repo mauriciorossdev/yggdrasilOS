@@ -1,6 +1,6 @@
 # Installs the latest Yggdrasil release on Windows (x64):
 #
-#   irm https://yggdrasil.mross.dev/install.ps1 | iex
+#   irm https://yggdrasil-os.dev/install.ps1 | iex
 #
 # Run it again to update. The installer isn't code signed, so running this means
 # trusting this repository's releases. The sha512 check catches a broken or
