@@ -61,6 +61,7 @@ export const esCatalog: Record<keyof typeof enCatalog, string> = {
   "flow.picker.catalogSystem": "Va a las instrucciones de sistema de este nodo.",
   "flow.picker.catalogPrompt": "Va al prompt inicial de este nodo.",
   "flow.picker.delete": "Borrar el rol «{name}»",
+  "flow.picker.addNode": "Añadir «{name}» como nodo conectado",
   "flow.picker.deleteConfirm": "¿Borrar el rol guardado «{name}»? Se quita para todos tus proyectos.",
   "catalog.err.unsafePath": "Ruta no segura: {path}",
   "catalog.err.link": "{path} es un enlace, así que no se escribe nada ahí.",

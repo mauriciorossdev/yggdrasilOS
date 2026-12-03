@@ -28,11 +28,10 @@ type Props = {
  * and Custom (user-saved via "+ Custom role", persisted globally across
  * projects — see main/flowTemplates.ts).
  *
- * Selecting a role for the first time (not un-toggling) also asks the
- * canvas to drop a connected node for it via `onCreateRoleNode`, if given —
- * the picked role becomes visible on the flow, not just text buried in this
- * node's own prompt. Un-toggling only removes the text block; it never
- * deletes that node (it may have been renamed/edited/extended since).
+ * A chip only adds or removes the role's text in this node. The "+" beside
+ * it (shown when `onCreateRoleNode` is given) is the separate, explicit way to
+ * drop a connected node for that role onto the canvas; nothing a chip does
+ * creates or deletes a node.
  */
 export function AgentTemplatePicker({ value, onChange, onCreateRoleNode, system }: Props) {
   const { t: tr } = useI18n();
@@ -57,9 +56,7 @@ export function AgentTemplatePicker({ value, onChange, onCreateRoleNode, system 
   const toggle = (id: string) => {
     const template = allTemplates.find((t) => t.id === id);
     if (!template) return;
-    const adding = !value.includes(roleMarker(template.label));
     onChange(toggleRole(value, template.label, template.prompt));
-    if (adding) onCreateRoleNode?.({ label: template.label, prompt: template.prompt });
   };
 
   const remove = async (role: CustomFlowTemplate) => {
@@ -109,6 +106,17 @@ export function AgentTemplatePicker({ value, onChange, onCreateRoleNode, system 
                 >
                   {t.label}
                 </button>
+                {onCreateRoleNode && (
+                  <button
+                    type="button"
+                    className="agent-template-chip-node"
+                    title={tr("flow.picker.addNode", { name: t.label })}
+                    aria-label={tr("flow.picker.addNode", { name: t.label })}
+                    onClick={() => onCreateRoleNode({ label: t.label, prompt: t.prompt })}
+                  >
+                    +
+                  </button>
+                )}
                 {saved && deleteButton(saved)}
               </span>
             );

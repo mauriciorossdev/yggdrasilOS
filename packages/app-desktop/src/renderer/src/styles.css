@@ -12115,6 +12115,18 @@ textarea.repo-input.mono { font-family: var(--ygg-font-mono); font-size: 12px; }
 .agent-template-chip-delete:hover {
   color: var(--ygg-danger);
 }
+.agent-template-chip-node {
+  background: none;
+  border: 0;
+  color: var(--ygg-text-muted);
+  cursor: pointer;
+  padding: 2px 4px;
+  font-size: 12px;
+  line-height: 1;
+}
+.agent-template-chip-node:hover {
+  color: var(--ygg-accent);
+}
 
 /* Settings rows (settings/layout.tsx): blocks that aren't a name and a control. */
 .settings-screen input[type="checkbox"],

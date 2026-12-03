@@ -59,6 +59,7 @@ export const enCatalog = {
   "flow.picker.catalogSystem": "Goes into this node's system instructions.",
   "flow.picker.catalogPrompt": "Goes into this node's initial prompt.",
   "flow.picker.delete": "Delete the role “{name}”",
+  "flow.picker.addNode": "Add “{name}” as a connected node",
   "flow.picker.deleteConfirm": "Delete the saved role “{name}”? It is removed for all your projects.",
   "catalog.err.unsafePath": "Unsafe path: {path}",
   "catalog.err.link": "{path} is a link, so nothing is written there.",

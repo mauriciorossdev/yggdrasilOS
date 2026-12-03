@@ -14,7 +14,7 @@ import { buildFlowLinks, setFlowLinks } from "../terminal/flowLinks.js";
 import { buildFlowLeaves } from "../terminal/buildFlowLeaves.js";
 import { createNodeWorktrees } from "../worktrees/nodeWorktrees.js";
 import { AgentFlowToolbar } from "./AgentFlowToolbar.js";
-import { addRoleNode, emptyFlow, forgetAgent, newNode, snapshotFlow, teamEdges, teamSaveTarget } from "./flowModel.js";
+import { addRoleNode, emptyFlow, forgetAgent, newNode, pruneDanglingEdges, removeNodeFromFlow, snapshotFlow, teamEdges, teamSaveTarget } from "./flowModel.js";
 import { useFlowLiveEvents } from "./useFlowLiveEvents.js";
 import { createAgentChanges } from "./agentChanges.js";
 import { useFlowRun } from "./useFlowRun.js";
@@ -49,7 +49,7 @@ export function AgentFlowView() {
 
   useEffect(() => {
     void window.yggdrasil.agentFlow.get().then((loaded) => {
-      const initial = loaded ?? emptyFlow();
+      const initial = loaded ? pruneDanglingEdges(loaded) : emptyFlow();
       setFlow(initial);
       savedSnapshotRef.current = snapshotFlow(initial);
     });
@@ -112,7 +112,7 @@ export function AgentFlowView() {
     );
 
   const removeNode = (id: string) => {
-    setFlow({ ...flow, nodes: flow.nodes.filter((n) => n.id !== id) });
+    setFlow((current) => (current ? removeNodeFromFlow(current, id) : current));
     setSelectedNodeId((current) => (current === id ? null : current));
   };
 

@@ -15,6 +15,7 @@ import { ReviewBar } from "../review/ReviewBar.js";
 import { useRepoLocation } from "../review/useRepoLocation.js";
 import type { CommitDetail, DiffContent, DiffSelection, GitChange } from "./types.js";
 import { useI18n } from "../i18n/index.js";
+import { headShort } from "./headShort.js";
 
 
 /**
@@ -400,7 +401,7 @@ export function RepositoryView() {
             {t(status.changes.length === 1 ? "repo.view.changeOne" : "repo.view.changeMany", { count: status.changes.length })}
           </span>
         )}
-        {r.commits[0] && <span className="repo-statusbar-head">HEAD {r.commits[0].short}</span>}
+        {headShort(r.branches) && <span className="repo-statusbar-head">HEAD {headShort(r.branches)}</span>}
       </footer>
     </div>
   );

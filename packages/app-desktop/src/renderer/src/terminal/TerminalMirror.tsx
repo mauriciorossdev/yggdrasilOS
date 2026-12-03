@@ -3,6 +3,7 @@ import { Terminal } from "@xterm/xterm";
 import "@xterm/xterm/css/xterm.css";
 import { getThemeColors, onThemeApplied } from "@yggdrasil/ui-kit";
 import { terminalColors } from "@yggdrasil/ui-kit";
+import { terminalLinkHandler } from "./terminalLinks.js";
 
 /**
  * Read-only second view of a running pty. It starts from the main process'
@@ -20,6 +21,7 @@ export function TerminalMirror({ id, interactive = false }: { id: string; intera
     const container = ref.current;
     if (!container) return;
     const term = new Terminal({
+      linkHandler: terminalLinkHandler,
       fontFamily: 'ui-monospace, "SF Mono", Consolas, monospace',
       fontSize: 13,
       theme: terminalColors(getThemeColors()),

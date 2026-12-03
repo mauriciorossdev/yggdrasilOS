@@ -5,6 +5,7 @@ import "@xterm/xterm/css/xterm.css";
 import type { PluginRecord } from "../types.js";
 import { getThemeColors, onThemeApplied } from "@yggdrasil/ui-kit";
 import { terminalColors } from "@yggdrasil/ui-kit";
+import { terminalLinkHandler } from "../terminal/terminalLinks.js";
 import { buildStudioTerminalLaunch, type StudioTerminalHarness } from "./studioContext.js";
 import { t } from "../i18n/index.js";
 
@@ -62,6 +63,7 @@ export const StudioTerminalPane = forwardRef<StudioAgentHandle, Props>(function 
 
     const id = `studio-${plugin.key}-${crypto.randomUUID()}`;
     const term = new Terminal({
+      linkHandler: terminalLinkHandler,
       fontFamily: 'ui-monospace, "SF Mono", Consolas, monospace',
       fontSize: 13,
       theme: terminalColors(getThemeColors()),
