@@ -40,8 +40,29 @@ export function onBrowserTabCoverChange(fn: CoverListener): () => void {
   };
 }
 
+// Two independent reasons to cover: a component that asked (`manual`, e.g. a
+// drag in progress) and the overlay guard noticing app UI drawn over the page
+// (`auto`, see browserOverlayGuard.ts). The page is swapped for a still image
+// while either holds.
+let manualCover = false;
+let autoCover = false;
+let lastCover = false;
+
+function emitCover(): void {
+  const next = manualCover || autoCover;
+  if (next === lastCover) return;
+  lastCover = next;
+  coverListener?.(next);
+}
+
 export function setBrowserTabCovered(covered: boolean): void {
-  coverListener?.(covered);
+  manualCover = covered;
+  emitCover();
+}
+
+export function setBrowserTabAutoCovered(covered: boolean): void {
+  autoCover = covered;
+  emitCover();
 }
 
 /**

@@ -12,11 +12,13 @@ import {
   PlusIcon,
   XMarkIcon,
 } from "@heroicons/react/20/solid";
+import { watchOverlays } from "./browserOverlayGuard.js";
 import {
   getBrowserTabOcclusion,
   onBrowserTabCoverChange,
   onBrowserTabOcclusionChange,
   onBrowserTabVisibleChange,
+  setBrowserTabAutoCovered,
   setBrowserTabCovered,
 } from "./browserTabBridge.js";
 import { useI18n } from "../i18n/index.js";
@@ -413,6 +415,23 @@ export function BrowserTabView() {
       clearInterval(timer);
     };
   }, [visible, viewportId]);
+
+  // Any app UI drawn over the page (context menus, dialogs, popovers) would sit
+  // behind the native view: swap the page for a still image while one is there.
+  useEffect(() => {
+    if (!visible) return;
+    const el = placeholderRef.current;
+    if (!el) return;
+    return watchOverlays(
+      el,
+      () => {
+        const rect = el.getBoundingClientRect();
+        const width = uncoveredWidth(rect, window.innerWidth, getBrowserTabOcclusion());
+        return { left: rect.left, top: rect.top, width, height: rect.height };
+      },
+      setBrowserTabAutoCovered,
+    );
+  }, [visible]);
 
   const restoreSession = async () => {
     const current = await window.yggdrasil.browserTab.getState();
