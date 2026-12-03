@@ -68,6 +68,8 @@ const CSS_TEXT = `
 textarea { width: 100%; min-height: 60px; resize: vertical; background: #14161a; color: #e6e6e6; border: 1px solid #3a3d44; border-radius: 4px; padding: 6px; }
 button { background: #2f333a; color: #e6e6e6; border: 1px solid #3a3d44; border-radius: 4px; padding: 3px 8px; cursor: pointer; }
 button:hover { background: #3a3f47; }
+button.resend { background: #f2c94c; color: #10150f; border-color: #f2c94c; font-weight: 600; }
+button.resend:hover { background: #f7d76b; }
 button.primary { background: #6bd08a; color: #10150f; border-color: #6bd08a; font-weight: 600; }
 button.danger:hover { background: #7a2e2e; }
 .composer { position: fixed; width: 280px; padding: 8px; background: #1b1d21; color: #e6e6e6; border: 1px solid #6bd08a; border-radius: 8px; box-shadow: 0 6px 24px rgba(0,0,0,.5); pointer-events: auto; display: flex; flex-direction: column; gap: 6px; }
@@ -80,6 +82,7 @@ button.danger:hover { background: #7a2e2e; }
 select { width: 100%; background: #14161a; color: #e6e6e6; border: 1px solid #3a3d44; border-radius: 4px; padding: 4px 6px; }
 .subhead { display: flex; gap: 6px; padding: 6px 10px; border-bottom: 1px solid #3a3d44; }
 .capform { padding: 8px 10px; border-bottom: 1px solid #3a3d44; display: flex; flex-direction: column; gap: 6px; }
+.subhead .lead { align-self: center; color: #9aa0aa; font-size: 11px; }
 .hint { padding: 12px; color: #9aa0aa; text-align: center; }
 `;
 
@@ -93,6 +96,11 @@ function el<K extends keyof HTMLElementTagNameMap>(
   if (props.text !== undefined) node.textContent = props.text;
   if (props.title) node.title = props.title;
   for (const c of children) if (c) node.appendChild(c);
+  return node;
+}
+
+function withTitle<T extends HTMLElement>(node: T, title: string): T {
+  node.title = title;
   return node;
 }
 
@@ -370,7 +378,7 @@ export function initPageComments(): void {
     return pop;
   }
 
-  function sendButton(key: string, ids: string[] | undefined, label: string): HTMLElement {
+  function sendButton(key: string, ids: string[] | undefined, label: string, resend = false): HTMLElement {
     return btn(label, (e) => {
       if (popoverFor === key) {
         popoverFor = null;
@@ -385,7 +393,7 @@ export function initPageComments(): void {
         });
       }
       render();
-    }, "primary");
+    }, resend ? "resend" : "primary");
   }
 
   // Lives in the top-level layer (not inside the panel's scrolling list, which would clip it),
@@ -427,7 +435,11 @@ export function initPageComments(): void {
       return;
     }
     const head = el("div", { className: "head" }, el("span", { className: "title", text: headerText() }));
-    if (comments.length > 1) head.appendChild(sendButton("all", undefined, "Send all"));
+    if (comments.length > 1) {
+      // "Send all" sends every comment again, so once none is waiting it says so.
+      const allSent = comments.every((c) => statusOf(c) !== "idle");
+      head.appendChild(sendButton("all", undefined, allSent ? "Re-send all" : "Send all", allSent));
+    }
     head.appendChild(btn(collapsed ? "▾" : "▴", () => { collapsed = !collapsed; render(); }));
     const closeBtn = btn("✕", () => {
       panelHidden = true;
@@ -444,8 +456,9 @@ export function initPageComments(): void {
         el(
           "div",
           { className: "subhead" },
-          btn("Save page", () => { pageCapture = pageCapture === "page" ? null : "page"; render(); }),
-          btn("Save link", () => { pageCapture = pageCapture === "url" ? null : "url"; render(); }),
+          el("span", { className: "lead", text: "Not tied to an element:" }),
+          withTitle(btn("Save page", () => { pageCapture = pageCapture === "page" ? null : "page"; render(); }), "Ask an agent to save this whole page's content (text and structure) into the project"),
+          withTitle(btn("Save link", () => { pageCapture = pageCapture === "url" ? null : "url"; render(); }), "Ask an agent to save only this page's address and title, not its content"),
         ),
       );
       if (pageCapture) panel.appendChild(renderPageCaptureForm(pageCapture));
@@ -539,7 +552,7 @@ export function initPageComments(): void {
               render();
             });
           }, "danger"),
-          sendButton(c.id, [c.id], "Send"),
+          sendButton(c.id, [c.id], st === "idle" ? "Send" : "Re-send", st !== "idle"),
         ),
       );
     }
