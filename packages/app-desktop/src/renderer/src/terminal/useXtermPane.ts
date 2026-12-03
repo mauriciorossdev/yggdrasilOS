@@ -2,6 +2,7 @@ import { useEffect, type RefObject } from "react";
 import { Terminal } from "@xterm/xterm";
 import { FitAddon } from "@xterm/addon-fit";
 import { WebLinksAddon } from "@xterm/addon-web-links";
+import { openTerminalUrl, terminalLinkHandler } from "./terminalLinks.js";
 import { getThemeColors, onThemeApplied, terminalColors } from "@yggdrasil/ui-kit";
 import { t as tStandalone } from "../i18n/index.js";
 import type { LeafPane } from "./paneTree.js";
@@ -32,6 +33,7 @@ export function useXtermPane(params: Params): void {
     let entry = registry.get(leaf.id);
     if (!entry) {
       const term = new Terminal({
+        linkHandler: terminalLinkHandler,
         fontFamily: 'ui-monospace, "SF Mono", Consolas, monospace',
         fontSize: 13,
         theme: terminalColors(getThemeColors()),
@@ -51,7 +53,7 @@ export function useXtermPane(params: Params): void {
       // with no args, then set `.location.href`) opens "about:blank" in the OS
       // browser under Electron's own setWindowOpenHandler instead of the real
       // URL — passing the uri to `window.open` directly up front sidesteps that.
-      term.loadAddon(new WebLinksAddon((_event, uri) => window.open(uri, "_blank", "noopener")));
+      term.loadAddon(new WebLinksAddon((_event, uri) => openTerminalUrl(uri)));
       // Relative paths resolve against the folder the pane started in (a
       // worktree pane's own checkout), then the project root; a later `cd`
       // inside the pane isn't tracked.

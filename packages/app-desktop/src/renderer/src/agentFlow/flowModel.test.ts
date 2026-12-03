@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { AgentFlow, AgentFlowNode } from "../types.js";
-import { addRoleNode, applyAutoCapture, connectCommunication, emptyFlow, forgetAgent, snapshotFlow, teamEdges, teamSaveTarget } from "./flowModel.js";
+import { addRoleNode, applyAutoCapture, connectCommunication, emptyFlow, forgetAgent, pruneDanglingEdges, removeNodeFromFlow, snapshotFlow, teamEdges, teamSaveTarget } from "./flowModel.js";
 
 const claude = (id: string, name: string): AgentFlowNode => ({ id, name, position: { x: 0, y: 0 }, harness: { type: "claude" } });
 const flowOf = (nodes: AgentFlowNode[], edges: AgentFlow["edges"] = []): AgentFlow => ({ ...emptyFlow(), nodes, edges });
@@ -126,5 +126,26 @@ describe("teamSaveTarget", () => {
   it("doesn't count the link to a team as a change to the flow", () => {
     const flow = flowOf([claude("a", "A")]);
     expect(snapshotFlow({ ...flow, teamId: "a" })).toBe(snapshotFlow(flow));
+  });
+});
+
+describe("removing a node", () => {
+  const flow = () => flowOf([claude("a", "A"), claude("b", "B"), claude("c", "C")], [
+    { id: "e1", from: "a", to: "b" },
+    { id: "e2", from: "a", to: "c" },
+    { id: "e3", from: "c", to: "b" },
+  ]);
+
+  it("takes every connection to or from it along", () => {
+    const next = removeNodeFromFlow(flow(), "b");
+    expect(names(next)).toEqual(["A", "C"]);
+    expect(links(next)).toEqual(["a>c"]);
+  });
+
+  it("prunes connections left pointing at a missing node, and keeps the flow when there are none", () => {
+    const stale = { ...flow(), nodes: flow().nodes.filter((n) => n.id !== "b") };
+    expect(links(pruneDanglingEdges(stale))).toEqual(["a>c"]);
+    const clean = flow();
+    expect(pruneDanglingEdges(clean)).toBe(clean);
   });
 });

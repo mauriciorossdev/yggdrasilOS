@@ -193,6 +193,18 @@ export function addRoleNode(current: AgentFlow, sourceId: string, role: { label:
   };
 }
 
+/** Removes a node and every connection that touched it, so none is left pointing at a node that no longer exists. */
+export function removeNodeFromFlow(current: AgentFlow, id: string): AgentFlow {
+  return { ...current, nodes: current.nodes.filter((n) => n.id !== id), edges: current.edges.filter((e) => e.from !== id && e.to !== id) };
+}
+
+/** Drops connections whose node is gone (flows saved before removeNodeFromFlow existed carry them). Same object when there are none. */
+export function pruneDanglingEdges(current: AgentFlow): AgentFlow {
+  const ids = new Set(current.nodes.map((n) => n.id));
+  const edges = current.edges.filter((e) => ids.has(e.from) && ids.has(e.to));
+  return edges.length === current.edges.length ? current : { ...current, edges };
+}
+
 /** Clears every reference to a deleted agent, the way a fresh yggdrasil node starts out. */
 export function forgetAgent(current: AgentFlow, id: string): AgentFlow {
   return {
