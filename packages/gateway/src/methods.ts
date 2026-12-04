@@ -1,7 +1,7 @@
 import type { YggdrasilConfig } from "@yggdrasil/config";
 import { registerGitMethods } from "./git-methods.js";
 import { registerProjectMethods } from "./project-methods.js";
-import { registerTerminalMethods } from "./terminal-methods.js";
+import { registerTerminalMethods, releaseTerminalExpansions } from "./terminal-methods.js";
 import { registerAgentMethods } from "./agents-methods.js";
 import { registerPhoneMethods } from "./phone-methods.js";
 import { registerFsMethods } from "./fs-methods.js";
@@ -424,6 +424,8 @@ export function isDeviceConnection(connectionId: string | undefined): boolean {
 // left hanging on its 10min ceiling just because the phone vanished — same
 // for "sync", it's just less likely to matter given the short timeout.
 export function handleGatewayConnectionClosed(connectionId: string): void {
+  // A phone that vanished must not leave a desktop pane "focused on mobile" and widened.
+  releaseTerminalExpansions(connectionId);
   deviceToolsByConnection.delete(connectionId);
   connectionRemoteAddress.delete(connectionId);
   const deviceId = deviceIdByConnectionId.get(connectionId);

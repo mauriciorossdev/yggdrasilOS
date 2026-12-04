@@ -7,6 +7,38 @@ import type { GatewayMethodHandler } from "./methods.js";
 import { stripTerminalChrome } from "./terminalChrome.js";
 import { synthesizeSpeech, TTS_MAX_CHARS } from "./tts.js";
 
+// Pane expansions each WS connection holds (terminals.expand without its terminals.restore yet). The
+// desktop counts viewers per pane, so a phone that goes away without restoring — the app swiped
+// away, killed, or the network dropped — would leave the pane "focused on mobile" and widened for
+// good. handleGatewayConnectionClosed hands the connection here, and each expansion it still holds
+// is restored.
+const expansionsByConnection = new Map<string, Map<string, number>>();
+
+async function restorePane(id: string): Promise<boolean> {
+  const url = process.env.YGGDRASIL_PANE_CONTROL_URL;
+  const token = process.env.YGGDRASIL_PANE_CONTROL_TOKEN;
+  if (!url || !token) return false;
+  try {
+    const res = await fetch(`${url}/panes/${encodeURIComponent(id)}/restore`, {
+      method: "POST",
+      headers: { authorization: `Bearer ${token}` },
+    });
+    return res.ok;
+  } catch {
+    return false;
+  }
+}
+
+/** Restores every pane expansion `connectionId` still holds. Called when its socket closes. */
+export function releaseTerminalExpansions(connectionId: string): void {
+  const held = expansionsByConnection.get(connectionId);
+  if (!held) return;
+  expansionsByConnection.delete(connectionId);
+  for (const [id, count] of held) {
+    for (let i = 0; i < count; i++) void restorePane(id);
+  }
+}
+
 export interface TerminalMethodsDeps {
   register: (name: string, handler: GatewayMethodHandler) => void;
 }
@@ -242,7 +274,7 @@ export function registerTerminalMethods(deps: TerminalMethodsDeps): void {
   // terminals.ts's expandTerminalForMobile) — same tradeoff any terminal
   // multiplexer has. Always pair with terminals.restore when the mobile
   // screen is closed.
-  register("terminals.expand", async (params) => {
+  register("terminals.expand", async (params, _ctx, connectionId) => {
     const url = process.env.YGGDRASIL_PANE_CONTROL_URL;
     const token = process.env.YGGDRASIL_PANE_CONTROL_TOKEN;
     if (!url || !token) return { ok: false };
@@ -254,26 +286,30 @@ export function registerTerminalMethods(deps: TerminalMethodsDeps): void {
         headers: { "content-type": "application/json", authorization: `Bearer ${token}` },
         body: JSON.stringify({ cols: params.cols, rows: params.rows }),
       });
+      if (res.ok && connectionId) {
+        const held = expansionsByConnection.get(connectionId) ?? new Map<string, number>();
+        held.set(id, (held.get(id) ?? 0) + 1);
+        expansionsByConnection.set(connectionId, held);
+      }
       return { ok: res.ok };
     } catch {
       return { ok: false };
     }
   });
 
-  register("terminals.restore", async (params) => {
-    const url = process.env.YGGDRASIL_PANE_CONTROL_URL;
-    const token = process.env.YGGDRASIL_PANE_CONTROL_TOKEN;
-    if (!url || !token) return { ok: false };
+  register("terminals.restore", async (params, _ctx, connectionId) => {
     const id = String(params.id ?? "");
     if (!id) throw new Error("id required");
-    try {
-      const res = await fetch(`${url}/panes/${encodeURIComponent(id)}/restore`, {
-        method: "POST",
-        headers: { authorization: `Bearer ${token}` },
-      });
-      return { ok: res.ok };
-    } catch {
-      return { ok: false };
+    const ok = await restorePane(id);
+    if (ok && connectionId) {
+      const held = expansionsByConnection.get(connectionId);
+      const n = held?.get(id) ?? 0;
+      if (held && n > 1) held.set(id, n - 1);
+      else if (held) {
+        held.delete(id);
+        if (held.size === 0) expansionsByConnection.delete(connectionId);
+      }
     }
+    return { ok };
   });
 }
