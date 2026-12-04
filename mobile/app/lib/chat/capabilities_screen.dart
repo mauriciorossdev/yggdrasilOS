@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:permission_handler/permission_handler.dart';
 
+import '../build_flavor.dart';
 import '../capabilities/capability_registry.dart';
 import '../capabilities/device_capability.dart';
 import '../l10n/app_strings.dart';
@@ -78,9 +79,8 @@ class _CapabilitiesScreenState extends State<CapabilitiesScreen> {
   // Grant-screen permissions: the ones the phone capabilities need at runtime
   // (see capability_registry.dart). Shown here so the user can grant them once,
   // up front, instead of finding out mid-chat that send_sms was refused.
-  static const _grantablePerms = [
-    Permission.sms,
-    Permission.phone,
+  static final _grantablePerms = [
+    if (!isPlayBuild) ...[Permission.sms, Permission.phone],
     Permission.contacts,
     Permission.calendarFullAccess,
     Permission.locationWhenInUse,
@@ -341,7 +341,7 @@ class _CapabilitiesScreenState extends State<CapabilitiesScreen> {
                 ),
               ),
           ],
-          if (isFindFiles && enabled)
+          if (isFindFiles && enabled && !isPlayBuild)
             Padding(
               padding: const EdgeInsets.only(top: 6),
               child: GestureDetector(

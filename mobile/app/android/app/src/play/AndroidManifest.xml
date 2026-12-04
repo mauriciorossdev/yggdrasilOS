@@ -1,0 +1,25 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
+    <!-- Google Play build. Permissions Play restricts are removed here (they stay in
+         the full build). The code already copes: the Dart side hides the tools
+         behind them (lib/build_flavor.dart) and the exact-alarm path falls back
+         to an inexact one when canScheduleExactAlarms() is false.
+         Putting one back is a line change here plus a declaration in Play Console. -->
+    <uses-permission android:name="android.permission.SEND_SMS" tools:node="remove"/>
+    <uses-permission android:name="android.permission.CALL_PHONE" tools:node="remove"/>
+    <uses-permission android:name="android.permission.MANAGE_EXTERNAL_STORAGE" tools:node="remove"/>
+    <uses-permission android:name="android.permission.ACCESS_BACKGROUND_LOCATION" tools:node="remove"/>
+    <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" tools:node="remove"/>
+    <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" tools:node="remove"/>
+    <!-- Photo/video/audio library access: Play only allows it for gallery-style apps.
+         phone_find_files is hidden in this build; attachments use the system picker. -->
+    <uses-permission android:name="android.permission.READ_MEDIA_IMAGES" tools:node="remove"/>
+    <uses-permission android:name="android.permission.READ_MEDIA_VIDEO" tools:node="remove"/>
+    <uses-permission android:name="android.permission.READ_MEDIA_AUDIO" tools:node="remove"/>
+    <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" tools:node="remove"/>
+
+    <application>
+        <!-- The floating bubble draws over other apps: not in this build. -->
+        <service android:name=".BubbleService" tools:node="remove"/>
+    </application>
+</manifest>

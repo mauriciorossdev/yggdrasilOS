@@ -1,3 +1,5 @@
+import java.util.Properties
+
 plugins {
     id("com.android.application")
     // The Flutter Gradle Plugin must be applied after the Android and Kotlin Gradle plugins.
@@ -28,8 +30,6 @@ android {
     }
 
     defaultConfig {
-        // TODO: Specify your own unique Application ID (https://developer.android.com/studio/build/application-id.html).
-        applicationId = "com.mauriciorossdev.yggdrasil"
         // You can update the following values to match your application needs.
         // For more information, see: https://flutter.dev/to/review-gradle-config.
         minSdk = flutter.minSdkVersion
@@ -39,6 +39,53 @@ android {
         manifestPlaceholders["appLabel"] = "Yggdrasil"
     }
 
+    // `full` is the build of GitHub Releases and sideloading: every permission.
+    // `play` is the Google Play build: its own package name and a manifest
+    // without the permissions Play restricts (src/play/AndroidManifest.xml).
+    // pubspec.yaml sets `default-flavor: full`, so a bare `flutter build` stays
+    // the full app; Play is `flutter build appbundle --flavor play`.
+    flavorDimensions += "dist"
+    productFlavors {
+        create("full") {
+            dimension = "dist"
+            applicationId = "com.mauriciorossdev.yggdrasil"
+        }
+        create("play") {
+            dimension = "dist"
+            applicationId = "dev.yggdrasil_os.app"
+        }
+    }
+
+    // Release signing, one key per flavor. Each reads `android/key-<flavor>.properties`
+    // (gitignored; copy key-<flavor>.properties.example). Without the file the
+    // release build falls back to the debug key and says so, so
+    // `flutter run --release` keeps working. Never publish such an APK.
+    //   full -> GitHub Releases / sideload. This key is the app's permanent
+    //           identity: lose it or change it and nobody can update in place.
+    //   play -> the Play *upload* key (Play re-signs with its own key).
+    // They are separate keys on purpose.
+    fun releaseSigning(flavor: String): com.android.build.api.dsl.ApkSigningConfig {
+        val file = rootProject.file("key-$flavor.properties")
+        val debug = signingConfigs.getByName("debug")
+        if (!file.exists()) {
+            logger.lifecycle("WARNING: ${file.name} not found: the $flavor release build is signed with the DEBUG key. Do not publish it.")
+            return debug
+        }
+        val props = Properties().apply { file.inputStream().use { load(it) } }
+        val missing = listOf("storeFile", "storePassword", "keyAlias", "keyPassword").filter { props.getProperty(it).isNullOrBlank() }
+        if (missing.isNotEmpty()) throw GradleException("${file.name} is missing: ${missing.joinToString()}")
+        return signingConfigs.create("${flavor}Release") {
+            // A relative storeFile is resolved from the android/ folder.
+            storeFile = rootProject.file(props.getProperty("storeFile"))
+            storePassword = props.getProperty("storePassword")
+            keyAlias = props.getProperty("keyAlias")
+            keyPassword = props.getProperty("keyPassword")
+        }
+    }
+
+    productFlavors.getByName("full").signingConfig = releaseSigning("full")
+    productFlavors.getByName("play").signingConfig = releaseSigning("play")
+
     buildTypes {
         debug {
             // Lets a debug build install next to the release app (different signing key).
@@ -46,11 +93,7 @@ android {
             applicationIdSuffix = ".dev"
             manifestPlaceholders["appLabel"] = "Yggdrasil Dev"
         }
-        release {
-            // TODO: Add your own signing config for the release build.
-            // Signing with the debug keys for now, so `flutter run --release` works.
-            signingConfig = signingConfigs.getByName("debug")
-        }
+        // release: no signingConfig here; each flavor brings its own (above).
     }
 }
 

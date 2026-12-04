@@ -32,4 +32,21 @@ void main() {
       }
     }
   });
+
+  test('the Play build hides the tools behind permissions Play restricts', () {
+    for (final name in ['phone_send_sms', 'phone_call', 'phone_find_files']) {
+      expect(capabilityAvailable(name, play: true), isFalse, reason: name);
+      expect(capabilityAvailable(name, play: false), isTrue, reason: name);
+    }
+    // Their safer siblings stay in both builds.
+    for (final name in ['phone_compose_sms', 'phone_dial', 'phone_pick_file']) {
+      expect(capabilityAvailable(name, play: true), isTrue, reason: name);
+    }
+  });
+
+  test('every excluded tool name exists in the registry', () {
+    final names = deviceCapabilities.map((c) => c.name).toSet();
+    // In the full build (tests run without a flavor) all of them are registered.
+    expect(names.containsAll(playBuildExcludedTools), isTrue);
+  });
 }
