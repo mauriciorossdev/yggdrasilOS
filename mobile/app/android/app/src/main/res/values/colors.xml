@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- The boot background of the desktop app; the Flutter splash paints the same color. -->
+    <color name="splash_night">#120F0D</color>
+</resources>
