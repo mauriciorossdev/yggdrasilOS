@@ -124,14 +124,40 @@ void main() {
     expect(ok.available.value, isNotNull);
   });
 
-  test('a rate limit or an error answer is silent and not retried before the interval', () async {
+  test('a rate limit is silent and is asked again in an hour, not a day', () async {
     answer = () => http.Response('{"message":"rate limit"}', 403);
     final c = checker();
     await c.start();
     expect(c.available.value, isNull);
-    expect(await UpdateStore.lastCheck(), now);
+    expect(asked, hasLength(1));
 
-    now = now.add(const Duration(hours: 1));
+    now = now.add(const Duration(minutes: 59));
+    await checker().start();
+    expect(asked, hasLength(1)); // not yet
+
+    answer = () => http.Response(releases(['app-android-v1.0.2']), 200);
+    now = now.add(const Duration(minutes: 2)); // an hour and a minute after the failed one
+    final later = checker();
+    await later.start();
+    expect(asked, hasLength(2));
+    expect(later.available.value?.version.toString(), '1.0.2');
+  });
+
+  test('any answer that is not a list of releases is asked again in an hour', () async {
+    for (final status in [429, 500, 404]) {
+      SharedPreferences.setMockInitialValues({});
+      asked.clear();
+      answer = () => http.Response('', status);
+      await checker().start();
+      now = now.add(const Duration(hours: 2));
+      await checker().start();
+      expect(asked, hasLength(2), reason: 'status $status');
+    }
+  });
+
+  test('after a good answer it still waits a whole day', () async {
+    await checker().start();
+    now = now.add(const Duration(hours: 2));
     await checker().start();
     expect(asked, hasLength(1));
   });

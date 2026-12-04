@@ -34,6 +34,10 @@ class UpdateChecker {
 
   static const Duration interval = Duration(hours: 24);
 
+  /// After an answer that is not a list of releases (GitHub's rate limit is 60 an hour per IP, and a shared
+  /// address or a mobile carrier can use it up), try again in an hour instead of waiting a whole day.
+  static const Duration retryAfterError = Duration(hours: 1);
+
   final Future<AppVersion?> Function() _currentVersion;
   final Future<http.Response> Function(Uri, Map<String, String>) _get;
   final DateTime Function() _now;
@@ -111,9 +115,12 @@ class UpdateChecker {
     } catch (_) {
       return; // offline or timed out: try again next time the app opens
     }
-    // Any answer counts, a rate limit included: do not ask again before the interval is up.
+    if (res.statusCode != 200) {
+      // Counted as if the last check were far enough back that only [retryAfterError] is left to wait.
+      await UpdateStore.setLastCheck(_now().subtract(interval - retryAfterError));
+      return;
+    }
     await UpdateStore.setLastCheck(_now());
-    if (res.statusCode != 200) return;
     Object? body;
     try {
       body = jsonDecode(res.body);
