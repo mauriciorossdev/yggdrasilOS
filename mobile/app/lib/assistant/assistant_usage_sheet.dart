@@ -5,6 +5,7 @@ import '../theme/ygg_theme.dart';
 import '../services/yggdrasil_client.dart';
 import 'assistant_tts.dart';
 import '../build_flavor.dart';
+import '../update/update_tile.dart';
 import 'bubble_tile.dart';
 import 'documents_screen.dart';
 import 'memory_screen.dart';
@@ -101,6 +102,7 @@ class _UsageSheetState extends State<_UsageSheet> {
                   },
                 ),
                 if (!isPlayBuild) const BubbleTile(),
+                if (!isPlayBuild) const UpdateTile(),
                 _label('usage.model'),
                 RadioGroup<String?>(
                   groupValue: _usage.modelId,

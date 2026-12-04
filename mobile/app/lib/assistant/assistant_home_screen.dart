@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 
+import '../build_flavor.dart';
 import '../chat/chat_list_screen.dart';
 import '../chat/chat_screen.dart';
 import 'assistant_route.dart';
@@ -10,6 +11,7 @@ import '../l10n/app_strings.dart';
 import '../profiles/connection_profile.dart';
 import '../profiles/profile_store.dart';
 import '../services/yggdrasil_client.dart';
+import '../update/update_banner.dart';
 import '../standalone/direct_chat_screen.dart';
 import '../theme/ygg_theme.dart';
 import '../ui/ui.dart';
@@ -179,6 +181,7 @@ class AssistantHomeScreen extends StatelessWidget {
                     ),
                     _AssistantTarget(client: client),
                     _ConnectBanner(client: client, connected: connected),
+                    if (!isPlayBuild) const UpdateBanner(),
                   ],
                 ),
               ),
