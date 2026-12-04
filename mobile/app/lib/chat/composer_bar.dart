@@ -4,6 +4,7 @@ import '../l10n/app_strings.dart';
 import '../theme/ygg_theme.dart';
 import '../ui/ui.dart';
 import 'voice_mic_button.dart';
+import 'app_version_caption.dart';
 
 /// Shared composer — pill input + trailing button that toggles between the
 /// voice-input trigger (empty) and a send arrow (has text), per the
@@ -166,10 +167,7 @@ class _ComposerBarState extends State<ComposerBar> {
           ),
           if (widget.showCaption) ...[
             const SizedBox(height: 10),
-            Text(
-              'YGGDRASIL 2 · ROOTED MODEL',
-              style: TextStyle(fontFamily: YggFonts.mono, fontSize: 10.5, letterSpacing: 1.2, color: YggColors.textFainter),
-            ),
+            const AppVersionCaption(),
           ],
         ],
       ),
