@@ -8,7 +8,7 @@ import 'package:flutter/foundation.dart';
 /// de main.dart reconstruye toda la app cuando cambia, sin tener que pasar
 /// un callback de pantalla en pantalla como con onProfileChanged.
 ///
-/// Nombres de marca/tagline (Yggdrasil, "ROOTED MODEL") y nombres de idioma
+/// El nombre de marca (Yggdrasil) y los nombres de idioma
 /// (Español/English) quedan sin traducir a propósito — son nombres propios,
 /// no contenido de UI.
 class AppStrings {
