@@ -15,12 +15,19 @@ class YggThemeController extends ChangeNotifier {
   YggPalette _palette = YggPalette.yggdrasil;
   YggPalette get palette => _palette;
 
-  /// Applies the saved theme, if any. Call once at startup, before runApp.
+  /// Applies the saved theme, if any, and tells listeners when it differs from the current one, so it can
+  /// finish after runApp (the app rebuilds). Call once at startup.
   Future<void> load() async {
     try {
       final prefs = await SharedPreferences.getInstance();
       final saved = prefs.getString(_key);
-      if (saved != null) _palette = YggPalette.byId(saved);
+      if (saved != null) {
+        final palette = YggPalette.byId(saved);
+        if (palette.id != _palette.id) {
+          _palette = palette;
+          notifyListeners();
+        }
+      }
     } catch (_) {
       // Unreadable preferences just leave the default theme.
     }

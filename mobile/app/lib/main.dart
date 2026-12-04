@@ -20,6 +20,7 @@ import 'services/locale_store.dart';
 import 'services/voice_notification_channel.dart';
 import 'services/voice_trigger_bus.dart';
 import 'services/gateway_scope.dart';
+import 'splash/splash_overlay.dart';
 import 'services/yggdrasil_client.dart';
 import 'theme/ygg_theme.dart';
 import 'ui/ygg_system_insets.dart';
@@ -27,9 +28,11 @@ import 'workflows_local/background_entry.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
-  // Before the first frame, so the saved theme is what paints first.
-  await YggThemeController.instance.load();
-  runApp(const YggdrasilApp());
+  // Not awaited: the first frame is the splash, which has its own colors and sits above the whole app
+  // (building MaterialApp and its theme is what used to delay it). The app is mounted a moment later,
+  // once the saved theme is in, so it still paints with it first.
+  final themeReady = YggThemeController.instance.load();
+  runApp(ColdStartSplash(ready: themeReady, child: const YggdrasilApp()));
 }
 
 /// Native resolves this name in the root library, so it must live here (BackgroundRunner.kt).

@@ -92,4 +92,19 @@ void main() {
     expect(light.colorScheme.primary, YggPalette.daylight.accent);
     expect(light.scaffoldBackgroundColor, YggPalette.daylight.bg);
   });
+
+  test('loading the saved theme after startup tells the listeners', () async {
+    SharedPreferences.setMockInitialValues({'yggdrasil_pref_theme': 'daylight'});
+    var told = 0;
+    void listener() => told++;
+    YggThemeController.instance.addListener(listener);
+    addTearDown(() => YggThemeController.instance.removeListener(listener));
+
+    await YggThemeController.instance.load();
+    expect(YggThemeController.instance.palette.id, 'daylight');
+    expect(told, 1);
+
+    await YggThemeController.instance.load(); // already that theme: nothing to rebuild
+    expect(told, 1);
+  });
 }
