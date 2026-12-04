@@ -41,6 +41,7 @@ dependencies:
   speech_to_text: ^7.4.0
   permission_handler: ^13.0.2
   url_launcher: ^6.3.1
+  package_info_plus: ^10.1.0
   app_links: ^6.3.2
   # markdown-streaming-render-design.md §1 — package:markdown is dart-lang's
   # own parser (AST), flutter_markdown_plus renders that AST to widgets.
