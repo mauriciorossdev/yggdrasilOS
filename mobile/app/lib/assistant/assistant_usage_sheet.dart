@@ -4,6 +4,7 @@ import '../l10n/app_strings.dart';
 import '../theme/ygg_theme.dart';
 import '../services/yggdrasil_client.dart';
 import 'assistant_tts.dart';
+import '../build_flavor.dart';
 import 'bubble_tile.dart';
 import 'documents_screen.dart';
 import 'memory_screen.dart';
@@ -99,7 +100,7 @@ class _UsageSheetState extends State<_UsageSheet> {
                     nav.push(MaterialPageRoute(builder: (_) => DocumentsScreen(client: widget.client)));
                   },
                 ),
-                const BubbleTile(),
+                if (!isPlayBuild) const BubbleTile(),
                 _label('usage.model'),
                 RadioGroup<String?>(
                   groupValue: _usage.modelId,

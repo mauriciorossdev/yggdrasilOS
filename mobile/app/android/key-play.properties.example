@@ -1,0 +1,13 @@
+# Release signing for the `play` flavor (Google Play). This is the UPLOAD key:
+# Play App Signing holds the real signing key and can reset this one if it is lost.
+# Copy to key-play.properties (gitignored) and fill in. Never commit the real file or the keystore.
+#
+# Create it once (outside the repo), separate from the `full` key:
+#   keytool -genkeypair -v -keystore ~/yggdrasil-upload.jks -alias upload \
+#     -keyalg RSA -keysize 2048 -validity 10000
+#
+# storeFile: absolute path (~ is not expanded) or relative to the android/ folder.
+storeFile=/Users/you/yggdrasil-upload.jks
+storePassword=
+keyAlias=upload
+keyPassword=

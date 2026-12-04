@@ -1,5 +1,6 @@
 import 'dart:convert';
 
+import '../build_flavor.dart';
 import '../capabilities/capability_registry.dart';
 import '../profiles/connection_profile.dart';
 import '../profiles/profile_store.dart';
@@ -32,8 +33,7 @@ Disparadores (triggers) — type y params:
 - battery: {"op": "below"|"above"|"charging"|"unplugged", "percent": 0-100} (percent no aplica con charging ni unplugged)
 - network: {"transport": "wifi"|"cellular", "on": "connected"|"disconnected"}
 - boot: {}
-- geofence: {"lat": número, "lng": número, "radius": metros, "on": "enter"|"exit"}
-
+${isPlayBuild ? '' : '- geofence: {"lat": número, "lng": número, "radius": metros, "on": "enter"|"exit"}\n'}
 Pasos (steps) — cada uno es uno de:
 - {"kind": "capability", "capability": "<nombre>", "args": {...}, "saveAs": "<nombre opcional>", "onError": "stop"|"continue"}
 - {"kind": "if", "condition": {"left": "{{steps.<nombre>.<campo>}}", "op": "eq"|"neq"|"contains"|"gt"|"lt"|"exists", "right": "valor"}, "then": [...], "else": [...]}
@@ -62,7 +62,9 @@ $caps
             (v) => v?.name == t['type'],
             orElse: () => null,
           );
-      if (type == null) throw FormatException('Disparador desconocido: ${t['type']}');
+      if (type == null || (isPlayBuild && type == TriggerType.geofence)) {
+        throw FormatException('Disparador desconocido: ${t['type']}');
+      }
       triggers.add(AutoTrigger(
         id: _newId(),
         type: type,

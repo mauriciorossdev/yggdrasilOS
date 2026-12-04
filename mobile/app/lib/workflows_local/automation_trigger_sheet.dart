@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:permission_handler/permission_handler.dart';
 
+import '../build_flavor.dart';
 import '../capabilities/capability_registry.dart';
 import '../l10n/app_strings.dart';
 import '../theme/ygg_theme.dart';
@@ -17,7 +18,7 @@ Future<AutoTrigger?> pickTrigger(BuildContext context) async {
         shrinkWrap: true,
         padding: const EdgeInsets.all(12),
         children: [
-          for (final t in TriggerType.values)
+          for (final t in TriggerType.values.where((t) => !(isPlayBuild && t == TriggerType.geofence)))
             ListTile(
               leading: Icon(_iconFor(t)),
               title: Text(_titleFor(t)),

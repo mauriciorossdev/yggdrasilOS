@@ -1,11 +1,21 @@
 import 'package:permission_handler/permission_handler.dart';
 
+import '../build_flavor.dart';
 import '../services/device_caps_channel.dart';
 import 'calendar_format.dart';
 import '../services/device_tools_channel.dart';
 import 'device_capability.dart';
 
 Map<String, dynamic> _ok(void _) => {'ok': true};
+
+/// Tools that need a permission the Play build doesn't declare. Their safer
+/// siblings (phone_compose_sms, phone_dial, phone_pick_file) stay.
+/// phone_find_files reads the whole media library (READ_MEDIA_*), which Play
+/// only allows for gallery-style apps.
+const playBuildExcludedTools = {'phone_send_sms', 'phone_call', 'phone_find_files'};
+
+/// Whether a tool is offered in the given build.
+bool capabilityAvailable(String name, {required bool play}) => !(play && playBuildExcludedTools.contains(name));
 
 final List<DeviceCapability> deviceCapabilities = [
   DeviceCapability(
@@ -626,7 +636,7 @@ final List<DeviceCapability> deviceCapabilities = [
     needsForeground: true,
     run: (args) => DeviceCapsChannel.launchIntent(args),
   ),
-];
+].where((c) => capabilityAvailable(c.name, play: isPlayBuild)).toList();
 
 final Map<String, DeviceCapability> _byName = {for (final c in deviceCapabilities) c.name: c};
 

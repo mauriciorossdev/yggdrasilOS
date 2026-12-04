@@ -1,0 +1,16 @@
+# Release signing for the `full` flavor (GitHub Releases / sideload).
+# Copy to key-full.properties (gitignored) and fill in. Never commit the real file or the keystore.
+# Do NOT put real values in this .example file: it is tracked by git.
+#
+# This key is the app's permanent identity: back it up in two places. If it is lost
+# or replaced, installed copies cannot be updated in place.
+#
+# Create it once (outside the repo):
+#   keytool -genkeypair -v -keystore ~/yggdrasil-full.jks -alias full \
+#     -keyalg RSA -keysize 2048 -validity 10000
+#
+# storeFile: absolute path (~ is not expanded) or relative to the android/ folder.
+storeFile=/Users/you/yggdrasil-full.jks
+storePassword=
+keyAlias=full
+keyPassword=
