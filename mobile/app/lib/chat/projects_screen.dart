@@ -192,8 +192,8 @@ class _ProjectsScreenState extends State<ProjectsScreen> {
     setState(() => _connecting = '${desktop.desktopId}/${project.id}');
     YggdrasilClient? client;
     try {
-      final url = await firstReachable(desktop, project, hubUrl: _hub?.url);
-      if (url == null) {
+      final reached = await reachDesktop(desktop, project, hubUrl: _hub?.url);
+      if (reached == null) {
         if (mounted) {
           ScaffoldMessenger.of(context).showSnackBar(
             SnackBar(content: Text(AppStrings.t('hub.unreachable'))),
@@ -201,7 +201,7 @@ class _ProjectsScreenState extends State<ProjectsScreen> {
         }
         return;
       }
-      client = YggdrasilClient(baseUrl: url, apiKey: desktop.gatewayKey ?? '');
+      client = YggdrasilClient(baseUrl: reached.url, apiKey: reached.key);
       client.connectToMirror((_) {});
       await client.call('health', {});
       if (!mounted) return;
@@ -215,9 +215,9 @@ class _ProjectsScreenState extends State<ProjectsScreen> {
             project: ProjectRecord(
               id: project.id,
               name: project.name,
-              path: isTunnelUrl(url)
+              path: isTunnelUrl(reached.url)
                   ? '${desktop.name} · ${AppStrings.t('hub.viaTunnel')}'
-                  : '${desktop.name} · ${url.replaceFirst('http://', '')}',
+                  : '${desktop.name} · ${reached.url.replaceFirst('http://', '')}',
               lastOpenedAt: 0,
               isOpen: true,
               gatewayPort: project.port,
@@ -281,9 +281,9 @@ class _ProjectsScreenState extends State<ProjectsScreen> {
         desktopTarget(
           label: d.name,
           connect: () async {
-            final url = await firstReachable(d, project, hubUrl: _hub?.url);
-            if (url == null) throw AppStrings.t('hub.unreachable');
-            final client = YggdrasilClient(baseUrl: url, apiKey: d.gatewayKey ?? '');
+            final reached = await reachDesktop(d, project, hubUrl: _hub?.url);
+            if (reached == null) throw AppStrings.t('hub.unreachable');
+            final client = YggdrasilClient(baseUrl: reached.url, apiKey: reached.key);
             client.connectToMirror((_) {});
             return client;
           },

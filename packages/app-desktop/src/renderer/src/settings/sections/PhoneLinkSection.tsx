@@ -56,6 +56,17 @@ export function PhoneLinkSection() {
     void call("devices.trust.set", { deviceId, trusted: false }).then(loadTrustedDevices);
   };
 
+  // Phones with their own key (this desktop's, not per project).
+  const [devices, setDevices] = useState<Array<{ id: string; name: string; createdAt: string; revokedAt?: string }>>([]);
+  useEffect(() => {
+    const load = () => void window.yggdrasil.phoneLink.devices().then(setDevices).catch(() => {});
+    load();
+    const timer = setInterval(load, 5000);
+    return () => clearInterval(timer);
+  }, []);
+  const activeDevices = devices.filter((d) => !d.revokedAt);
+  const deviceName = (trustId: string) => devices.find((d) => `key:${d.id}` === trustId)?.name ?? trustId;
+
   const apply = (next: PhoneLinkInfo) => {
     setInfo(next);
     setHubUrl(next.hubUrl);
@@ -306,6 +317,24 @@ export function PhoneLinkSection() {
         </div>
       </SettingsGroup>
 
+      <SettingsGroup title={t("set.pair.listTitle")} intro={t("set.pair.listIntro")}>
+        {activeDevices.length === 0 ? (
+          <p className="set-block muted">{t("set.pair.listNone")}</p>
+        ) : (
+          activeDevices.map((d) => (
+            <div key={d.id} className="set-row">
+              <div className="set-row-text">
+                <span className="set-label">{d.name}</span>
+                <p className="set-hint">{new Date(d.createdAt).toLocaleDateString()}</p>
+              </div>
+              <Button size="sm" onClick={() => void window.yggdrasil.phoneLink.revokeDevice(d.id).then(setDevices)}>
+                {t("set.pair.revoke")}
+              </Button>
+            </div>
+          ))
+        )}
+      </SettingsGroup>
+
       <SettingsGroup title={t("set.phone.trustedTitle")} intro={t("set.phone.trustedIntro")}>
         {trustedDevices.length === 0 ? (
           <p className="set-block muted">{t("set.phone.trustedNone")}</p>
@@ -313,7 +342,7 @@ export function PhoneLinkSection() {
           trustedDevices.map((d) => (
             <div key={d.deviceId} className="set-row">
               <div className="set-row-text">
-                <span className="set-label trusted-device-id">{d.deviceId}</span>
+                <span className="set-label trusted-device-id">{deviceName(d.deviceId)}</span>
                 <p className="set-hint">{t("set.phone.trustedAgo", { ago: ago(t, new Date(d.trustedAt).getTime()) })}</p>
               </div>
               <Button size="sm" onClick={() => revokeTrust(d.deviceId)}>

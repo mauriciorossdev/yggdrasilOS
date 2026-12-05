@@ -1,3 +1,5 @@
+import { PairRequests } from "./device-pairing.js";
+import { DEVICE_KEY_PREFIX, isDeviceActive } from "./deviceRegistry.js";
 import type { YggdrasilConfig } from "@yggdrasil/config";
 import { registerGitMethods } from "./git-methods.js";
 import { registerProjectMethods } from "./project-methods.js";
@@ -156,9 +158,28 @@ export function isLoopbackConnection(connectionId: string | undefined): boolean 
 // disk (trustedDevices.ts), not a fixed property of the socket, so revoking
 // trust (PhoneLinkSection.tsx) takes effect on this same connection's very
 // next call — no reconnect needed.
+// Connections that authenticated with a device's own key (deviceRegistry.ts). Unlike
+// deviceIdByConnectionId, which is whatever the client declared and still routes pushes and
+// device tools, this identity is proven by the key.
+const verifiedDeviceByConnectionId = new Map<string, string>();
+
+export function registerVerifiedDevice(connectionId: string, deviceKeyId: string): void {
+  verifiedDeviceByConnectionId.set(connectionId, deviceKeyId);
+}
+
+/** What names this connection's device in approvals and trust lists: its key's id when it has one. */
+export function trustIdentity(connectionId: string | undefined): string | undefined {
+  if (!connectionId) return undefined;
+  const verified = verifiedDeviceByConnectionId.get(connectionId);
+  return verified ? `${DEVICE_KEY_PREFIX}${verified}` : deviceIdByConnectionId.get(connectionId);
+}
+
 export async function isTrustedDeviceConnection(workspaceRoot: string | undefined, connectionId: string | undefined): Promise<boolean> {
   if (!workspaceRoot || !connectionId) return false;
-  const deviceId = deviceIdByConnectionId.get(connectionId);
+  // A revoked key loses its trust without touching any project's list.
+  const verified = verifiedDeviceByConnectionId.get(connectionId);
+  if (verified && !isDeviceActive(verified)) return false;
+  const deviceId = trustIdentity(connectionId);
   if (!deviceId) return false;
   return isDeviceTrusted(workspaceRoot, deviceId);
 }
@@ -439,7 +460,11 @@ export function isDeviceConnection(connectionId: string | undefined): boolean {
 // Called from server.ts on WS close. A pending "interactive" call can't be
 // left hanging on its 10min ceiling just because the phone vanished — same
 // for "sync", it's just less likely to matter given the short timeout.
+const pairRequests = new PairRequests();
+
 export function handleGatewayConnectionClosed(connectionId: string): void {
+  pairRequests.dropConnection(connectionId);
+  verifiedDeviceByConnectionId.delete(connectionId);
   // A phone that vanished must not leave a desktop pane "focused on mobile" and widened.
   releaseTerminalExpansions(connectionId);
   deviceToolsByConnection.delete(connectionId);
@@ -685,7 +710,9 @@ function registerBuiltinMethods(): void {
 
     deviceToolsByConnection.set(connectionId, tools);
 
-    const deviceId = typeof params.deviceId === "string" ? params.deviceId.trim() : "";
+    const declared = typeof params.deviceId === "string" ? params.deviceId.trim() : "";
+    // "key:..." names a verified device: a client cannot claim one by declaring it.
+    const deviceId = declared.startsWith(DEVICE_KEY_PREFIX) ? "" : declared;
     if (deviceId) {
       // A device reconnecting with the same id supersedes its old (now-dead)
       // connection — drop the stale reverse-mapping entry so it doesn't
@@ -721,6 +748,47 @@ function registerBuiltinMethods(): void {
     if (!deviceId) throw new Error("devices.trust.set: deviceId is required");
     await setDeviceTrusted(root, deviceId, params.trusted !== false);
     return { ok: true };
+  });
+
+  // The desktop calls this after changing the device registry, so idle sockets of a revoked device close.
+  registerCoreMethod("devices.keys.reload", async (_params, ctx, connectionId) => {
+    if (!isLoopbackConnection(connectionId)) {
+      throw new Error("devices.keys.reload: only callable from the desktop app itself");
+    }
+    await ctx.events.emit("auth.keys.changed", {});
+    return { ok: true };
+  });
+
+  // Pairing (device-pairing.ts). The request is announced to the desktop window; only it can answer.
+  registerCoreMethod("devices.pair.request", async (params, ctx, connectionId) => {
+    if (!connectionId) throw new Error("devices.pair.request: needs a connection");
+    if (!process.env.YGGDRASIL_DEVICE_REGISTRY) throw new Error("devices.pair.request: this computer cannot issue device keys");
+    // Otherwise every tap would leave one more valid key behind.
+    if (verifiedDeviceByConnectionId.has(connectionId)) throw new Error("devices.pair.request: already has its own key");
+    const name = String(params.name ?? "").trim().slice(0, 80) || "Phone";
+    const { requestId, code } = pairRequests.open(connectionId);
+    await ctx.events.emit("devices.pair.requested", { requestId, code, name });
+    return { requestId, code };
+  });
+
+  registerCoreMethod("devices.pair.wait", async (params, _ctx, connectionId) => {
+    if (!connectionId) throw new Error("devices.pair.wait: needs a connection");
+    return pairRequests.wait(String(params.requestId ?? ""), connectionId);
+  });
+
+  registerCoreMethod("devices.pair.complete", async (params, ctx, connectionId) => {
+    if (!isLoopbackConnection(connectionId)) {
+      throw new Error("devices.pair.complete: only callable from the desktop app itself");
+    }
+    const key = typeof params.key === "string" && params.key ? params.key : undefined;
+    const desktopId = typeof params.desktopId === "string" ? params.desktopId : undefined;
+    const requestId = String(params.requestId ?? "");
+    const asker = pairRequests.connectionOf(requestId);
+    // This project's trust of the phone under its old, self-declared id would outlive a revocation
+    // of the new key. Removed before the key is handed over; it is asked again under the key.
+    const declared = key && asker ? deviceIdByConnectionId.get(asker) : undefined;
+    if (declared && ctx.workspaceRoot) await setDeviceTrusted(ctx.workspaceRoot, declared, false);
+    return { delivered: pairRequests.complete(requestId, key, desktopId) };
   });
 
   registerCoreMethod("devices.trust.list", async (_params, ctx, connectionId) => {
@@ -916,6 +984,7 @@ function registerBuiltinMethods(): void {
   registerFsMethods({
     createGatewayApprovalHandler,
     deviceIdByConnectionId,
+    trustIdentity,
     isLoopbackConnection,
     isTrustedDeviceConnection,
     register: registerCoreMethod,

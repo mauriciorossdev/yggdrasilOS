@@ -49,8 +49,11 @@ Future<dynamic> hubRpc(
     channel.sink.add(jsonEncode({'id': 'auth', 'method': 'auth', 'params': {'apiKey': apiKey}}));
     return await done.future.timeout(timeout);
   } finally {
-    await sub.cancel();
-    await channel.sink.close();
+    // Not awaited: closing a socket that never connected only completes when the system gives up on
+    // it (minutes for an address that swallows packets, e.g. the LAN one on mobile data), and that
+    // would make [timeout] useless.
+    unawaited(sub.cancel());
+    unawaited(channel.sink.close().catchError((_) {}));
   }
 }
 
@@ -61,5 +64,19 @@ Future<bool> probeGateway(String baseUrl, String apiKey, {Duration timeout = con
     return true;
   } catch (_) {
     return false;
+  }
+}
+
+enum ProbeResult { ok, rejected, unreachable }
+
+/// Like [probeGateway], telling a refused key from an address that does not answer.
+Future<ProbeResult> probeKey(String baseUrl, String apiKey, {Duration timeout = const Duration(seconds: 3)}) async {
+  try {
+    await hubRpc(baseUrl, apiKey, 'workspace.info', const {}, timeout: timeout);
+    return ProbeResult.ok;
+  } on StateError catch (e) {
+    return e.message == 'unauthorized' ? ProbeResult.rejected : ProbeResult.unreachable;
+  } catch (_) {
+    return ProbeResult.unreachable;
   }
 }

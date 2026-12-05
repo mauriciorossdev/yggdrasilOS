@@ -180,7 +180,7 @@ function spawnGatewaySubprocess(
   openGatewaysFile: string,
   workflowStateDir: string,
   desktopSettingsPath: string,
-  auth?: { apiKey: string },
+  auth?: { apiKey: string; deviceRegistry?: string },
 ): ChildProcess {
   // Resolve @yggdrasil/cli's built entry point and run it under Electron's
   // own bundled Node (ELECTRON_RUN_AS_NODE) so no external Node install is
@@ -225,6 +225,8 @@ function spawnGatewaySubprocess(
       // link server, its gateways require a key from anything that isn't this
       // machine — this window keeps connecting over 127.0.0.1 without it.
       ...(auth ? { YGGDRASIL_API_KEY: auth.apiKey, YGGDRASIL_TRUST_LOOPBACK: "1" } : {}),
+      // Per-device keys the gateway also accepts (main/deviceRegistry.ts); only while it needs a key at all.
+      ...(auth?.deviceRegistry ? { YGGDRASIL_DEVICE_REGISTRY: auth.deviceRegistry } : {}),
     },
     stdio: ["ignore", "pipe", "pipe"],
   });
@@ -250,7 +252,7 @@ export async function ensureGateway(
   openGatewaysFile: string,
   workflowStateDir: string,
   desktopSettingsPath: string,
-  auth?: { apiKey: string },
+  auth?: { apiKey: string; deviceRegistry?: string },
 ): Promise<GatewayHandle> {
   const port = await getFreePort();
   const url = `ws://${HOST}:${port}`;

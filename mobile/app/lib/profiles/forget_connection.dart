@@ -1,4 +1,5 @@
 import '../gateway/gateway_settings.dart';
+import '../hub/device_key.dart';
 import '../hub/hub_link.dart';
 import '../hub/hub_rpc.dart';
 import '../services/yggdrasil_client.dart';
@@ -29,7 +30,11 @@ Future<ForgetPlan> planForgetProfile(ConnectionProfile profile) async {
   final remaining = (await ProfileStore.list()).where((p) => p.id != profile.id).toList();
   final isGateway = profile.type == ConnectionProfileType.gateway;
   // A local link has no connection of its own: it goes with the last one using its key.
-  final link = hub != null && hub.local && isGateway && profile.apiKey == hub.key && !remaining.any((p) => p.apiKey == hub.key);
+  var link = false;
+  if (hub != null && hub.local && isGateway && await DeviceKeys.sharedKeyOf(profile) == hub.key) {
+    final others = await Future.wait(remaining.map(DeviceKeys.sharedKeyOf));
+    link = !others.contains(hub.key);
+  }
   final projects = await GatewaySettingsStore.saved();
   return ForgetPlan(
     profiles: [profile],
@@ -47,11 +52,12 @@ Future<ForgetPlan> planForgetLink() async {
 
 Future<ForgetPlan> _plan(HubLink hub, {ConnectionProfile? extra}) async {
   final all = await ProfileStore.list();
-  final removed = all.where((p) {
-    if (p.id == extra?.id) return true;
-    if (p.type != ConnectionProfileType.gateway) return false;
-    return (hub.key.isNotEmpty && p.apiKey == hub.key) || profileRole(p, hub) == ProfileRole.assistant;
-  }).toList();
+  final removed = <ConnectionProfile>[];
+  for (final p in all) {
+    final carries = p.type == ConnectionProfileType.gateway &&
+        ((hub.key.isNotEmpty && await DeviceKeys.sharedKeyOf(p) == hub.key) || profileRole(p, hub) == ProfileRole.assistant);
+    if (p.id == extra?.id || carries) removed.add(p);
+  }
   final projects = await GatewaySettingsStore.saved();
   return ForgetPlan(
     profiles: removed,
@@ -89,6 +95,11 @@ Future<List<String>> forget(ForgetPlan plan, {PushUnregister unregister = unregi
   await onRemoved?.call();
 
   final remaining = await ProfileStore.list();
+  // This phone's own key goes with the last connection to that computer.
+  for (final p in plan.profiles) {
+    final id = p.hubDesktopId ?? '';
+    if (id.isNotEmpty && !remaining.any((r) => r.hubDesktopId == id)) await DeviceKeys.forget(id);
+  }
   final gone = <String, ConnectionProfile>{};
   for (final p in plan.profiles) {
     final url = p.baseUrl ?? '';

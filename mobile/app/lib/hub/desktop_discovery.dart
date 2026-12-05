@@ -1,6 +1,7 @@
 import '../gateway/gateway_settings.dart';
 import '../profiles/connection_profile.dart';
 import '../profiles/profile_store.dart';
+import 'device_key.dart';
 import 'hub_link.dart';
 import 'hub_rpc.dart';
 
@@ -67,7 +68,7 @@ class HubDesktop {
       ];
 }
 
-typedef Prober = Future<bool> Function(String baseUrl, String apiKey);
+typedef KeyProber = Future<ProbeResult> Function(String baseUrl, String apiKey);
 
 /// The hub relay path for one desktop project (packages/gateway/src/tunnel.ts).
 String tunnelBaseUrl(String hubUrl, String desktopId, String projectId) =>
@@ -81,11 +82,27 @@ Future<List<HubDesktop>> listHubDesktops(HubLink hub) async {
   return list.map((d) => HubDesktop.fromJson((d as Map).cast<String, dynamic>())).toList();
 }
 
-/// First candidate address that answers with this desktop's key, or null.
-Future<String?> firstReachable(HubDesktop desktop, HubProject project, {String? hubUrl, Prober probe = probeGateway}) async {
-  final key = desktop.gatewayKey ?? '';
+/// A desktop address that answered, and the key it accepted.
+class Reached {
+  final String url;
+  final String key;
+
+  const Reached(this.url, this.key);
+}
+
+/// First candidate address that answers, trying this phone's own key before the shared one.
+Future<Reached?> reachDesktop(HubDesktop desktop, HubProject project,
+    {String? hubUrl, KeyProber probe = probeKey, String? deviceKey}) async {
+  final own = deviceKey ?? await DeviceKeys.read(desktop.desktopId);
+  final shared = desktop.gatewayKey ?? '';
   for (final url in desktop.candidateBaseUrls(project, hubUrl: hubUrl)) {
-    if (await probe(url, key)) return url;
+    if (own != null) {
+      final result = await probe(url, own);
+      if (result == ProbeResult.ok) return Reached(url, own);
+      // An address that does not answer would only cost a second timeout.
+      if (result == ProbeResult.unreachable) continue;
+    }
+    if (await probe(url, shared) == ProbeResult.ok) return Reached(url, shared);
   }
   return null;
 }
@@ -94,7 +111,7 @@ Future<String?> firstReachable(HubDesktop desktop, HubProject project, {String? 
 /// [baseUrl] and makes Proyectos use that same connection.
 /// With [switchChat] it also becomes the chat's active profile; without it
 /// (picked from Proyectos) the chat stays where it was, unless nothing was active.
-Future<ConnectionProfile> saveDesktopProfile(HubDesktop desktop, HubProject project, String baseUrl, {bool switchChat = true}) async {
+Future<ConnectionProfile> saveDesktopProfile(HubDesktop desktop, HubProject project, Reached reached, {bool switchChat = true}) async {
   ConnectionProfile? profile;
   for (final p in await ProfileStore.list()) {
     if (p.hubDesktopId == desktop.desktopId && p.hubProjectId == project.id) profile = p;
@@ -107,9 +124,10 @@ Future<ConnectionProfile> saveDesktopProfile(HubDesktop desktop, HubProject proj
     hubProjectId: project.id,
   );
   profile
-    ..baseUrl = baseUrl
-    ..apiKey = desktop.gatewayKey;
+    ..baseUrl = reached.url
+    ..apiKey = reached.key;
   await ProfileStore.upsert(profile);
+  await DeviceKeys.noteShared(desktop.desktopId, desktop.gatewayKey ?? '');
   if (switchChat || await ProfileStore.getActiveId() == null) await ProfileStore.setActiveId(profile.id);
   await GatewaySettingsStore.use(profile.id);
   return profile;
@@ -118,7 +136,7 @@ Future<ConnectionProfile> saveDesktopProfile(HubDesktop desktop, HubProject proj
 /// For a profile that came from the hub and stopped answering (the desktop
 /// restarted, so its port changed): asks the hub where that project is now and
 /// updates the profile. True if the address changed.
-Future<bool> refreshHubProfile(ConnectionProfile profile, {Prober probe = probeGateway}) async {
+Future<bool> refreshHubProfile(ConnectionProfile profile, {KeyProber probe = probeKey}) async {
   if (!profile.isFromHub) return false;
   final hub = await HubStore.saved();
   if (hub == null) return false;
@@ -127,12 +145,13 @@ Future<bool> refreshHubProfile(ConnectionProfile profile, {Prober probe = probeG
     if (d.desktopId != profile.hubDesktopId || !d.online) continue;
     for (final p in d.projects) {
       if (p.id != profile.hubProjectId) continue;
-      final url = await firstReachable(d, p, hubUrl: hub.url, probe: probe);
-      if (url == null || (url == profile.baseUrl && d.gatewayKey == profile.apiKey)) return false;
+      final reached = await reachDesktop(d, p, hubUrl: hub.url, probe: probe);
+      if (reached == null || (reached.url == profile.baseUrl && reached.key == profile.apiKey)) return false;
       profile
-        ..baseUrl = url
-        ..apiKey = d.gatewayKey;
+        ..baseUrl = reached.url
+        ..apiKey = reached.key;
       await ProfileStore.upsert(profile);
+      await DeviceKeys.noteShared(d.desktopId, d.gatewayKey ?? '');
       return true;
     }
   }

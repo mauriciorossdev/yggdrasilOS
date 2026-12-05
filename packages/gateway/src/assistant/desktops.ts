@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { readJsonFile, writeJsonFile } from "./jsonFile.js";
 
 /** A project window open on a desktop, with the port its gateway got this launch. */
@@ -13,6 +14,8 @@ export type DesktopRecord = {
   endpoints: DesktopEndpoints;
   /** The desktop gateway's own API key, handed to the phone so it can connect. */
   gatewayKey?: string;
+  /** SHA-256 (hex) of the desktop's device keys, so the tunnel lets those phones through. Never listed. */
+  deviceKeyHashes?: string[];
   registeredAt: number;
   lastSeen: number;
 };
@@ -106,6 +109,10 @@ export class DesktopRegistry {
     const gatewayKey = input.gatewayKey === undefined || input.gatewayKey === "" ? undefined : String(input.gatewayKey);
     if (gatewayKey !== undefined && gatewayKey.length > 256) throw new Error("gatewayKey too long");
 
+    const deviceKeyHashes = (Array.isArray(input.deviceKeyHashes) ? input.deviceKeyHashes : [])
+      .filter((h): h is string => typeof h === "string" && /^[0-9a-f]{64}$/.test(h))
+      .slice(0, 50);
+
     const now = this.now();
     const record: DesktopRecord = {
       desktopId,
@@ -113,6 +120,7 @@ export class DesktopRegistry {
       projects: cleanProjects(input.projects),
       endpoints,
       ...(gatewayKey ? { gatewayKey } : {}),
+      ...(deviceKeyHashes.length ? { deviceKeyHashes } : {}),
       registeredAt: existing?.registeredAt ?? now,
       lastSeen: now,
     };
@@ -122,12 +130,18 @@ export class DesktopRegistry {
   }
 
   private view(r: DesktopRecord): DesktopView {
-    return { ...r, online: this.now() - r.lastSeen <= ONLINE_WINDOW_MS };
+    const { deviceKeyHashes: _hidden, ...rest } = r;
+    return { ...rest, online: this.now() - r.lastSeen <= ONLINE_WINDOW_MS };
   }
 
   /** The published gateway key of one desktop (the tunnel checks phones against it). */
   gatewayKeyOf(desktopId: string): string | undefined {
     return this.records[desktopId]?.gatewayKey;
+  }
+
+  hasDeviceKey(desktopId: string, key: string): boolean {
+    const hash = createHash("sha256").update(key).digest("hex");
+    return this.records[desktopId]?.deviceKeyHashes?.includes(hash) ?? false;
   }
 
   /** Newest first; online ones before offline ones. */

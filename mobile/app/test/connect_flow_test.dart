@@ -30,7 +30,7 @@ void main() {
   group('Proyectos follows the computer picked through the QR', () {
     test('connecting a desktop project also turns Proyectos on, with the same address and key', () async {
       final desk = _desk();
-      await saveDesktopProfile(desk, desk.projects.first, 'http://192.168.1.20:51234');
+      await saveDesktopProfile(desk, desk.projects.first, const Reached('http://192.168.1.20:51234', 'ygd_key'));
 
       final settings = await GatewaySettingsStore.load();
       expect(settings.isReady, isTrue);
@@ -47,7 +47,7 @@ void main() {
       ));
       await ProfileStore.setActiveId('hub');
       final desk = _desk();
-      await saveDesktopProfile(desk, desk.projects.first, 'http://192.168.1.20:51234', switchChat: false);
+      await saveDesktopProfile(desk, desk.projects.first, const Reached('http://192.168.1.20:51234', 'ygd_key'), switchChat: false);
 
       expect(await ProfileStore.getActiveId(), 'hub');
       expect((await GatewaySettingsStore.load()).baseUrl, 'http://192.168.1.20:51234');
@@ -55,7 +55,7 @@ void main() {
 
     test('from Proyectos with nothing active yet, the computer still becomes the chat connection', () async {
       final desk = _desk();
-      final profile = await saveDesktopProfile(desk, desk.projects.first, 'http://192.168.1.20:51234', switchChat: false);
+      final profile = await saveDesktopProfile(desk, desk.projects.first, const Reached('http://192.168.1.20:51234', 'ygd_key'), switchChat: false);
       expect(await ProfileStore.getActiveId(), profile.id);
     });
 
@@ -94,7 +94,7 @@ void main() {
 
     test('a new address reaches Proyectos through the connection, with no second copy to move', () async {
       final desk = _desk();
-      final profile = await saveDesktopProfile(desk, desk.projects.first, 'http://192.168.1.20:51234');
+      final profile = await saveDesktopProfile(desk, desk.projects.first, const Reached('http://192.168.1.20:51234', 'ygd_key'));
       profile.baseUrl = 'http://192.168.1.20:60000';
       await ProfileStore.upsert(profile);
       expect((await GatewaySettingsStore.load()).baseUrl, 'http://192.168.1.20:60000');

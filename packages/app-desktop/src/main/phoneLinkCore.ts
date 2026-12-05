@@ -187,6 +187,7 @@ export function buildRegistration(
   name: string,
   projects: OpenProject[],
   addresses: { lan?: string; tailscale?: string },
+  deviceKeyHashes: string[] = [],
 ): Record<string, unknown> {
   return {
     desktopId: s.desktopId,
@@ -194,6 +195,7 @@ export function buildRegistration(
     projects,
     endpoints: addresses,
     gatewayKey: s.gatewayKey,
+    deviceKeyHashes,
   };
 }
 
@@ -214,7 +216,8 @@ export function hubCall(
   hubKey: string,
   method: string,
   params: Record<string, unknown>,
-  options: { timeoutMs?: number; WebSocketImpl?: typeof WebSocket } = {},
+  // signedIn: this computer's own gateway trusts loopback, and would answer "auth" with an error.
+  options: { timeoutMs?: number; WebSocketImpl?: typeof WebSocket; signedIn?: boolean } = {},
 ): Promise<unknown> {
   const Impl = options.WebSocketImpl ?? WebSocket;
   return new Promise((resolve, reject) => {
@@ -233,7 +236,11 @@ export function hubCall(
       else resolve(value);
     };
     const timer = setTimeout(() => finish(new Error("hub did not answer in time")), options.timeoutMs ?? 10_000);
-    ws.on("open", () => ws.send(JSON.stringify({ id: "auth", method: "auth", params: { apiKey: hubKey } })));
+    ws.on("open", () =>
+      ws.send(
+        JSON.stringify(options.signedIn ? { id: "call", method, params } : { id: "auth", method: "auth", params: { apiKey: hubKey } }),
+      ),
+    );
     ws.on("message", (raw: WebSocket.RawData) => {
       let msg: { id?: string; result?: unknown; error?: { code?: string; message?: string } };
       try {
@@ -350,6 +357,7 @@ export type PublisherDeps = {
   getProjects: () => Promise<OpenProject[]>;
   getHostName: () => string;
   getAddresses: () => { lan?: string; tailscale?: string };
+  getDeviceKeyHashes?: () => Promise<string[]>;
   call?: typeof hubCall;
   intervalMs?: number;
   now?: () => number;
@@ -395,7 +403,13 @@ export class HubPublisher {
     }
     const attemptAt = now();
     try {
-      const payload = buildRegistration(s, this.deps.getHostName(), await this.deps.getProjects(), this.deps.getAddresses());
+      const payload = buildRegistration(
+        s,
+        this.deps.getHostName(),
+        await this.deps.getProjects(),
+        this.deps.getAddresses(),
+        (await this.deps.getDeviceKeyHashes?.()) ?? [],
+      );
       await (this.deps.call ?? hubCall)(s.hubUrl!, s.hubKey!, "desktops.register", payload);
       this.status = { state: "ok", lastOkAt: attemptAt, lastAttemptAt: attemptAt };
     } catch (e) {

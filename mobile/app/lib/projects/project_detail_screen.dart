@@ -17,6 +17,7 @@ import 'sessions_tab.dart';
 import 'terminals_tab.dart';
 import 'workflows_tab.dart';
 import '../worktrees/worktrees_tab.dart';
+import 'pair_tile.dart';
 
 /// Detail view for one project tapped from ProjectsScreen — a grid of sections:
 /// Terminales, Sessions, Agent Flow, Files, Workflows, Complementos. Sessions/Agent
@@ -319,6 +320,16 @@ class _ProjectDetailScreenState extends State<ProjectDetailScreen> {
         label: AppStrings.t('projects.tabWorktrees'),
         detail: AppStrings.t('projects.tileWorktrees'),
         page: () => WorktreesTab(client: _terminalsClient),
+      ),
+      YggTile(
+        icon: Icons.key_outlined,
+        label: AppStrings.t('pair.tile'),
+        detail: AppStrings.t('pair.tileDetail'),
+        loading: false,
+        onTap: () {
+          final client = _terminalsClient;
+          if (client != null) askForDeviceKey(context, client);
+        },
       ),
       _liveTile(
         icon: Icons.bolt_outlined,

@@ -117,6 +117,9 @@ declare global {
       windowsBuildNumber: number | undefined;
       macOSMajor: number | undefined;
       phoneLink: {
+        devices: () => Promise<Array<{ id: string; name: string; createdAt: string; revokedAt?: string }>>;
+        issueDevice: (name: string) => Promise<{ id: string; key: string; desktopId: string }>;
+        revokeDevice: (id: string) => Promise<Array<{ id: string; name: string; createdAt: string; revokedAt?: string }>>;
         get: () => Promise<PhoneLinkInfo>;
         save: (input: { hubUrl?: string; hubKey?: string; publish?: boolean; localLink?: boolean }) => Promise<PhoneLinkInfo>;
         localQr: () => Promise<string>;

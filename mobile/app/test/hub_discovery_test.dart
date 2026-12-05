@@ -109,16 +109,36 @@ void main() {
     expect(_desk(tailscale: null).candidateBaseUrls(d.projects.first), ['http://192.168.1.20:51234']);
   });
 
-  test('firstReachable returns the first address that accepts the key', () async {
+  test('reachDesktop returns the first address that accepts the key', () async {
     final d = _desk();
     final tried = <String>[];
-    final url = await firstReachable(d, d.projects.first, probe: (u, k) async {
+    final reached = await reachDesktop(d, d.projects.first, probe: (u, k) async {
       tried.add('$u|$k');
-      return u.contains('192.168');
+      return u.contains('192.168') ? ProbeResult.ok : ProbeResult.unreachable;
     });
-    expect(url, 'http://192.168.1.20:51234');
+    expect(reached!.url, 'http://192.168.1.20:51234');
+    expect(reached.key, 'ygd_key');
     expect(tried, ['http://100.64.0.7:51234|ygd_key', 'http://192.168.1.20:51234|ygd_key']);
-    expect(await firstReachable(d, d.projects.first, probe: (_, _) async => false), isNull);
+    expect(await reachDesktop(d, d.projects.first, probe: (_, _) async => ProbeResult.unreachable), isNull);
+  });
+
+  test('prefers this phone own key and falls back to the shared one', () async {
+    final d = _desk();
+    final own = await reachDesktop(d, d.projects.first, deviceKey: 'mine', probe: (_, _) async => ProbeResult.ok);
+    expect(own!.key, 'mine');
+    // A desktop or link server that does not know it, or a revoked one.
+    final shared = await reachDesktop(d, d.projects.first, deviceKey: 'mine', probe: (_, k) async => k == 'ygd_key' ? ProbeResult.ok : ProbeResult.rejected);
+    expect(shared!.key, 'ygd_key');
+  });
+
+  test('does not try a second key on an address that does not answer', () async {
+    final d = _desk();
+    final tried = <String>[];
+    await reachDesktop(d, d.projects.first, deviceKey: 'mine', probe: (u, k) async {
+      tried.add(k);
+      return ProbeResult.unreachable;
+    });
+    expect(tried, ['mine', 'mine']);
   });
 
   test('hub ids survive the profile JSON round trip', () {

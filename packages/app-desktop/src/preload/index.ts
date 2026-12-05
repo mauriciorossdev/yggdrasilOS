@@ -940,6 +940,10 @@ const api = {
     refreshWebBundle: (ref: ResourceRef): Promise<void> => ipcRenderer.invoke("sync:refreshWebBundle", ref),
   },
   phoneLink: {
+    devices: (): Promise<Array<{ id: string; name: string; createdAt: string; revokedAt?: string }>> => ipcRenderer.invoke("phoneLink:devices"),
+    issueDevice: (name: string): Promise<{ id: string; key: string; desktopId: string }> => ipcRenderer.invoke("phoneLink:issueDevice", name),
+    revokeDevice: (id: string): Promise<Array<{ id: string; name: string; createdAt: string; revokedAt?: string }>> =>
+      ipcRenderer.invoke("phoneLink:revokeDevice", id),
     get: (): Promise<PhoneLinkInfo> => ipcRenderer.invoke("phoneLink:get"),
     save: (input: { hubUrl?: string; hubKey?: string; publish?: boolean; localLink?: boolean }): Promise<PhoneLinkInfo> =>
       ipcRenderer.invoke("phoneLink:save", input),

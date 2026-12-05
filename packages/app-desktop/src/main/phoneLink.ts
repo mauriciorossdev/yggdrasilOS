@@ -10,6 +10,7 @@ import {
   friendlyHostName,
   gatewaysNeedKey,
   hubQrPayload,
+  hubCall,
   localGatewayRequiresKey,
   localLinkActive,
   localLinkUrl,
@@ -29,6 +30,7 @@ import {
   type PublishStatus,
 } from "./phoneLinkCore.js";
 import { TunnelClient, type TunnelState } from "./tunnelCore.js";
+import { activeKeyHashes, deviceRegistryPath, issueDevice, listDevices, revokeDevice } from "./deviceRegistry.js";
 
 /** What the Settings → Teléfono section shows (never the hub key itself). */
 export type PhoneLinkInfo = {
@@ -69,11 +71,11 @@ async function ensureIdentity(settings: PhoneLinkSettings): Promise<PhoneLinkSet
  * gateway requires this desktop's key from anything that isn't this machine
  * (its own window connects over 127.0.0.1, trusted via YGGDRASIL_TRUST_LOOPBACK).
  */
-export async function gatewayAuthForNewProject(): Promise<{ apiKey: string } | undefined> {
+export async function gatewayAuthForNewProject(): Promise<{ apiKey: string; deviceRegistry: string } | undefined> {
   const settings = await loadPhoneLinkSettings();
   if (!gatewaysNeedKey(settings)) return undefined;
   const withIdentity = await ensureIdentity(settings);
-  return { apiKey: withIdentity.gatewayKey! };
+  return { apiKey: withIdentity.gatewayKey!, deviceRegistry: deviceRegistryPath(userData()) };
 }
 
 /** Open projects whose gateway runs without the key (opened before publishing). */
@@ -99,6 +101,7 @@ const publisher = new HubPublisher({
   getProjects: openProjectsSnapshot,
   getHostName: () => friendlyHostName(hostname()),
   getAddresses: () => pickAddresses(networkInterfaces()),
+  getDeviceKeyHashes: () => activeKeyHashes(userData()),
 });
 
 // Phase B: keeps an outbound socket to the link server so the phone reaches this
@@ -210,7 +213,36 @@ async function info(): Promise<PhoneLinkInfo> {
   };
 }
 
+/** The link server must learn the current keys now. Twice: the first may be one already on its way. */
+async function republishKeys(): Promise<void> {
+  await publisher.publishNow();
+  await publisher.publishNow();
+}
+
+/** Tells every open project gateway to drop the sockets of revoked devices. */
+async function reloadGatewayKeys(): Promise<void> {
+  const open = Object.values(await listOpenGateways());
+  const done = await Promise.allSettled(
+    open.map((g) => hubCall(`http://127.0.0.1:${g.port}`, "", "devices.keys.reload", {}, { signedIn: true })),
+  );
+  // Not fatal (a revoked key is refused anyway), but an idle phone would stay connected.
+  for (const r of done) if (r.status === "rejected") console.warn("[phoneLink] could not drop revoked sockets:", String(r.reason));
+}
+
 export function registerPhoneLinkIpc(): void {
+  ipcMain.handle("phoneLink:devices", () => listDevices(userData()));
+  // Only after a person accepted the request in this app (PairRequestDialog).
+  ipcMain.handle("phoneLink:issueDevice", async (_event, name: unknown) => {
+    const issued = await issueDevice(userData(), String(name ?? ""));
+    await republishKeys(); // before the phone tries its new key through the server
+    // The phone files the key under this desktop.
+    return { id: issued.device.id, key: issued.key, desktopId: (await loadPhoneLinkSettings()).desktopId ?? "" };
+  });
+  ipcMain.handle("phoneLink:revokeDevice", async (_event, id: unknown) => {
+    await revokeDevice(userData(), String(id ?? ""));
+    await Promise.allSettled([reloadGatewayKeys(), republishKeys()]);
+    return listDevices(userData());
+  });
   ipcMain.handle("phoneLink:get", () => info());
 
   ipcMain.handle("phoneLink:save", async (_event, input: { hubUrl?: string; hubKey?: string; publish?: boolean; localLink?: boolean }) => {

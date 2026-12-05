@@ -1,3 +1,4 @@
+import '../hub/device_key.dart';
 import 'dart:async';
 import 'dart:convert';
 import 'dart:math';
@@ -35,7 +36,8 @@ void _debugLog(String message) {
 
 class YggdrasilClient {
   final String baseUrl;
-  final String apiKey;
+  /// Changes only when the phone's own key is refused and it goes back to the shared one.
+  String apiKey;
   WebSocketChannel? _channel;
   int _nextId = 1;
   final Map<String, Completer<dynamic>> _pendingRequests = {};
@@ -432,8 +434,12 @@ class YggdrasilClient {
           // reports the extra `auth` call as an error, but the socket is fine.)
           final code = response['error'] is Map ? response['error']['code'] : null;
           if (identical(channel, _channel)) {
-            keyRejected.value = code == 'UNAUTHORIZED';
-            connection.value = code != 'UNAUTHORIZED';
+            if (code == 'UNAUTHORIZED') {
+              unawaited(_onKeyRefused(channel));
+            } else {
+              keyRejected.value = false;
+              connection.value = true;
+            }
           }
         }
         if (response['id'] != null && _pendingRequests.containsKey(response['id'])) {
@@ -461,9 +467,31 @@ class YggdrasilClient {
       onDone: () {
         _debugLog('closed with code ${channel.closeCode}');
         connectTimer.cancel();
-        handleClosed();
+        // 4001: the desktop revoked the key of this open connection.
+        if (channel.closeCode == 4001 && identical(channel, _channel)) {
+          unawaited(_useSharedKey(revoked: true).whenComplete(handleClosed));
+        } else {
+          handleClosed();
+        }
       },
     );
+  }
+
+  Future<bool> _useSharedKey({required bool revoked}) async {
+    final shared = await DeviceKeys.fallback(apiKey, revoked: revoked);
+    if (shared == null) return false;
+    apiKey = shared;
+    _reconnectAttempt = 0;
+    return true;
+  }
+
+  Future<void> _onKeyRefused(WebSocketChannel channel) async {
+    if (await _useSharedKey(revoked: false)) {
+      await channel.sink.close(); // reconnects with the shared key
+    } else if (identical(channel, _channel)) {
+      keyRejected.value = true;
+      connection.value = false;
+    }
   }
 
   /// Phone-capability approvals are answered here when the user turned on
