@@ -289,7 +289,8 @@ export async function startGatewayServer(options: GatewayServerOptions): Promise
     // client-suppliable header — lets fs.list/fs.read (methods.ts) trust a
     // verified-loopback connection without reopening the fs.* approval gate
     // for LAN/Tailscale/phone connections once the gateway binds 0.0.0.0.
-    registerConnectionRemoteAddress(connectionId, viaTunnel ? "tunnel" : req.socket.remoteAddress);
+    // A page from another site is not "this computer" either, even when its socket comes from it.
+    registerConnectionRemoteAddress(connectionId, viaTunnel ? "tunnel" : foreignOrigin ? "foreign-origin" : req.socket.remoteAddress);
 
     const unsubFinal = context.events.on("chat.final", (payload) => {
       sendEvent({ type: "event", event: "chat.final", payload });

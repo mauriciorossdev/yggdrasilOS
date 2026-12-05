@@ -147,7 +147,7 @@ export const enSettingsB = {
   "set.phone.hub.title": "From any network, with your link server",
   "set.phone.qrHint": "Scan it once with the app (“Connect to your computer”). It contains the link server key: do not share it or leave it in plain view.",
   "set.phone.trustedTitle": "Trusted devices",
-  "set.phone.trustedIntro": "A device marked as trusted (from the \"Trust this device\" banner when opening an approval) stops asking for approval to read/write files in this project. It only applies to this project, not to the others.",
+  "set.phone.trustedIntro": "A device marked as trusted (from the \"Trust this device\" banner when opening an approval) can read and change files and use git (including commit, push and merge) in this project without asking; deleting files still asks. It only applies to this project, not to the others.",
   "set.phone.trustedNone": "No trusted devices for this project yet.",
   "set.phone.trustedAgo": "trusted {ago}",
   "set.phone.untrust": "Remove trust",
