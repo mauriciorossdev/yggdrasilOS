@@ -81,6 +81,22 @@ function getApprovalMode(sessionKey: string): ApprovalMode {
   return approvalModes.get(sessionKey) ?? "auto";
 }
 
+// How much each mode lets run without asking, from least to most (tool-loop.ts approvalDecision):
+// plan runs only what is safe or read-only and refuses the rest, restrict asks for everything,
+// auto ("Manual") runs what is safe, auto-safe ("Auto") also what is moderate, yolo everything.
+const APPROVAL_PERMISSIVENESS: Record<ApprovalMode, number> = { plan: 0, restrict: 1, auto: 2, "auto-safe": 3, yolo: 4 };
+
+// A network connection from somewhere other than this computer (LAN, Tailscale, link-server tunnel, a
+// web page from another site). In-process callers have no connectionId and are not "remote".
+// YGGDRASIL_REMOTE_ADMIN=1 opts a server with nobody at it out of these limits.
+function isRemoteCaller(connectionId: string | undefined): boolean {
+  return connectionId !== undefined && !isLoopbackConnection(connectionId) && process.env.YGGDRASIL_REMOTE_ADMIN !== "1";
+}
+
+// Plugin methods that run something the caller chose, so only this computer may call them.
+// mcp.test starts the command in the server config it is given.
+const LOCAL_ONLY_METHODS = new Set(["mcp.test"]);
+
 // --- device-tools protocol (phone-side tools invoked by the LLM) ---
 // See notes/yggdrasil-mobile/phone-gateway-connectivity-design.md section 3.
 // Same pendingApprovals/events pattern as above, applied to device tool
@@ -765,12 +781,16 @@ function registerBuiltinMethods(): void {
     return { sessionKey, mode: getApprovalMode(sessionKey) };
   });
 
-  registerCoreMethod("tools.setApprovalMode", async (params, ctx) => {
+  registerCoreMethod("tools.setApprovalMode", async (params, ctx, connectionId) => {
     const sessionKey = String(params.sessionKey ?? "");
     if (!sessionKey) throw new Error("tools.setApprovalMode: sessionKey required");
     const mode = params.mode;
     if (mode !== "auto" && mode !== "auto-safe" && mode !== "plan" && mode !== "restrict" && mode !== "yolo") {
       throw new Error('tools.setApprovalMode: mode must be "auto", "auto-safe", "plan", "restrict", or "yolo"');
+    }
+    // A remote client may make approvals stricter, never looser: it can also answer them.
+    if (isRemoteCaller(connectionId) && APPROVAL_PERMISSIVENESS[mode] > APPROVAL_PERMISSIVENESS[getApprovalMode(sessionKey)]) {
+      throw new Error("tools.setApprovalMode: only the computer running the gateway can make approvals more permissive");
     }
     approvalModes.set(sessionKey, mode);
     await ctx.events.emit("tools.approvalMode.changed", { sessionKey, mode });
@@ -926,6 +946,9 @@ export async function handleGatewayRequest(
   const params = (request.params ?? {}) as Record<string, unknown>;
 
   try {
+    if (LOCAL_ONLY_METHODS.has(method) && isRemoteCaller(connectionId)) {
+      throw new Error(`${method}: only available on the computer running the gateway`);
+    }
     const pluginHandler = getRegistry().gatewayMethods.get(method);
     if (pluginHandler) {
       const handlerCtx: GatewayHandlerContext = {

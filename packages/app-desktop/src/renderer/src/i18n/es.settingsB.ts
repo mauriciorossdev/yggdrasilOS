@@ -148,7 +148,7 @@ export const esSettingsB: Record<keyof typeof enSettingsB, string> = {
   "set.phone.hub.title": "Desde cualquier red, con tu servidor de enlace",
   "set.phone.qrHint": "Escanéalo una vez con la app («Conectar con tu computadora»). Contiene la clave del servidor de enlace: no lo compartas ni lo dejes a la vista.",
   "set.phone.trustedTitle": "Dispositivos confiables",
-  "set.phone.trustedIntro": "Un dispositivo marcado como confiable (desde el banner de \"Confiar en este dispositivo\" al abrir una aprobación) deja de pedir aprobación para leer/escribir archivos de este proyecto. Solo aplica a este proyecto, no a los demás.",
+  "set.phone.trustedIntro": "Un dispositivo marcado como confiable (desde el banner de \"Confiar en este dispositivo\" al abrir una aprobación) puede leer y modificar archivos y usar git (incluidos commit, push y merge) en este proyecto sin pedir aprobación; borrar archivos la sigue pidiendo. Solo aplica a este proyecto, no a los demás.",
   "set.phone.trustedNone": "Ningún dispositivo confiable para este proyecto todavía.",
   "set.phone.trustedAgo": "confiado {ago}",
   "set.phone.untrust": "Quitar confianza",

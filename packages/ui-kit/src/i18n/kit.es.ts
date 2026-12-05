@@ -91,7 +91,7 @@ export const kitEs: Record<KitKey, string> = {
   "chat.approval.deny": "Rechazar",
   "chat.approval.details": "Detalles",
   "chat.approval.required": "¿Permitir {tool}?",
-  "chat.approval.trustDevice": "Confiar en este dispositivo (no volver a preguntar)",
+  "chat.approval.trustDevice": "Confiar en este dispositivo: podrá leer y modificar archivos y usar git en este proyecto sin preguntar",
   "chat.messages.emptyBody": "Aún no hay ninguna conversación. Escribe abajo o menciona un archivo con @.",
   "chat.messages.emptyTitle": "¿En qué trabajamos?",
   "chat.messages.openInPanel": "Abrir en el panel",

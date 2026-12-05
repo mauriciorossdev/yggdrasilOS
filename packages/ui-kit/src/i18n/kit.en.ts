@@ -90,7 +90,7 @@ export const kitEn = {
   "chat.approval.deny": "Deny",
   "chat.approval.details": "Details",
   "chat.approval.required": "Allow {tool}?",
-  "chat.approval.trustDevice": "Trust this device (don't ask again)",
+  "chat.approval.trustDevice": "Trust this device: it can read and change files and use git in this project without asking",
   "chat.messages.emptyBody": "No conversation yet. Type below, or mention a file with @.",
   "chat.messages.emptyTitle": "What should we work on?",
   "chat.messages.openInPanel": "Open in panel",

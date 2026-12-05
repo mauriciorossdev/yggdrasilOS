@@ -16,6 +16,7 @@ import 'project_workspace_screen.dart';
 import 'sessions_tab.dart';
 import 'terminals_tab.dart';
 import 'workflows_tab.dart';
+import '../worktrees/worktrees_tab.dart';
 
 /// Detail view for one project tapped from ProjectsScreen — a grid of sections:
 /// Terminales, Sessions, Agent Flow, Files, Workflows, Complementos. Sessions/Agent
@@ -312,6 +313,12 @@ class _ProjectDetailScreenState extends State<ProjectDetailScreen> {
         label: AppStrings.t('projects.tabFiles'),
         detail: AppStrings.t('projects.tileBrowse'),
         page: () => FilesTab(client: _terminalsClient),
+      ),
+      _liveTile(
+        icon: Icons.fork_right,
+        label: AppStrings.t('projects.tabWorktrees'),
+        detail: AppStrings.t('projects.tileWorktrees'),
+        page: () => WorktreesTab(client: _terminalsClient),
       ),
       _liveTile(
         icon: Icons.bolt_outlined,
