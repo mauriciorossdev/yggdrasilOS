@@ -30,6 +30,8 @@ export type TunnelHubOptions = {
   validateHostKey: (apiKey: string) => boolean;
   /** The gateway key a desktop published (phones must present it). */
   desktopKey: (desktopId: string) => string | undefined;
+  /** True if [key] is one of that desktop's own device keys (it published their hashes). */
+  acceptsDeviceKey?: (desktopId: string, key: string) => boolean;
 };
 
 type HostLink = { ws: WebSocket; channels: Map<string, WebSocket> };
@@ -163,7 +165,9 @@ export class TunnelHub {
           phone.close(4404, "desktop offline");
           return;
         }
-        if (msg?.method !== "auth" || !expected || params.apiKey !== expected) {
+        const offered = typeof params.apiKey === "string" ? params.apiKey : "";
+        const known = (!!expected && offered === expected) || (!!offered && !!this.opts.acceptsDeviceKey?.(desktopId, offered));
+        if (msg?.method !== "auth" || !known) {
           this.send(phone, { id: msg?.id ?? null, error: { code: "UNAUTHORIZED", message: "wrong desktop key" } });
           phone.close(4401, "unauthorized");
           return;

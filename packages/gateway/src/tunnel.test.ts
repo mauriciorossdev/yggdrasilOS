@@ -48,6 +48,7 @@ beforeEach(async () => {
   hub = new TunnelHub({
     validateHostKey: (k) => k === HUB_KEY,
     desktopKey: (id) => (id === DESK ? DESK_KEY : undefined),
+    acceptsDeviceKey: (id, key) => id === DESK && key === "a-device-key",
   });
   server = createServer();
   const fallback = new WebSocketServer({ noServer: true });
@@ -97,6 +98,14 @@ describe("TunnelHub", () => {
     expect(JSON.parse(await nextMessage(phone)).error.code).toBe("UNAUTHORIZED");
     expect(await code).toBe(4401);
     expect(opened).toEqual([]);
+  });
+
+  it("relays a phone that presents one of that desktop's device keys", async () => {
+    const { opened } = await attachDesktop();
+    const phone = await open(`${base}/tunnel/${DESK}/project-1`);
+    phone.send(JSON.stringify({ id: "init-auth", method: "auth", params: { apiKey: "a-device-key" } }));
+    expect(JSON.parse(await nextMessage(phone))).toEqual({ id: "init-auth", result: { echo: "auth" } });
+    expect(opened).toHaveLength(1);
   });
 
   it("tells the phone when the desktop has no tunnel", async () => {

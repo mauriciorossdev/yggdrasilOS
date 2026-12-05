@@ -1,3 +1,4 @@
+import 'hub/device_key.dart';
 import 'dart:async';
 import 'dart:io';
 
@@ -27,6 +28,7 @@ import 'ui/ygg_system_insets.dart';
 import 'workflows_local/background_entry.dart';
 
 Future<void> main() async {
+  DeviceKeys.notice.addListener(_showKeyNotice);
   WidgetsFlutterBinding.ensureInitialized();
   // Not awaited: the first frame is the splash, which has its own colors and sits above the whole app
   // (building MaterialApp and its theme is what used to delay it). The app is mounted a moment later,
@@ -52,6 +54,15 @@ const defaultGatewayUrl = 'http://127.0.0.1:18789';
 /// ChatScreen is listening. Screens live under chat/ and only ever call
 /// YggdrasilClient's existing public methods (call/sendMessage/etc) —
 /// yggdrasil_client.dart itself is Backend's territory right now.
+final _messenger = GlobalKey<ScaffoldMessengerState>();
+
+void _showKeyNotice() {
+  final key = DeviceKeys.notice.value;
+  if (key == null) return;
+  DeviceKeys.notice.value = null;
+  _messenger.currentState?.showSnackBar(SnackBar(content: Text(AppStrings.t(key)), duration: const Duration(seconds: 8)));
+}
+
 class YggdrasilApp extends StatefulWidget {
   const YggdrasilApp({super.key});
 
@@ -371,6 +382,7 @@ class _YggdrasilAppState extends State<YggdrasilApp> {
         client: _client,
         connected: _connectFuture,
         child: MaterialApp(
+          scaffoldMessengerKey: _messenger,
         navigatorKey: _navigatorKey,
         title: 'Yggdrasil',
         theme: buildYggTheme(),

@@ -75,13 +75,13 @@ class _DesktopsScreenState extends State<DesktopsScreen> {
   Future<void> _connect(HubDesktop desktop, HubProject project) async {
     setState(() => _connecting = '${desktop.desktopId}/${project.id}');
     try {
-      final url = await firstReachable(desktop, project, hubUrl: _hub?.url);
+      final reached = await reachDesktop(desktop, project, hubUrl: _hub?.url);
       if (!mounted) return;
-      if (url == null) {
+      if (reached == null) {
         ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(AppStrings.t('hub.unreachable'))));
         return;
       }
-      final profile = await saveDesktopProfile(desktop, project, url, switchChat: !widget.forProjects);
+      final profile = await saveDesktopProfile(desktop, project, reached, switchChat: !widget.forProjects);
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(content: Text(AppStrings.tp(widget.forProjects ? 'hub.projectsReady' : 'hub.connected', {'name': profile.name}))),

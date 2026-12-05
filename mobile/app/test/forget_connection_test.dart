@@ -1,4 +1,5 @@
 import 'package:app/gateway/gateway_settings.dart';
+import 'package:app/hub/device_key.dart';
 import 'package:app/hub/desktop_discovery.dart';
 import 'package:app/hub/hub_link.dart';
 import 'package:app/profiles/connection_profile.dart';
@@ -6,7 +7,9 @@ import 'package:app/profiles/forget_connection.dart';
 import 'package:app/profiles/profile_editor_screen.dart';
 import 'package:app/profiles/profile_store.dart';
 import 'package:app/profiles/profiles_screen.dart';
+import 'package:app/services/secret_store.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -42,7 +45,7 @@ void main() {
 
   test('deleting a computer also removes the copy Proyectos made of its key', () async {
     final desk = _desk();
-    final profile = await saveDesktopProfile(desk, desk.projects.first, 'http://192.168.1.20:51234');
+    final profile = await saveDesktopProfile(desk, desk.projects.first, const Reached('http://192.168.1.20:51234', 'desk-secret'));
 
     final plan = await planForgetProfile(profile);
     expect(plan.projects, isTrue);
@@ -89,9 +92,9 @@ void main() {
   test('forgetting a local link removes every connection carrying its key', () async {
     await applyHubLink(HubLink('http://192.168.1.20:7000', 'desk-secret', local: true));
     final desk = _desk();
-    await saveDesktopProfile(desk, desk.projects[0], 'http://192.168.1.20:51234');
+    await saveDesktopProfile(desk, desk.projects[0], const Reached('http://192.168.1.20:51234', 'desk-secret'));
     await _nextMillisecond();
-    await saveDesktopProfile(desk, desk.projects[1], 'http://192.168.1.20:51235');
+    await saveDesktopProfile(desk, desk.projects[1], const Reached('http://192.168.1.20:51235', 'desk-secret'));
     await ProfileStore.upsert(_gateway('other', 'http://192.168.1.99:1', 'other-secret'));
 
     final plan = await planForgetLink();
@@ -105,9 +108,9 @@ void main() {
   test('a local link goes with the last connection using its key, not before', () async {
     await applyHubLink(HubLink('http://192.168.1.20:7000', 'desk-secret', local: true));
     final desk = _desk();
-    final one = await saveDesktopProfile(desk, desk.projects[0], 'http://192.168.1.20:51234');
+    final one = await saveDesktopProfile(desk, desk.projects[0], const Reached('http://192.168.1.20:51234', 'desk-secret'));
     await _nextMillisecond();
-    final two = await saveDesktopProfile(desk, desk.projects[1], 'http://192.168.1.20:51235');
+    final two = await saveDesktopProfile(desk, desk.projects[1], const Reached('http://192.168.1.20:51235', 'desk-secret'));
 
     await forget(await planForgetProfile(one), unregister: _noPush);
     expect(await HubStore.saved(), isNotNull);
@@ -117,11 +120,29 @@ void main() {
     expect(await _stored('desk-secret'), isFalse);
   });
 
+  test('with its own key, a local link and that key still go with the computer', () async {
+    FlutterSecureStorage.setMockInitialValues({});
+    SecretStore.dropCache();
+    await applyHubLink(HubLink('http://192.168.1.20:7000', 'desk-secret', local: true));
+    final desk = _desk();
+    final profile = await saveDesktopProfile(desk, desk.projects.first, const Reached('http://192.168.1.20:51234', 'desk-secret'));
+    expect(await DeviceKeys.save('desk-abc', 'own-key'), isTrue);
+    final paired = (await ProfileStore.list()).single;
+    expect(paired.apiKey, 'own-key');
+
+    final plan = await planForgetProfile(paired);
+    expect(plan.link, isTrue);
+    expect((await planForgetLink()).profiles.map((p) => p.id), [profile.id]);
+    await forget(plan, unregister: _noPush);
+    expect(await HubStore.saved(), isNull);
+    expect(await DeviceKeys.read('desk-abc'), isNull);
+  });
+
   test('forgetting a remote link names the computers that stop reconnecting', () async {
     final assistant = await applyHubLink(HubLink('https://gw.example.com', 'hub-secret'));
     final desk = _desk();
     await _nextMillisecond();
-    final computer = await saveDesktopProfile(desk, desk.projects.first, 'http://192.168.1.20:51234');
+    final computer = await saveDesktopProfile(desk, desk.projects.first, const Reached('http://192.168.1.20:51234', 'desk-secret'));
 
     for (final plan in [await planForgetProfile(assistant!), await planForgetLink()]) {
       expect(plan.profiles.map((p) => p.id), [assistant.id]);
@@ -145,7 +166,7 @@ void main() {
 
   testWidgets('the delete dialog says what else goes, and cancelling keeps everything', (tester) async {
     final desk = _desk();
-    await saveDesktopProfile(desk, desk.projects.first, 'http://192.168.1.20:51234');
+    await saveDesktopProfile(desk, desk.projects.first, const Reached('http://192.168.1.20:51234', 'desk-secret'));
 
     await tester.pumpWidget(const MaterialApp(home: ProfilesScreen()));
     await tester.pumpAndSettle();

@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -27,6 +28,18 @@ const sample = {
 };
 
 describe("DesktopRegistry", () => {
+  it("keeps device key hashes to check them, and never lists them", async () => {
+    const reg = new DesktopRegistry(file, now);
+    await reg.load();
+    const hash = createHash("sha256").update("phone-key").digest("hex");
+    const view = await reg.register({ ...sample, deviceKeyHashes: [hash, "not-a-hash", 3] });
+    expect(JSON.stringify([view, reg.list()])).not.toContain(hash);
+    expect(reg.hasDeviceKey(sample.desktopId, "phone-key")).toBe(true);
+    expect(reg.hasDeviceKey(sample.desktopId, "other")).toBe(false);
+    await reg.register(sample); // revoked: published without it
+    expect(reg.hasDeviceKey(sample.desktopId, "phone-key")).toBe(false);
+  });
+
   it("registers, lists as online and survives a reload", async () => {
     const reg = new DesktopRegistry(file, now);
     await reg.load();

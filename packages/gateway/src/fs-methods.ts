@@ -13,13 +13,14 @@ import type { GatewayContext, GatewayMethodHandler } from "./methods.js";
 export interface FsMethodsDeps {
   createGatewayApprovalHandler: (events: GatewayContext["events"]) => ToolApprovalHandler;
   deviceIdByConnectionId: ReadonlyMap<string, string>;
+  trustIdentity: (connectionId: string | undefined) => string | undefined;
   isLoopbackConnection: (connectionId: string | undefined) => boolean;
   isTrustedDeviceConnection: (workspaceRoot: string | undefined, connectionId: string | undefined) => Promise<boolean>;
   register: (name: string, handler: GatewayMethodHandler) => void;
 }
 
 export function registerFsMethods(deps: FsMethodsDeps): void {
-  const { createGatewayApprovalHandler, deviceIdByConnectionId, register } = deps;
+  const { createGatewayApprovalHandler, register, trustIdentity } = deps;
   const { isLoopbackConnection, isTrustedDeviceConnection } = deps;
 
   // fs.* gate (remote-access-analysis.md section 5, point 2 — hard prerequisite
@@ -70,7 +71,8 @@ export function registerFsMethods(deps: FsMethodsDeps): void {
       toolName: method,
       args: params,
       riskLevel,
-      deviceId: connectionId ? deviceIdByConnectionId.get(connectionId) : undefined,
+      // What the "Trust this device" box will store.
+      deviceId: trustIdentity(connectionId),
     });
     if (!approved) {
       throw new Error(`${method}: denied by user`);

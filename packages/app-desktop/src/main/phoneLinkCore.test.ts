@@ -218,6 +218,7 @@ describe("phone link helpers", () => {
       projects: [{ id: "p1", name: "my-project", port: 5000 }],
       endpoints: { lan: "192.168.1.20" },
       gatewayKey: "ygd_key",
+      deviceKeyHashes: [],
     });
   });
 });

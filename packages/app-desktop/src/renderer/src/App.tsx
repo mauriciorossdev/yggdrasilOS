@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { useGateway } from "@yggdrasil/client-web";
+import { PairRequestDialog } from "./PairRequestDialog.js";
 import { ChatView } from "./chat/ChatView.js";
 import { TitleBar } from "./components/TitleBar.js";
 import { UpdateBanner } from "./components/UpdateBanner.js";
@@ -58,6 +59,7 @@ export function App() {
       <ChatView />
       <WorkspaceOverlay />
       <OnboardingGate />
+      <PairRequestDialog />
     </div>
   );
 }

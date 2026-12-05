@@ -2,6 +2,7 @@ import { watchGlobalProviders } from "./globalProviders.js";
 import { createServer as createHttpServer, type Server as HttpServer, type IncomingMessage } from "node:http";
 import { isForThisConnection } from "./deviceRouting.js";
 import { isLoopbackAddress, isTrustedLoopback } from "./loopbackTrust.js";
+import { findDeviceByKey, isDeviceActive } from "./deviceRegistry.js";
 import { isForeignOrigin } from "./originCheck.js";
 import { TunnelHub } from "./tunnel.js";
 import { validateGatewayApiKey } from "@yggdrasil/config";
@@ -26,6 +27,8 @@ import {
   handleGatewayConnectionClosed,
   handleGatewayRequest,
   registerConnectionRemoteAddress,
+  registerVerifiedDevice,
+  isLoopbackConnection,
   type GatewayContext,
   setAssistantServices,
   setTunnelLookup,
@@ -237,6 +240,7 @@ export async function startGatewayServer(options: GatewayServerOptions): Promise
     validateHostKey: (key) =>
       remoteNeedsKey() ? hasValidGatewayKey(context.config, key) : validateGatewayApiKey(key, context.config),
     desktopKey: (desktopId) => assistantServices?.desktops.gatewayKeyOf(desktopId),
+    acceptsDeviceKey: (desktopId, key) => assistantServices?.desktops.hasDeviceKey(desktopId, key) ?? false,
   });
   setTunnelLookup((desktopId) => tunnelHub.isAttached(desktopId));
   httpServer.on("upgrade", (req, socket, head) => {
@@ -266,8 +270,26 @@ export async function startGatewayServer(options: GatewayServerOptions): Promise
         : isWsAuthenticatedByDefault(context.config) || tryAuthenticateFromQuery(context.config, queryKey) || trustedLocal,
       // The key this socket presented, if a real one: revoking it drops the socket.
       key: queryKey && hasValidGatewayKey(context.config, queryKey) ? queryKey : null,
+      // Set when it presented a device's own key (deviceRegistry.ts): who it verifiably is.
+      deviceKeyId: null as string | null,
+    };
+    // A device's own key authenticates like the shared one, from anywhere.
+    const useDeviceKey = (provided: string | null | undefined): boolean => {
+      const device = findDeviceByKey(provided);
+      if (!device) return false;
+      state.authenticated = true;
+      state.deviceKeyId = device.id;
+      registerVerifiedDevice(connectionId, device.id);
+      return true;
+    };
+    const dropRevoked = () => {
+      if (!state.deviceKeyId || isDeviceActive(state.deviceKeyId)) return false;
+      state.authenticated = false;
+      setImmediate(() => ws.close(4001, "key revoked"));
+      return true;
     };
     const unsubKeysChanged = context.events.on("auth.keys.changed", () => {
+      if (dropRevoked()) return;
       if (!state.key || hasValidGatewayKey(context.config, state.key)) return;
       state.authenticated = false;
       // Next tick, so a device revoking its own key still gets the reply.
@@ -291,6 +313,14 @@ export async function startGatewayServer(options: GatewayServerOptions): Promise
     // for LAN/Tailscale/phone connections once the gateway binds 0.0.0.0.
     // A page from another site is not "this computer" either, even when its socket comes from it.
     registerConnectionRemoteAddress(connectionId, viaTunnel ? "tunnel" : foreignOrigin ? "foreign-origin" : req.socket.remoteAddress);
+    useDeviceKey(queryKey);
+
+    const unsubPair = context.events.on("devices.pair.requested", (payload) => {
+
+      // Only the desktop's own window needs it, not other phones.
+      if (isLoopbackConnection(connectionId)) sendEvent({ type: "event", event: "devices.pair.requested", payload });
+
+    });
 
     const unsubFinal = context.events.on("chat.final", (payload) => {
       sendEvent({ type: "event", event: "chat.final", payload });
@@ -400,8 +430,15 @@ export async function startGatewayServer(options: GatewayServerOptions): Promise
         return;
       }
 
+      // A revoked device's open socket gets nothing more, even before anyone says the list changed.
+      if (dropRevoked()) return;
+
       if (!state.authenticated) {
         const provided = String(request.params?.apiKey ?? "");
+        if (request.method === "auth" && useDeviceKey(provided)) {
+          sendJson(ws, { id: request.id, result: { ok: true } });
+          return;
+        }
         const accepted = strict
           ? request.method === "auth" && hasValidGatewayKey(context.config, provided)
           : tryAuthenticateFromRequest(context.config, request);
@@ -456,6 +493,7 @@ export async function startGatewayServer(options: GatewayServerOptions): Promise
 
     ws.on("close", () => {
       unsubKeysChanged();
+      unsubPair();
       unsubFinal();
       unsubDelta();
       unsubEngineUsage();
