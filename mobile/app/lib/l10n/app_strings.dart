@@ -712,8 +712,8 @@ class AppStrings {
     'projects.tabFiles': {'es': 'Files', 'en': 'Files'},
     'projects.tabComplementos': {'es': 'Complementos', 'en': 'Add-ons'},
     'projects.notOpenOnComputer': {
-      'es': 'Este proyecto no está abierto en la computadora ahora.',
-      'en': 'This project isn\'t open on the computer right now.',
+      'es': 'No se pudo llegar a este proyecto. Revisa que esté abierto en la computadora.',
+      'en': "Couldn't reach this project. Check it is open on the computer.",
     },
     'projects.noTerminals': {'es': 'No hay terminales abiertas.', 'en': 'No terminals open.'},
     'projects.statusWorking': {'es': 'Trabajando', 'en': 'Working'},

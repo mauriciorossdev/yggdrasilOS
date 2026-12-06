@@ -14,7 +14,7 @@
 #     the code people can read), which usually means the sync PR is not merged yet,
 #   - the release tag already exists.
 # And after building, when the APK is signed with anything but the expected certificate, or its package or
-# version are not what pubspec.yaml says.
+# version are not what pubspec.yaml says, or when it carries Firebase (public builds have no push).
 #
 # Environment:
 #   RELEASE_REPO          public repo (default mauriciorossdev/yggdrasilOS)
@@ -113,6 +113,11 @@ BADGE="$("$AAPT2" dump badging "$BUILT" | grep '^package:')"
 echo "$BADGE" | grep -q "name='$PACKAGE'" || die "package is not $PACKAGE: $BADGE"
 echo "$BADGE" | grep -q "versionName='$VERSION'" || die "versionName is not $VERSION: $BADGE"
 echo "$BADGE" | grep -q "versionCode='$CODE'" || die "versionCode is not $CODE: $BADGE"
+# A google-services.json left in the tree builds push with a private Firebase project into the APK.
+# Counted, not `grep -q`: with pipefail an early exit would fail the pipe and let the APK through.
+RESOURCES="$("$AAPT2" dump resources "$BUILT")" || die "cannot read the APK's resources"
+[ "$(printf '%s\n' "$RESOURCES" | grep -c 'string/google_app_id' || true)" = 0 ] ||
+  die "the APK carries Firebase: remove google-services.json from android/app and build again"
 
 OUT="$(mktemp -d)"
 ASSET="yggdrasil-android-$VERSION.apk"

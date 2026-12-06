@@ -107,6 +107,18 @@ Future<Reached?> reachDesktop(HubDesktop desktop, HubProject project,
   return null;
 }
 
+/// A project listed by its port, found again through the link directory: the direct "same host,
+/// other port" guess only works on the desktop's own network.
+Future<Reached?> reachByPort(List<HubDesktop> desktops, int port, {String? hubUrl, KeyProber probe = probeKey}) async {
+  for (final d in desktops) {
+    if (!d.online) continue;
+    for (final p in d.projects) {
+      if (p.port == port) return reachDesktop(d, p, hubUrl: hubUrl, probe: probe);
+    }
+  }
+  return null;
+}
+
 /// Creates (or updates) the profile for [project] on [desktop] pointing at
 /// [baseUrl] and makes Proyectos use that same connection.
 /// With [switchChat] it also becomes the chat's active profile; without it
