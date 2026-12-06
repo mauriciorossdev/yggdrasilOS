@@ -15,7 +15,19 @@ export interface GitMethodsDeps {
   register(name: string, handler: GatewayMethodHandler): void;
   isLoopbackConnection(connectionId: string | undefined): boolean;
   isTrustedDeviceConnection(workspaceRoot: string | undefined, connectionId: string | undefined): Promise<boolean>;
+  /** Whether the connection authenticated with a device's own key (not a shared key or a declared id). */
+  hasVerifiedDevice(connectionId: string | undefined): boolean;
 }
+
+/**
+ * Methods that change the repository. A remote client needs its own device key for these, on top of
+ * trust: the shared key can be held by any phone, and a trusted id can be declared by anyone who has it.
+ */
+export const GIT_WRITE_METHODS: ReadonlySet<string> = new Set([
+  "git.init", "git.worktreeAdd", "git.worktreeRemove", "git.pullRequest", "git.checkout", "git.checkoutCommit",
+  "git.branchDelete", "git.stage", "git.unstage", "git.discard", "git.commit", "git.fetch", "git.pull", "git.push",
+  "git.merge", "git.stashSave", "git.stashPop", "git.stashApply", "git.stashDrop",
+]);
 
 type GitResult = { stdout: string; stderr: string; code: number };
 
@@ -396,6 +408,9 @@ export function registerGitMethods(deps: GitMethodsDeps): void {
     if (!workspaceRoot) throw new Error(`${method}: this gateway has no workspaceRoot`);
     if (!deps.isLoopbackConnection(connectionId) && !(await deps.isTrustedDeviceConnection(workspaceRoot, connectionId))) {
       throw new Error(`${method}: only available to the local app or a trusted device`);
+    }
+    if (GIT_WRITE_METHODS.has(method) && !deps.isLoopbackConnection(connectionId) && !deps.hasVerifiedDevice(connectionId)) {
+      throw new Error(`${method}: changing a repository needs this device's own key (pair it in the app first)`);
     }
     return resolve(workspaceRoot);
   }

@@ -142,6 +142,153 @@ void main() {
     expect(client.calls.toSet().difference(reads), isEmpty);
   });
 
+  group('changing the repository', () {
+    /// A gateway whose index follows git.stage / git.unstage / git.commit.
+    Client writableClient({Object? Function(Map<String, dynamic>)? onPush}) {
+      final staged = <String>{};
+      final handlers = readHandlers();
+      handlers['git.status2'] = (_) => {
+        'changes': [
+          for (final path in ['lib/login.dart', 'new.txt'])
+            {
+              'path': path,
+              'index': staged.contains(path) ? 'M' : '.',
+              'worktree': staged.contains(path) ? '.' : 'M',
+              'kind': 'changed',
+            },
+        ],
+      };
+      handlers['git.stage'] = (p) {
+        staged.addAll((p['paths'] as List).cast<String>());
+        return {'ok': true};
+      };
+      handlers['git.unstage'] = (p) {
+        staged.removeAll((p['paths'] as List).cast<String>());
+        return {'ok': true};
+      };
+      handlers['git.commit'] = (_) {
+        staged.clear();
+        return {'ok': true};
+      };
+      handlers['git.push'] = onPush ?? (_) => {'ok': true};
+      return Client(handlers);
+    }
+
+    Future<void> open(WidgetTester tester, Client client) async {
+      await pump(tester, client);
+      await tester.tap(find.text('ygg/login'));
+      await tester.pumpAndSettle();
+    }
+
+    testWidgets('ticking a file stages it, unticking unstages it, and nothing commits until asked', (tester) async {
+      final client = writableClient();
+      await open(tester, client);
+      FilledButton commit() => tester.widget<FilledButton>(find.widgetWithText(FilledButton, 'Commit'));
+      expect(commit().onPressed, isNull);
+
+      await tester.tap(find.byType(Checkbox).first);
+      await tester.pumpAndSettle();
+      final stage = client.sent.firstWhere((c) => c.$1 == 'git.stage').$2;
+      expect(stage['paths'], ['lib/login.dart']);
+      expect(stage['repo'], '/work/app/.yggdrasil/worktrees/login');
+      expect(commit().onPressed, isNotNull);
+      expect(client.calls, isNot(contains('git.commit')));
+
+      await tester.tap(find.byType(Checkbox).first);
+      await tester.pumpAndSettle();
+      expect(client.calls, contains('git.unstage'));
+      expect(commit().onPressed, isNull);
+    });
+
+    testWidgets('a commit sends the message, and an empty one sends nothing', (tester) async {
+      final client = writableClient();
+      await open(tester, client);
+      await tester.tap(find.byType(Checkbox).first);
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.widgetWithText(FilledButton, 'Commit'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.widgetWithText(TextButton, 'Commit'));
+      await tester.pumpAndSettle();
+      expect(client.calls, isNot(contains('git.commit')));
+
+      await tester.tap(find.widgetWithText(FilledButton, 'Commit'));
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byType(TextField), 'add the form');
+      await tester.tap(find.widgetWithText(TextButton, 'Commit'));
+      await tester.pumpAndSettle();
+      expect(client.sent.firstWhere((c) => c.$1 == 'git.commit').$2['message'], 'add the form');
+      expect(find.text(AppStrings.t('worktrees.commitDone')), findsOneWidget);
+    });
+
+    testWidgets('push sends the branch, never force', (tester) async {
+      final client = writableClient();
+      await open(tester, client);
+      await tester.tap(find.text(AppStrings.t('worktrees.push')));
+      await tester.pumpAndSettle();
+      final push = client.sent.firstWhere((c) => c.$1 == 'git.push').$2;
+      expect(push['branch'], 'ygg/login');
+      expect(push.containsKey('force'), isFalse);
+    });
+
+    testWidgets('a phone with no key of its own is told how to get one', (tester) async {
+      final client = writableClient();
+      final handlers = readHandlers();
+      handlers['git.stage'] = (_) =>
+          throw {'message': "git.stage: changing a repository needs this device's own key (pair it in the app first)"};
+      final refused = Client(handlers);
+      await open(tester, refused);
+      await tester.tap(find.byType(Checkbox).first);
+      await tester.pumpAndSettle();
+      expect(find.text(AppStrings.t('worktrees.needsOwnKey')), findsOneWidget);
+      expect(client.calls, isNot(contains('git.stage')));
+    });
+
+    testWidgets('a push with nowhere to go says so in plain words, and stays long enough to read', (tester) async {
+      final client = writableClient(
+        onPush: (_) => throw {
+          'message': "git.push: fatal: 'origin' does not appear to be a git repository\nfatal: Could not read",
+        },
+      );
+      await open(tester, client);
+      await tester.tap(find.text(AppStrings.t('worktrees.push')));
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 1));
+      expect(find.text(AppStrings.t('worktrees.err.noRemote')), findsOneWidget);
+      expect(find.textContaining('git.push:'), findsNothing);
+      await tester.pump(const Duration(seconds: 8));
+      expect(find.text(AppStrings.t('worktrees.err.noRemote')), findsOneWidget); // still there after 8 s
+    });
+
+    test('git failures: known causes get a message, the rest loses its prefix and is cut', () {
+      expect(gitFailure({'message': 'git.push: fatal: Authentication failed for x'}).key, 'worktrees.err.noAccess');
+      expect(gitFailure({'message': 'git.push: ! [rejected] a -> a (non-fast-forward)'}).key, 'worktrees.err.rejected');
+      expect(gitFailure({'message': 'git.commit: nothing to commit, working tree clean'}).key, 'worktrees.err.nothing');
+      final other = gitFailure({'message': 'git.commit: ${'x' * 400}'});
+      expect(other.key, isNull);
+      expect(other.text.length, lessThanOrEqualTo(281));
+      expect(other.text, isNot(startsWith('git.')));
+    });
+
+    test('the own-key refusal is told apart from missing trust', () {
+      expect(
+        needsOwnKeyError({'message': "git.commit: changing a repository needs this device's own key (x)"}),
+        isTrue,
+      );
+      expect(needsOwnKeyError({'message': 'git.commit: only available to the local app or a trusted device'}), isFalse);
+      expect(isUntrustedError({'message': "needs this device's own key"}), isFalse);
+    });
+
+    test('staged comes from the index letter, not for untracked or conflicts', () {
+      FileChange c(String kind, String index) =>
+          FileChange.fromStatus({'path': 'f', 'kind': kind, 'index': index, 'worktree': '.'});
+      expect(c('changed', 'M').staged, isTrue);
+      expect(c('changed', '.').staged, isFalse);
+      expect(c('untracked', '?').staged, isFalse);
+      expect(c('unmerged', 'U').staged, isFalse);
+    });
+  });
+
   testWidgets('a commit shows its files and its diff', (tester) async {
     final client = Client(readHandlers());
     await pump(tester, client);

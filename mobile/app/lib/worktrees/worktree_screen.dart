@@ -26,6 +26,7 @@ class _WorktreeScreenState extends State<WorktreeScreen> {
   List<FileChange> _changes = const [];
   List<Commit> _commits = const [];
   bool _loading = true;
+  bool _busy = false;
   String? _error;
 
   @override
@@ -34,9 +35,9 @@ class _WorktreeScreenState extends State<WorktreeScreen> {
     _load();
   }
 
-  Future<void> _load() async {
+  Future<void> _load({bool quiet = false}) async {
     setState(() {
-      _loading = true;
+      _loading = !quiet;
       _error = null;
     });
     try {
@@ -60,6 +61,77 @@ class _WorktreeScreenState extends State<WorktreeScreen> {
       });
     }
   }
+
+  /// Runs one change to the repository, then reloads. Returns whether it worked; the reason is shown if not.
+  Future<bool> _run(String method, Map<String, dynamic> params, {String? done}) async {
+    if (_busy) return false;
+    setState(() => _busy = true);
+    var ok = false;
+    String? message = done;
+    var failed = false;
+    try {
+      await widget.client.call(method, {'repo': widget.repo, ...params}, timeout: const Duration(minutes: 3));
+      ok = true;
+    } catch (e) {
+      failed = true;
+      if (needsOwnKeyError(e)) {
+        message = AppStrings.t('worktrees.needsOwnKey');
+      } else {
+        final f = gitFailure(e);
+        message = f.key != null ? AppStrings.t(f.key!) : f.text;
+      }
+    }
+    if (!mounted) return ok;
+    setState(() => _busy = false);
+    if (message != null) {
+      // A failure carries what to do next, so it stays long enough to read; it can also be dismissed.
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(message),
+          duration: Duration(seconds: failed ? 15 : 4),
+          showCloseIcon: failed,
+        ),
+      );
+    }
+    await _load(quiet: true);
+    return ok;
+  }
+
+  Future<void> _toggle(FileChange f) => _run(f.staged ? 'git.unstage' : 'git.stage', {
+    'paths': [f.path],
+  });
+
+  Future<void> _commit() async {
+    final staged = _changes.where((f) => f.staged).length;
+    final message = await showDialog<String>(
+      context: context,
+      builder: (_) => _CommitDialog(staged: staged),
+    );
+    if (message == null || message.isEmpty) return;
+    await _run('git.commit', {'message': message}, done: AppStrings.t('worktrees.commitDone'));
+  }
+
+  Future<void> _push() =>
+      _run('git.push', {'branch': widget.worktree.branch}, done: AppStrings.t('worktrees.pushDone'));
+
+  Widget _actions() => Padding(
+    padding: const EdgeInsets.only(top: 8),
+    child: Row(
+      children: [
+        FilledButton(
+          onPressed: _busy || !_changes.any((f) => f.staged) ? null : _commit,
+          child: Text(AppStrings.t('worktrees.commit')),
+        ),
+        const SizedBox(width: 12),
+        if (widget.worktree.branch != null)
+          OutlinedButton(onPressed: _busy ? null : _push, child: Text(AppStrings.t('worktrees.push'))),
+        if (_busy) ...[
+          const SizedBox(width: 16),
+          SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2, color: YggColors.accent)),
+        ],
+      ],
+    ),
+  );
 
   void _openDiff(FileChange file, {String? sha}) {
     Navigator.push(
@@ -95,7 +167,22 @@ class _WorktreeScreenState extends State<WorktreeScreen> {
                 children: [
                   YggSectionLabel(AppStrings.t('worktrees.uncommitted')),
                   if (_changes.isEmpty) _empty('worktrees.clean'),
-                  for (final f in _changes) FileChangeRow(file: f, onTap: () => _openDiff(f)),
+                  for (final f in _changes)
+                    FileChangeRow(
+                      file: f,
+                      onTap: () => _openDiff(f),
+                      onToggle: _busy || f.type == ChangeType.conflict ? null : () => _toggle(f),
+                      checkable: true,
+                    ),
+                  if (_changes.isNotEmpty)
+                    Padding(
+                      padding: const EdgeInsets.only(top: 4),
+                      child: Text(
+                        AppStrings.t('worktrees.stageHint'),
+                        style: TextStyle(color: YggColors.textFaint, fontSize: 11.5),
+                      ),
+                    ),
+                  _actions(),
                   if (!widget.worktree.main) ...[
                     const SizedBox(height: 20),
                     YggSectionLabel(AppStrings.t('worktrees.commits')),
@@ -131,13 +218,18 @@ class _WorktreeScreenState extends State<WorktreeScreen> {
 class FileChangeRow extends StatelessWidget {
   final FileChange file;
   final VoidCallback onTap;
-  const FileChangeRow({super.key, required this.file, required this.onTap});
+
+  /// With [checkable], a box in front shows whether the change is staged; tapping it calls this.
+  final VoidCallback? onToggle;
+  final bool checkable;
+  const FileChangeRow({super.key, required this.file, required this.onTap, this.onToggle, this.checkable = false});
 
   @override
   Widget build(BuildContext context) {
     return ListTile(
       dense: true,
       contentPadding: EdgeInsets.zero,
+      leading: checkable ? Checkbox(value: file.staged, onChanged: onToggle == null ? null : (_) => onToggle!()) : null,
       title: Text(
         file.path,
         style: TextStyle(fontFamily: YggFonts.mono, color: YggColors.text, fontSize: 12.5),
@@ -198,6 +290,48 @@ class _CommitScreenState extends State<CommitScreen> {
           );
         },
       ),
+    );
+  }
+}
+
+/// Asks for the commit message. The controller lives here so it is disposed only after the dialog has closed.
+class _CommitDialog extends StatefulWidget {
+  final int staged;
+  const _CommitDialog({required this.staged});
+
+  @override
+  State<_CommitDialog> createState() => _CommitDialogState();
+}
+
+class _CommitDialogState extends State<_CommitDialog> {
+  final _controller = TextEditingController();
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      title: Text(AppStrings.t('worktrees.commitTitle')),
+      content: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(AppStrings.t('worktrees.commitSummary').replaceAll('{n}', '${widget.staged}')),
+          const SizedBox(height: 12),
+          TextField(controller: _controller, autofocus: true, minLines: 1, maxLines: 4),
+        ],
+      ),
+      actions: [
+        TextButton(onPressed: () => Navigator.pop(context), child: Text(AppStrings.t('worktrees.cancel'))),
+        TextButton(
+          onPressed: () => Navigator.pop(context, _controller.text.trim()),
+          child: Text(AppStrings.t('worktrees.commit')),
+        ),
+      ],
     );
   }
 }
