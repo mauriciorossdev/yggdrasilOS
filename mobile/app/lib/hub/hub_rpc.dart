@@ -19,6 +19,9 @@ Future<dynamic> hubRpc(
   Duration timeout = const Duration(seconds: 10),
 }) async {
   final channel = WebSocketChannel.connect(wsUriFor(baseUrl));
+  // A failed connect is reported here and on the stream; the stream handles it. Unheard, this one
+  // surfaces as an unhandled error, possibly long after giving up.
+  channel.ready.catchError((_) {});
   final done = Completer<dynamic>();
   final sub = channel.stream.listen(
     (data) {

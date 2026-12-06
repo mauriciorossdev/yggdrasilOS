@@ -46,7 +46,12 @@ class GatewayConnection {
       apiKey: settings.apiKey ?? '',
     );
     client.connectToMirror((_) {});
-    await client.call('health', {});
+    try {
+      await client.call('health', {}, timeout: const Duration(seconds: 6));
+    } catch (_) {
+      client.disconnect(); // or it would keep retrying an address nobody holds
+      rethrow;
+    }
     return client;
   }
 }

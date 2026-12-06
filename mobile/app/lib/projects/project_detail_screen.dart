@@ -1,3 +1,5 @@
+import '../hub/desktop_discovery.dart';
+import '../hub/hub_link.dart';
 import 'dart:async';
 
 import 'package:flutter/material.dart';
@@ -92,16 +94,32 @@ class _ProjectDetailScreenState extends State<ProjectDetailScreen> {
       setState(() => _resolvingTerminals = false);
       return;
     }
+    YggdrasilClient? client;
     try {
-      final client = await GatewayConnection.resolveForPort(port);
-      if (!mounted) return;
-      setState(() {
-        _terminalsClient = client;
-        _resolvingTerminals = false;
-      });
+      client = await GatewayConnection.resolveForPort(port);
     } catch (_) {
-      if (!mounted) return;
-      setState(() => _resolvingTerminals = false);
+      // Not reachable at the saved address: try the link directory below.
+    }
+    client ??= await _clientThroughHub(port);
+    if (!mounted) {
+      client?.disconnect();
+      return;
+    }
+    setState(() {
+      _terminalsClient = client;
+      _resolvingTerminals = false;
+    });
+  }
+
+  Future<YggdrasilClient?> _clientThroughHub(int port) async {
+    try {
+      final hub = await HubStore.current();
+      if (hub == null) return null;
+      final reached = await reachByPort(await listHubDesktops(hub), port, hubUrl: hub.url);
+      if (reached == null) return null;
+      return YggdrasilClient(baseUrl: reached.url, apiKey: reached.key)..connectToMirror((_) {});
+    } catch (_) {
+      return null;
     }
   }
 

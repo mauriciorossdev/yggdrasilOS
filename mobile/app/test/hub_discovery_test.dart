@@ -156,4 +156,13 @@ void main() {
     expect(back.hubDesktopId, 'desk-abc');
     expect(ConnectionProfile(id: 'y', name: 'manual', type: ConnectionProfileType.gateway).isFromHub, isFalse);
   });
+
+  test('finds a project listed by its port through the directory', () async {
+    final d = _desk();
+    final port = d.projects.first.port;
+    final reached = await reachByPort([d], port, probe: (_, _) async => ProbeResult.ok);
+    expect(reached!.url, endsWith(':$port'));
+    expect(await reachByPort([d], 1, probe: (_, _) async => ProbeResult.ok), isNull);
+  });
 }
+
