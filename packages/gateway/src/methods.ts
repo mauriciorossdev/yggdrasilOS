@@ -990,7 +990,12 @@ function registerBuiltinMethods(): void {
     register: registerCoreMethod,
   });
   registerConfigMethods({ register: registerCoreMethod });
-  registerGitMethods({ register: registerCoreMethod, isLoopbackConnection, isTrustedDeviceConnection });
+  registerGitMethods({
+    register: registerCoreMethod,
+    isLoopbackConnection,
+    isTrustedDeviceConnection,
+    hasVerifiedDevice: (connectionId) => connectionId !== undefined && verifiedDeviceByConnectionId.has(connectionId),
+  });
 
   setDeviceToolProvider(buildDeviceToolDefinitions);
 }

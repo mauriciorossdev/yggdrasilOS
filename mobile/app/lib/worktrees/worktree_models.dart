@@ -91,7 +91,10 @@ class FileChange {
   final String path;
   final String? origPath;
   final ChangeType type;
-  const FileChange(this.path, this.type, {this.origPath});
+
+  /// Whether the index already holds this change (what a commit would take).
+  final bool staged;
+  const FileChange(this.path, this.type, {this.origPath, this.staged = false});
 
   /// One entry of `git.status2`: index and worktree letters, "." for unchanged.
   factory FileChange.fromStatus(Object? v) {
@@ -103,7 +106,8 @@ class FileChange {
       'renamed' => ChangeType.renamed,
       _ => index == 'D' || tree == 'D' ? ChangeType.deleted : (index == 'A' ? ChangeType.added : ChangeType.modified),
     };
-    return FileChange(_str(m['path']), type, origPath: m['origPath']?.toString());
+    final staged = kind != 'untracked' && kind != 'unmerged' && index.isNotEmpty && index != '.';
+    return FileChange(_str(m['path']), type, origPath: m['origPath']?.toString(), staged: staged);
   }
 
   /// One entry of `git.show`: name-status letters.
@@ -141,6 +145,37 @@ class Commit {
 bool isUntrustedError(Object? error) {
   final text = error is Map ? _str(error['message']) : _str(error);
   return text.contains('trusted device');
+}
+
+/// The gateway's answer to a phone that has trust but no key of its own, when it tries to change a repository.
+bool needsOwnKeyError(Object? error) {
+  final text = error is Map ? _str(error['message']) : _str(error);
+  return text.contains("device's own key");
+}
+
+/// A git failure in words the phone's user can act on. Known causes get their own message (as a
+/// l10n key); anything else is the gateway's text without its `git.xxx:` prefix, cut short.
+({String? key, String text}) gitFailure(Object? error) {
+  final raw = (error is Map ? _str(error['message'] ?? error) : _str(error)).trim();
+  final text = raw.replaceFirst(RegExp(r'^git\.\w+:\s*'), '');
+  final lower = text.toLowerCase();
+  if (lower.contains('does not appear to be a git repository') || lower.contains('no such remote')) {
+    return (key: 'worktrees.err.noRemote', text: text);
+  }
+  if (lower.contains('authentication failed') ||
+      lower.contains('could not read username') ||
+      lower.contains('permission denied') ||
+      lower.contains('terminal prompts disabled')) {
+    return (key: 'worktrees.err.noAccess', text: text);
+  }
+  if (lower.contains('non-fast-forward') || lower.contains('[rejected]') || lower.contains('fetch first')) {
+    return (key: 'worktrees.err.rejected', text: text);
+  }
+  if (lower.contains('nothing to commit') || lower.contains('nothing added to commit')) {
+    return (key: 'worktrees.err.nothing', text: text);
+  }
+  final lines = text.split('\n').where((l) => l.trim().isNotEmpty).take(4).join('\n');
+  return (key: null, text: lines.length > 280 ? '${lines.substring(0, 280)}…' : lines);
 }
 
 String errorText(Object? error) => error is Map ? _str(error['message'] ?? error) : _str(error);
