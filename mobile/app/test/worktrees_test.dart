@@ -138,7 +138,7 @@ void main() {
     expect(find.text('three'), findsOneWidget);
     expect(client.sent.firstWhere((c) => c.$1 == 'git.diff2').$2['mode'], 'head');
 
-    const reads = {'git.repos', 'git.worktrees', 'git.status2', 'git.log', 'git.show', 'git.diff2'};
+    const reads = {'git.repos', 'git.worktrees', 'git.status2', 'git.log', 'git.show', 'git.diff2', 'terminals.list'};
     expect(client.calls.toSet().difference(reads), isEmpty);
   });
 
@@ -382,6 +382,56 @@ void main() {
       expect(worktreeSlug('a' * 80).length, 48);
       expect(defaultPrTitle('ygg/login-fix', ['one', 'two']), 'Login fix');
       expect(defaultPrBody(['one', 'two']), '- one\n- two');
+    });
+  });
+
+  group('terminals in a worktree', () {
+    Client client({Object? Function(Map<String, dynamic>)? onCreate}) {
+      final handlers = readHandlers();
+      handlers['terminals.list'] = (_) => {
+        'panes': [
+          {'id': 'p1', 'title': 'agent here', 'cwd': '/work/app/.yggdrasil/worktrees/login', 'command': 'claude'},
+          {'id': 'p2', 'title': 'elsewhere', 'cwd': '/work/app'},
+        ],
+      };
+      handlers['terminals.create'] = onCreate ?? (_) => {'id': 'p3', 'title': 'login', 'cwd': '/x'};
+      return Client(handlers);
+    }
+
+    Future<void> openWorktree(WidgetTester tester, Client c) async {
+      await pump(tester, c);
+      await tester.tap(find.text('ygg/login'));
+      await tester.pumpAndSettle();
+    }
+
+    testWidgets('lists only the terminals running in this folder', (tester) async {
+      await openWorktree(tester, client());
+      await tester.scrollUntilVisible(find.text('agent here'), 100, scrollable: find.byType(Scrollable).last);
+      expect(find.text('agent here'), findsOneWidget);
+      expect(find.text('elsewhere'), findsNothing);
+    });
+
+    testWidgets('opening asks which agent and sends only the worktree and the choice', (tester) async {
+      final c = client(onCreate: (_) => throw {'message': 'terminals.create: not a worktree'});
+      await openWorktree(tester, c);
+      final button = find.text(AppStrings.t('worktrees.openTerminal'));
+      await tester.scrollUntilVisible(button, 100, scrollable: find.byType(Scrollable).last);
+      await tester.ensureVisible(button);
+      await tester.pumpAndSettle();
+      await tester.tap(button);
+      await tester.pumpAndSettle();
+      expect(c.calls, isNot(contains('terminals.create'))); // nothing until an agent is picked
+      await tester.tap(find.text(AppStrings.t('worktrees.agentClaude')));
+      await tester.pumpAndSettle();
+      expect(c.sent.firstWhere((s) => s.$1 == 'terminals.create').$2, {
+        'repo': '/work/app/.yggdrasil/worktrees/login',
+        'agent': 'claude',
+      });
+    });
+
+    test('an older computer and a missing key are said in plain words', () {
+      expect(gitFailure({'message': 'Unknown method: terminals.create'}).key, 'worktrees.err.oldDesktop');
+      expect(needsOwnKeyError({'message': "terminals.create: opening a terminal needs this device's own key"}), isTrue);
     });
   });
 

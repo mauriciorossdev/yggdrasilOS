@@ -1,6 +1,9 @@
 // terminals.*: bridges to the pane-control server in the Electron main process, for this gateway's own project.
 
+import { realpath } from "node:fs/promises";
+import { basename, isAbsolute, relative, resolve } from "node:path";
 import { resolveAgentModel, resolveProviderConfig } from "@yggdrasil/config";
+import { repoToplevel } from "@yggdrasil/git-worktrees";
 import { getProvider } from "@yggdrasil/kernel";
 import { loadDesktopTtsOverrides } from "./desktopTtsOverrides.js";
 import type { GatewayMethodHandler } from "./methods.js";
@@ -41,10 +44,67 @@ export function releaseTerminalExpansions(connectionId: string): void {
 
 export interface TerminalMethodsDeps {
   register: (name: string, handler: GatewayMethodHandler) => void;
+  isLoopbackConnection: (connectionId: string | undefined) => boolean;
+  isTrustedDeviceConnection: (workspaceRoot: string | undefined, connectionId: string | undefined) => Promise<boolean>;
+  /** Whether the connection authenticated with a device's own key. */
+  hasVerifiedDevice: (connectionId: string | undefined) => boolean;
+}
+
+/** What a remote client may start: never a free command line. `undefined` is the user's shell. */
+const AGENTS = new Map<string, string | undefined>([["claude", "claude"], ["shell", undefined]]);
+
+/**
+ * The checkout `repo` names (relative to the project, or absolute), only if it is the root of a git
+ * working tree inside the project — or the one the project itself is in. Throws otherwise.
+ */
+async function checkoutInProject(workspaceRoot: string, repo: unknown): Promise<string> {
+  const root = await realpath(resolve(workspaceRoot));
+  const target = await realpath(resolve(root, String(repo ?? ".") || ".")).catch(() => {
+    throw new Error("terminals.create: that folder does not exist");
+  });
+  const top = await repoToplevel(target);
+  if (!top || (await realpath(top)) !== target) throw new Error("terminals.create: not a worktree");
+  const rel = relative(root, target);
+  if (rel.startsWith("..") || isAbsolute(rel)) {
+    const own = await repoToplevel(root);
+    if (!own || (await realpath(own)) !== target) throw new Error("terminals.create: outside the project");
+  }
+  return target;
 }
 
 export function registerTerminalMethods(deps: TerminalMethodsDeps): void {
   const { register } = deps;
+
+  // Opening a terminal is being able to run anything, so a remote client needs trust and its own key,
+  // like the git methods that write. It picks a worktree and one of two agents; nothing starts working
+  // on its own: the task is typed into the terminal afterwards.
+  register("terminals.create", async (params, ctx, connectionId) => {
+    if (!ctx.workspaceRoot) throw new Error("terminals.create: this gateway has no workspaceRoot");
+    if (!deps.isLoopbackConnection(connectionId)) {
+      if (!(await deps.isTrustedDeviceConnection(ctx.workspaceRoot, connectionId))) {
+        throw new Error("terminals.create: only available to the local app or a trusted device");
+      }
+      if (!deps.hasVerifiedDevice(connectionId)) {
+        throw new Error("terminals.create: opening a terminal needs this device's own key (pair it in the app first)");
+      }
+    }
+    const agent = String(params.agent ?? "");
+    if (!AGENTS.has(agent)) throw new Error("terminals.create: agent must be 'claude' or 'shell'");
+    const cwd = await checkoutInProject(ctx.workspaceRoot, params.repo);
+    const url = process.env.YGGDRASIL_PANE_CONTROL_URL;
+    const token = process.env.YGGDRASIL_PANE_CONTROL_TOKEN;
+    if (!url || !token) throw new Error("terminals.create: terminals need the desktop app");
+    const title = basename(cwd);
+    const command = AGENTS.get(agent);
+    const res = await fetch(`${url}/panes`, {
+      method: "POST",
+      headers: { "content-type": "application/json", authorization: `Bearer ${token}` },
+      body: JSON.stringify({ cwd, title, ...(command ? { command } : {}) }),
+    });
+    const body = (await res.json().catch(() => ({}))) as { id?: string; error?: string };
+    if (!res.ok || !body.id) throw new Error(`terminals.create: ${body.error ?? "the desktop could not open it"}`);
+    return { id: body.id, title, cwd, command: command ?? null };
+  });
 
   // Bridges into THIS project's pane-control server (main/paneControlServer.ts)
   // — it lives in Electron's main process, not this gateway subprocess, and
