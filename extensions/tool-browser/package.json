@@ -14,7 +14,7 @@
   "dependencies": {
     "@yggdrasil/sdk": "workspace:*",
     "@yggdrasil/tools-sdk": "workspace:*",
-    "playwright": "^1.64.1"
+    "playwright": "^1.65.2"
   },
   "files": [
     "dist",
