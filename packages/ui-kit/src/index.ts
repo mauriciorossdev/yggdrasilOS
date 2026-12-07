@@ -20,6 +20,7 @@ export * from "./theme/presets.js";
 export * from "./theme/resolve.js";
 export * from "./theme/surfaces.js";
 export * from "./theme/themeRuntime.js";
+export * from "./theme/projectColor.js";
 
 export * from "./i18n/index.js";
 

@@ -55,4 +55,7 @@
   /* Unlike the window line, panels still need an edge with no project color. */
   --project-panel-border-color: var(--ygg-border);
   --project-accent-color: var(--ygg-accent);
+  /* its pairs (theme/projectColor.ts): text on the color, and the color as text or line */
+  --project-accent-fg: var(--ygg-accent-fg);
+  --project-accent-ink: var(--ygg-accent);
 }
