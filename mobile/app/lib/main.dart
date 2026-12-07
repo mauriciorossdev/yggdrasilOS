@@ -22,6 +22,10 @@ import 'services/voice_notification_channel.dart';
 import 'services/voice_trigger_bus.dart';
 import 'services/gateway_scope.dart';
 import 'splash/splash_overlay.dart';
+import 'services/assistant_visibility.dart';
+import 'chat/projects_screen.dart';
+import 'chat/settings_screen.dart';
+import 'services/bubble_channel.dart';
 import 'projects/pair_tile.dart';
 import 'services/yggdrasil_client.dart';
 import 'theme/ygg_theme.dart';
@@ -34,7 +38,8 @@ Future<void> main() async {
   // Not awaited: the first frame is the splash, which has its own colors and sits above the whole app
   // (building MaterialApp and its theme is what used to delay it). The app is mounted a moment later,
   // once the saved theme is in, so it still paints with it first.
-  final themeReady = YggThemeController.instance.load();
+  // The saved choice of assistant or projects too, so the right home is the first one painted.
+  final themeReady = Future.wait([YggThemeController.instance.load(), AssistantVisibility.load()]);
   runApp(ColdStartSplash(ready: themeReady, child: const YggdrasilApp()));
 }
 
@@ -106,6 +111,11 @@ class _YggdrasilAppState extends State<YggdrasilApp> {
   // same way ChatListScreen's own "Proyectos" button already does.
   final _navigatorKey = GlobalKey<NavigatorState>();
 
+  /// Tells the projects home that the saved connections changed.
+  final _homeReload = ValueNotifier<int>(0);
+
+  bool get _assistant => AssistantVisibility.shown.value;
+
   @override
   void initState() {
     super.initState();
@@ -118,11 +128,37 @@ class _YggdrasilAppState extends State<YggdrasilApp> {
       if (saved != null && saved.isNotEmpty) AppStrings.current = saved;
       // Posted after the saved locale (if any) is applied so the
       // notification's copy matches it on first post, not always 'es'.
-      _postVoiceNotification();
+      _applyAssistantExtras();
     });
     _initVoiceDeepLink();
     _initPush();
     YggThemeController.instance.addListener(_onThemeChanged);
+    AssistantVisibility.shown.addListener(_onAssistantVisibility);
+  }
+
+  void _onAssistantVisibility() {
+    _backHome();
+    _initialSyncDone = false;
+    unawaited(_onProfileChanged());
+    unawaited(_applyAssistantExtras());
+    if (_assistant) unawaited(PushService.instance.init());
+  }
+
+  void _backHome() => _navigatorKey.currentState?.popUntil((route) => route.isFirst);
+
+  /// What lives outside the app's screens: the ongoing notification and the floating bubble.
+  Future<void> _applyAssistantExtras() async {
+    if (!Platform.isAndroid) return;
+    try {
+      if (_assistant) {
+        await _postVoiceNotification();
+      } else {
+        await VoiceNotificationChannel.cancel();
+        if (await BubbleChannel.isEnabled()) await BubbleChannel.setEnabled(false);
+      }
+    } catch (_) {
+      // Best-effort: neither is worth failing a start over.
+    }
   }
 
   // Whatever screen is up, say why nothing answers and how to fix it.
@@ -209,6 +245,7 @@ class _YggdrasilAppState extends State<YggdrasilApp> {
   // Tapping a gateway push (reminder, pending action) opens the assistant chat.
   void _initPush() {
     _pushOpenSub = PushService.instance.openAssistantRequests.listen((_) async {
+      if (!_assistant) return _backHome();
       // On a cold start the navigator may not be mounted yet.
       for (var i = 0; i < 20 && _navigatorKey.currentContext == null; i++) {
         await Future<void>.delayed(const Duration(milliseconds: 250));
@@ -224,11 +261,12 @@ class _YggdrasilAppState extends State<YggdrasilApp> {
         onOpenSession: _clearPending,
       ));
     });
-    unawaited(PushService.instance.init());
+    if (_assistant) unawaited(PushService.instance.init());
   }
 
   @override
   void dispose() {
+    AssistantVisibility.shown.removeListener(_onAssistantVisibility);
     _voiceLinkSub?.cancel();
     _pushOpenSub?.cancel();
     // Without this the client outlives the widget: it keeps reconnecting with
@@ -258,6 +296,8 @@ class _YggdrasilAppState extends State<YggdrasilApp> {
   // GoogleConnectorScreen, untouched by this).
   void _handleDeepLink(Uri uri) {
     if (uri.scheme != 'yggdrasil') return;
+    // An old mic widget, the bubble or the projects widget: with the assistant hidden, home is it.
+    if (!_assistant && const {'voice', 'assistant', 'projects'}.contains(uri.host)) return _backHome();
     if (uri.host == 'voice' && uri.path == '/listen') {
       VoiceTriggerBus.fire();
     } else if (uri.host == 'projects') {
@@ -302,6 +342,13 @@ class _YggdrasilAppState extends State<YggdrasilApp> {
   // YggdrasilClient.call() has no timeout on a dead/wrong channel, so a
   // wasted connect for a client nothing uses is worse than skipping it.
   Future<void> _applyProfile(ConnectionProfile? profile) async {
+    // Hidden, the chat connects to nothing: no events, no phone tools, no push registration.
+    if (!_assistant) {
+      _client.disconnect();
+      _connectedProfile = null;
+      _initialSyncDone = false;
+      return;
+    }
     if (_initialSyncDone && _sameConnection(profile, _connectedProfile)) return;
     _initialSyncDone = true;
     _client.disconnect();
@@ -363,6 +410,7 @@ class _YggdrasilAppState extends State<YggdrasilApp> {
   }
 
   Future<void> _onProfileChanged() async {
+    _homeReload.value++;
     final future = _syncToActiveProfile();
     // Block body on purpose: an arrow would return the Future from the
     // setState callback, which asserts in debug builds.
@@ -418,15 +466,27 @@ class _YggdrasilAppState extends State<YggdrasilApp> {
               .copyWith(statusBarColor: Colors.transparent),
           child: YggSystemInsets(child: child ?? const SizedBox.shrink()),
         ),
-        home: AssistantHomeScreen(
-          client: _client,
-          events: _eventsController.stream,
-          connected: _connectFuture,
-          status: _status,
-          slashCommands: _slashCommands,
-          onProfileChanged: _onProfileChanged,
-          pendingSessions: _pendingSessions,
-          onOpenSession: _clearPending,
+        home: ValueListenableBuilder<bool>(
+          valueListenable: AssistantVisibility.shown,
+          builder: (context, assistant, _) => assistant
+              ? AssistantHomeScreen(
+                  client: _client,
+                  events: _eventsController.stream,
+                  connected: _connectFuture,
+                  status: _status,
+                  slashCommands: _slashCommands,
+                  onProfileChanged: _onProfileChanged,
+                  pendingSessions: _pendingSessions,
+                  onOpenSession: _clearPending,
+                )
+              : ProjectsScreen(
+                  home: true,
+                  reload: _homeReload,
+                  onSettings: () => Navigator.push(
+                    context,
+                    MaterialPageRoute(builder: (_) => SettingsScreen(client: _client, onProfileChanged: _onProfileChanged)),
+                  ),
+                ),
         ),
       ),
       ),

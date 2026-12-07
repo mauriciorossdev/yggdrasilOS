@@ -140,6 +140,10 @@ class MainActivity : FlutterActivity() {
                         call.argument("channelDescription"),
                         result,
                     )
+                    "cancel" -> {
+                        NotificationManagerCompat.from(this).cancel(voiceNotificationId)
+                        result.success(true)
+                    }
                     else -> result.notImplemented()
                 }
             }

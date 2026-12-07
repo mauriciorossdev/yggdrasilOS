@@ -22,6 +22,9 @@ import '../pi/pi_settings_screen.dart';
 import '../local_projects/local_companion_settings_screen.dart';
 import '../standalone/persona.dart';
 import '../voice/tts_settings.dart';
+import '../services/assistant_visibility.dart';
+import '../workflows_local/local_workflow_store.dart';
+import 'app_version_caption.dart';
 import 'capabilities_screen.dart';
 import 'personas_screen.dart';
 import 'voice_settings_screen.dart';
@@ -50,6 +53,7 @@ class SettingsScreen extends StatefulWidget {
 }
 
 class _SettingsScreenState extends State<SettingsScreen> {
+  bool _hasAutomations = false;
   ConnectionProfile? _activeProfile;
   String? _userName;
   String _personaName = '';
@@ -74,9 +78,11 @@ class _SettingsScreenState extends State<SettingsScreen> {
     final persona = await PersonaStore.resolve(null);
     final tts = await TtsSettingsStore.load();
     final hub = await HubStore.saved();
+    final automations = await LocalWorkflowStore.loadAll();
     if (!mounted) return;
     setState(() {
       _hub = hub;
+      _hasAutomations = automations.isNotEmpty;
       _voiceLabel = _voiceEngineLabel(tts);
       _activeProfile = profile;
       _userName = name;
@@ -193,6 +199,13 @@ class _SettingsScreenState extends State<SettingsScreen> {
     await _load();
   }
 
+  Future<void> _openComputers() async {
+    await ConnectFlow.open(context, forProjects: true);
+    if (!mounted) return;
+    await _load();
+    await _loadProjectsUses();
+  }
+
   Future<void> _connectComputer() async {
     // ConnectFlow re-syncs main.dart's live connection itself.
     await ConnectFlow.open(context);
@@ -207,6 +220,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final assistant = AssistantVisibility.shown.value;
     if (_loading) return Scaffold(body: Center(child: CircularProgressIndicator(color: YggColors.accent)));
     final profile = _activeProfile;
     return Scaffold(
@@ -227,11 +241,12 @@ class _SettingsScreenState extends State<SettingsScreen> {
           YggSectionLabel(AppStrings.t('settings.personalization')),
           YggListGroup(
             children: [
-              YggListRow(
-                title: AppStrings.t('settings.yourName'),
-                value: (_userName?.isNotEmpty ?? false) ? _userName! : AppStrings.t('settings.addYourName'),
-                onTap: _editUserName,
-              ),
+              if (assistant)
+                YggListRow(
+                  title: AppStrings.t('settings.yourName'),
+                  value: (_userName?.isNotEmpty ?? false) ? _userName! : AppStrings.t('settings.addYourName'),
+                  onTap: _editUserName,
+                ),
               YggListRow(
                 title: AppStrings.t('settings.language'),
                 value: AppStrings.current == 'en' ? 'English' : 'Español',
@@ -245,63 +260,75 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   if (mounted) setState(() {});
                 },
               ),
-              YggListRow(
-                title: AppStrings.t('settings.personalityTitle'),
-                value: _personaName,
-                onTap: () async {
-                  await Navigator.push(context, MaterialPageRoute(builder: (_) => const PersonasScreen()));
-                  await _loadPersonaName();
-                },
-              ),
-              YggListRow(
-                title: AppStrings.t('voice.settings.title'),
-                value: _voiceLabel,
-                onTap: () async {
-                  await Navigator.push(context, MaterialPageRoute(builder: (_) => const VoiceSettingsScreen()));
-                  await _loadVoiceLabel();
-                },
-              ),
+              if (assistant)
+                YggListRow(
+                  title: AppStrings.t('settings.personalityTitle'),
+                  value: _personaName,
+                  onTap: () async {
+                    await Navigator.push(context, MaterialPageRoute(builder: (_) => const PersonasScreen()));
+                    await _loadPersonaName();
+                  },
+                ),
+              if (assistant)
+                YggListRow(
+                  title: AppStrings.t('voice.settings.title'),
+                  value: _voiceLabel,
+                  onTap: () async {
+                    await Navigator.push(context, MaterialPageRoute(builder: (_) => const VoiceSettingsScreen()));
+                    await _loadVoiceLabel();
+                  },
+                ),
             ],
           ),
           const SizedBox(height: 22),
-          YggSectionLabel(AppStrings.t('profiles.title')),
-          YggListGroup(
-            children: [
-              if (profile != null)
-                YggListRow(
-                  leading: Icon(profileIcon(profile, _hub)),
-                  title: profile.name.isNotEmpty ? profile.name : AppStrings.t('profiles.unnamed'),
-                  subtitle: AppStrings.t('settings.connectionInUse'),
-                  onTap: _openProfiles,
-                )
-              else ...[
-                YggListRow(
-                  leading: const Icon(Icons.qr_code_scanner),
-                  title: AppStrings.t('connect.cta'),
-                  subtitle: AppStrings.t('connect.ctaSubtitle'),
-                  accent: true,
-                  onTap: _connectComputer,
-                ),
-                YggListRow(
-                  leading: const Icon(Icons.edit_outlined),
-                  title: AppStrings.t('connect.manual'),
-                  onTap: _addConnection,
-                ),
-                YggListRow(
-                  leading: const Icon(Icons.list),
-                  title: AppStrings.t('settings.connectionsAll'),
-                  onTap: _openProfiles,
-                ),
+          if (!assistant) ...[
+            YggSectionLabel(AppStrings.t('hub.myComputers')),
+            YggListGroup(
+              children: [
+                YggListRow(leading: const Icon(Icons.computer), title: AppStrings.t('hub.myComputers'), onTap: _openComputers),
+                YggListRow(leading: const Icon(Icons.list), title: AppStrings.t('settings.connectionsAll'), onTap: _openProfiles),
               ],
-              if (profile != null)
-                YggListRow(
-                  leading: const Icon(Icons.qr_code_scanner),
-                  title: AppStrings.t('connect.another'),
-                  onTap: _connectComputer,
-                ),
-            ],
-          ),
-          if (!_isDirectMode) ...[
+            ),
+          ],
+          if (assistant) YggSectionLabel(AppStrings.t('profiles.title')),
+          if (assistant)
+            YggListGroup(
+              children: [
+                if (profile != null)
+                  YggListRow(
+                    leading: Icon(profileIcon(profile, _hub)),
+                    title: profile.name.isNotEmpty ? profile.name : AppStrings.t('profiles.unnamed'),
+                    subtitle: AppStrings.t('settings.connectionInUse'),
+                    onTap: _openProfiles,
+                  )
+                else ...[
+                  YggListRow(
+                    leading: const Icon(Icons.qr_code_scanner),
+                    title: AppStrings.t('connect.cta'),
+                    subtitle: AppStrings.t('connect.ctaSubtitle'),
+                    accent: true,
+                    onTap: _connectComputer,
+                  ),
+                  YggListRow(
+                    leading: const Icon(Icons.edit_outlined),
+                    title: AppStrings.t('connect.manual'),
+                    onTap: _addConnection,
+                  ),
+                  YggListRow(
+                    leading: const Icon(Icons.list),
+                    title: AppStrings.t('settings.connectionsAll'),
+                    onTap: _openProfiles,
+                  ),
+                ],
+                if (profile != null)
+                  YggListRow(
+                    leading: const Icon(Icons.qr_code_scanner),
+                    title: AppStrings.t('connect.another'),
+                    onTap: _connectComputer,
+                  ),
+              ],
+            ),
+          if (assistant && !_isDirectMode) ...[
             const SizedBox(height: 22),
             YggSectionLabel(AppStrings.t('settings.agentSection')),
             YggListGroup(
@@ -326,25 +353,27 @@ class _SettingsScreenState extends State<SettingsScreen> {
               ],
             ),
           ],
-          const SizedBox(height: 22),
+          if (assistant || _hasAutomations) const SizedBox(height: 22),
           // Always visible (not gated by !_isDirectMode) — the phone_* tools run in
           // gateway and standalone mode alike, capabilities-settings-ux.md §1.
-          YggListGroup(
-            children: [
-              YggListRow(
-                title: AppStrings.t('settings.capabilitiesRow'),
-                value: AppStrings.tp('settings.capabilitiesSubtitle', {
-                  'enabled': '$_enabledCapabilitiesCount',
-                  'total': '${phoneDeviceToolSpecs.length}',
-                }),
-                onTap: _openCapabilities,
-              ),
-              YggListRow(
-                title: AppStrings.t('settings.automations'),
-                onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const AutomationsScreen())),
-              ),
-            ],
-          ),
+          // Hidden with the assistant, except while saved automations need both to be managed.
+          if (assistant || _hasAutomations)
+            YggListGroup(
+              children: [
+                YggListRow(
+                  title: AppStrings.t('settings.capabilitiesRow'),
+                  value: AppStrings.tp('settings.capabilitiesSubtitle', {
+                    'enabled': '$_enabledCapabilitiesCount',
+                    'total': '${phoneDeviceToolSpecs.length}',
+                  }),
+                  onTap: _openCapabilities,
+                ),
+                YggListRow(
+                  title: AppStrings.t('settings.automations'),
+                  onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const AutomationsScreen())),
+                ),
+              ],
+            ),
           const SizedBox(height: 22),
           // Also always visible — independent of the active chat ConnectionProfile:
           // these power "manage the computer" features (Proyectos) and Proyectos
@@ -359,16 +388,32 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   await _loadProjectsUses();
                 },
               ),
+              if (AssistantVisibility.showLocalAndHost)
+                YggListRow(
+                  title: AppStrings.t('settings.host'),
+                  onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const PiSettingsScreen())),
+                ),
+              if (AssistantVisibility.showLocalAndHost)
+                YggListRow(
+                  title: AppStrings.t('settings.localCompanion'),
+                  onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const LocalCompanionSettingsScreen())),
+                ),
+            ],
+          ),
+          const SizedBox(height: 22),
+          YggListGroup(
+            children: [
               YggListRow(
-                title: AppStrings.t('settings.host'),
-                onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const PiSettingsScreen())),
-              ),
-              YggListRow(
-                title: AppStrings.t('settings.localCompanion'),
-                onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const LocalCompanionSettingsScreen())),
+                title: AppStrings.t('settings.showAssistant'),
+                subtitle: AppStrings.t('settings.showAssistantHint'),
+                trailing: Switch(value: assistant, onChanged: AssistantVisibility.set),
+                chevron: false,
+                onTap: () => AssistantVisibility.set(!assistant),
               ),
             ],
           ),
+          const SizedBox(height: 16),
+          const Center(child: AppVersionCaption()),
         ],
       ),
     );

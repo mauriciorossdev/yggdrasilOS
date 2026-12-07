@@ -1,3 +1,4 @@
+import 'assistant_visibility.dart';
 import '../hub/device_key.dart';
 import 'dart:async';
 import 'dart:convert';
@@ -125,6 +126,10 @@ class YggdrasilClient {
       _deviceRegistered.future.timeout(timeout, onTimeout: () {});
 
   YggdrasilClient({required this.baseUrl, required this.apiKey});
+
+  /// Nothing while the assistant is hidden: its permissions screen is hidden with it.
+  static Future<List<Map<String, dynamic>>> _offeredDeviceTools() async =>
+      AssistantVisibility.shown.value ? await enabledDeviceToolSpecs() : <Map<String, dynamic>>[];
 
   // Set once the socket closes (see connectToMirror's onDone) — lets a
   // long-lived owner (PiChatScreen) notice and reconnect instead of polling
@@ -439,7 +444,7 @@ class YggdrasilClient {
 
     if (_deviceRegistered.isCompleted) _deviceRegistered = Completer<void>();
     final registered = _deviceRegistered;
-    enabledDeviceToolSpecs()
+    _offeredDeviceTools()
         .then((tools) async {
           final deviceId = await getOrCreateDeviceId();
           return call("device.tools.register", {"deviceId": deviceId, "tools": tools});
@@ -553,7 +558,7 @@ class YggdrasilClient {
   /// phone-gateway-connectivity-design.md §3.1).
   Future<void> refreshRegisteredTools() async {
     final deviceId = await getOrCreateDeviceId();
-    await call("device.tools.register", {"deviceId": deviceId, "tools": await enabledDeviceToolSpecs()});
+    await call("device.tools.register", {"deviceId": deviceId, "tools": await _offeredDeviceTools()});
   }
 
   Future<void> _handleDeviceToolInvoke(Map<String, dynamic> payload) async {

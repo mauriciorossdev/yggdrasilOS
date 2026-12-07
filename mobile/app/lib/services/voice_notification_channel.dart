@@ -8,6 +8,11 @@ import 'package:flutter/services.dart';
 class VoiceNotificationChannel {
   static const MethodChannel _channel = MethodChannel('com.yggdrasil.app/voice_notification');
 
+  /// Takes down the one left up, if any.
+  static Future<void> cancel() async {
+    await _channel.invokeMethod<bool>('cancel');
+  }
+
   /// Returns false (never throws) when POST_NOTIFICATIONS isn't granted
   /// (Android 13+/API 33+) — not fatal, the app just has no
   /// notification-based shortcut until the user grants it from Settings.

@@ -1,0 +1,168 @@
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:app/chat/projects_screen.dart';
+import 'package:app/chat/settings_screen.dart';
+import 'package:app/gateway/gateway_settings.dart';
+import 'package:app/hub/hub_link.dart';
+import 'package:app/l10n/app_strings.dart';
+import 'package:app/profiles/connection_profile.dart';
+import 'package:app/profiles/profile_store.dart';
+import 'package:app/services/assistant_visibility.dart';
+import 'package:app/services/yggdrasil_client.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+void main() {
+  setUp(() {
+    SharedPreferences.setMockInitialValues({});
+    AssistantVisibility.shown.value = false;
+  });
+
+  testWidgets('the home lists the projects of the saved connection', (
+    tester,
+  ) async {
+    late HttpServer server;
+    await tester.runAsync(() async {
+      server = await HttpServer.bind('127.0.0.1', 0);
+      server.listen((request) async {
+        final socket = await WebSocketTransformer.upgrade(request);
+        socket.listen((data) {
+          final msg = jsonDecode(data as String) as Map;
+          final result = msg['method'] == 'projects.list'
+              ? {
+                  'projects': [
+                    {
+                      'id': 'p1',
+                      'name': 'harness',
+                      'path': '/tmp/harness',
+                      'lastOpenedAt': 1,
+                      'isOpen': true,
+                    },
+                  ],
+                }
+              : {'ok': true};
+          socket.add(jsonEncode({'id': msg['id'], 'result': result}));
+        });
+      });
+      await ProfileStore.upsert(
+        ConnectionProfile(
+          id: 'mine',
+          name: 'Mac',
+          type: ConnectionProfileType.gateway,
+          baseUrl: 'http://127.0.0.1:${server.port}',
+          apiKey: 'k',
+        ),
+      );
+      await GatewaySettingsStore.use('mine');
+    });
+
+    await tester.pumpWidget(
+      const MaterialApp(home: ProjectsScreen(home: true)),
+    );
+    for (var i = 0; i < 50 && find.text('harness').evaluate().isEmpty; i++) {
+      await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 20)),
+      );
+      await tester.pump();
+    }
+
+    expect(find.text('harness'), findsOneWidget);
+    expect(find.text(AppStrings.t('home.connectFirst')), findsNothing);
+    await tester.pumpWidget(const SizedBox()); // drops the connection
+    await tester.runAsync(() => server.close(force: true));
+    await tester.pump(
+      const Duration(seconds: 10),
+    ); // the connection's own timers
+  });
+
+  Future<void> settle(WidgetTester tester, Finder wanted) async {
+    for (var i = 0; i < 100 && wanted.evaluate().isEmpty; i++) {
+      await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 20)),
+      );
+      await tester.pump();
+    }
+  }
+
+  testWidgets('a link that does not answer says so, with a way out', (
+    tester,
+  ) async {
+    await tester.runAsync(
+      () =>
+          HubStore.save(const HubLink('http://127.0.0.1:1', 'k', local: true)),
+    );
+    await tester.pumpWidget(
+      const MaterialApp(home: ProjectsScreen(home: true)),
+    );
+    await settle(tester, find.text(AppStrings.t('hub.unreachable')));
+
+    expect(find.text(AppStrings.t('hub.unreachable')), findsOneWidget);
+    expect(find.text(AppStrings.t('common.retry')), findsOneWidget);
+    expect(find.textContaining('Exception'), findsNothing);
+    await tester.pumpWidget(const SizedBox());
+    await tester.pump(const Duration(seconds: 10));
+  });
+
+  testWidgets(
+    'an address typed before Proyectos was ever turned on is used, not asked for again',
+    (tester) async {
+      await tester.runAsync(
+        () => ProfileStore.upsert(
+          ConnectionProfile(
+            id: 'typed',
+            name: 'Mac',
+            type: ConnectionProfileType.gateway,
+            baseUrl: 'http://127.0.0.1:1',
+            apiKey: 'k',
+          ),
+        ),
+      );
+      await tester.pumpWidget(
+        const MaterialApp(home: ProjectsScreen(home: true)),
+      );
+      for (var i = 0; i < 20; i++) {
+        await tester.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 20)),
+        );
+        await tester.pump();
+      }
+
+      expect(find.text(AppStrings.t('home.connectFirst')), findsNothing);
+      final settings = await tester.runAsync(GatewaySettingsStore.load);
+      expect(settings!.isReady, isTrue);
+      await tester.pumpWidget(const SizedBox());
+      await tester.pump(const Duration(seconds: 10));
+    },
+  );
+
+  testWidgets(
+    'settings keeps the assistant, Host and phone projects off the screen',
+    (tester) async {
+      tester.view.physicalSize = const Size(1200, 4000);
+      addTearDown(tester.view.reset);
+      await tester.pumpWidget(
+        MaterialApp(
+          home: SettingsScreen(
+            client: YggdrasilClient(baseUrl: 'http://127.0.0.1:1', apiKey: ''),
+            onProfileChanged: () async {},
+          ),
+        ),
+      );
+      await tester.pump();
+
+      expect(find.text(AppStrings.t('settings.showAssistant')), findsOneWidget);
+      expect(find.text(AppStrings.t('settings.language')), findsOneWidget);
+      for (final key in [
+        'settings.personalityTitle',
+        'voice.settings.title',
+        'settings.capabilitiesRow',
+        'settings.host',
+        'settings.localCompanion',
+      ]) {
+        expect(find.text(AppStrings.t(key)), findsNothing, reason: key);
+      }
+    },
+  );
+}

@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 
+import '../gateway/gateway_settings.dart';
 import '../l10n/app_strings.dart';
+import '../profiles/connection_profile.dart';
 import '../profiles/profile_editor_screen.dart';
 import '../profiles/profile_store.dart';
 import 'desktop_discovery.dart';
@@ -115,12 +117,13 @@ class _DesktopsScreenState extends State<DesktopsScreen> {
     if (!mounted) return;
     final saved = await Navigator.push<bool>(context, MaterialPageRoute(builder: (_) => const ProfileEditorScreen()));
     if (saved != true) return;
-    if (!hadActive) {
-      final profiles = await ProfileStore.list();
-      if (profiles.isNotEmpty) {
-        profiles.sort((a, b) => b.createdAt.compareTo(a.createdAt));
-        await ProfileStore.setActiveId(profiles.first.id);
-      }
+    final profiles = await ProfileStore.list();
+    profiles.sort((a, b) => b.createdAt.compareTo(a.createdAt));
+    if (profiles.isNotEmpty) {
+      final added = profiles.first;
+      if (!hadActive) await ProfileStore.setActiveId(added.id);
+      // Typed to manage that computer: Proyectos uses it, as when a computer is picked from the list.
+      if (widget.forProjects && added.type == ConnectionProfileType.gateway) await GatewaySettingsStore.use(added.id);
     }
     if (mounted) Navigator.pop(context, true);
   }
