@@ -1,6 +1,6 @@
 {
   "name": "@yggdrasil/app-desktop",
-  "version": "0.1.30",
+  "version": "0.1.31",
   "description": "Desktop ADE (Electron, macOS/Windows/Linux): terminals running agent CLIs, worktrees, Agent Flow, workflows, Studio, Dashboard and chat.",
   "license": "MIT",
   "private": true,
@@ -89,7 +89,7 @@
     "typescript-language-server": "^6.0.3",
     "typescript-lsp": "npm:typescript@^5.9.3",
     "vscode-langservers-extracted": "^4.10.0",
-    "ws": "^8.22.0"
+    "ws": "^8.23.1"
   },
   "devDependencies": {
     "@electron/rebuild": "^4.2.1",

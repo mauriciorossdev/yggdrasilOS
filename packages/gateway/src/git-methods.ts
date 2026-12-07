@@ -17,6 +17,8 @@ export interface GitMethodsDeps {
   isTrustedDeviceConnection(workspaceRoot: string | undefined, connectionId: string | undefined): Promise<boolean>;
   /** Whether the connection authenticated with a device's own key (not a shared key or a declared id). */
   hasVerifiedDevice(connectionId: string | undefined): boolean;
+  /** Overrides LIST_STATUS_TIMEOUT_MS (tests). */
+  listStatusTimeoutMs?: number;
 }
 
 /**
@@ -34,6 +36,11 @@ type GitResult = { stdout: string; stderr: string; code: number };
 const MAX_BUFFER = 20 * 1024 * 1024;
 const LOCAL_TIMEOUT_MS = 60_000;
 const REMOTE_TIMEOUT_MS = 120_000;
+/**
+ * How long git.worktrees waits for one checkout's status. A folder the system won't let git read (macOS
+ * privacy, a dead network mount) otherwise holds the whole list; that one is reported as missing.
+ */
+const LIST_STATUS_TIMEOUT_MS = 15_000;
 const MAX_DIFF_CHARS = 2_000_000;
 
 const SCAN_MAX_DEPTH = 3;
@@ -599,6 +606,7 @@ export function registerGitMethods(deps: GitMethodsDeps): void {
         if (entry.bare || entry.prunable) return { ...info, missing: entry.prunable };
         const status = await execGitRaw(entry.path, ["status", "--porcelain=v2", "-z", "--untracked-files=all"], {
           readOnly: true,
+          timeoutMs: deps.listStatusTimeoutMs ?? LIST_STATUS_TIMEOUT_MS,
         });
         if (status.code !== 0) return { ...info, missing: true };
         info.changes = parseStatusV2(status.stdout).changes.length;
