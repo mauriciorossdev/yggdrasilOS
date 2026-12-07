@@ -24,6 +24,8 @@ import '../standalone/persona.dart';
 import '../voice/tts_settings.dart';
 import '../services/assistant_visibility.dart';
 import '../workflows_local/local_workflow_store.dart';
+import '../build_flavor.dart';
+import '../update/update_tile.dart';
 import 'app_version_caption.dart';
 import 'capabilities_screen.dart';
 import 'personas_screen.dart';
@@ -410,6 +412,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 chevron: false,
                 onTap: () => AssistantVisibility.set(!assistant),
               ),
+              if (!isPlayBuild) const Padding(padding: EdgeInsets.symmetric(horizontal: 16), child: UpdateTile()),
             ],
           ),
           const SizedBox(height: 16),
