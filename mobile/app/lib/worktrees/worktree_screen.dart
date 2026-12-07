@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../l10n/app_strings.dart';
+import '../projects/terminal_view_screen.dart';
 import '../services/yggdrasil_client.dart';
 import '../theme/ygg_theme.dart';
 import '../ui/ui.dart';
@@ -27,6 +28,7 @@ class WorktreeScreen extends StatefulWidget {
 class _WorktreeScreenState extends State<WorktreeScreen> {
   List<FileChange> _changes = const [];
   List<Commit> _commits = const [];
+  List<PaneInfo> _panes = const [];
   bool _loading = true;
   bool _busy = false;
   String? _error;
@@ -49,8 +51,14 @@ class _WorktreeScreenState extends State<WorktreeScreen> {
       final log = widget.worktree.main || base == null
           ? null
           : await widget.client.call('git.log', {'repo': widget.repo, 'ref': '$base..HEAD', 'limit': 100});
+      // Only the desktop app has terminals; without them the rest of the screen still works.
+      var panes = const <PaneInfo>[];
+      try {
+        panes = PaneInfo.runningIn(await widget.client.call('terminals.list', {}), widget.worktree.path);
+      } catch (_) {}
       if (!mounted) return;
       setState(() {
+        _panes = panes;
         _changes = FileChange.ofStatus(status);
         _commits = Commit.ofLog(log);
         _loading = false;
@@ -171,6 +179,81 @@ class _WorktreeScreenState extends State<WorktreeScreen> {
     );
   }
 
+  Future<void> _showTerminal(PaneInfo pane) async {
+    await Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (_) =>
+            TerminalViewScreen(client: widget.client, paneId: pane.id, title: pane.title, harnessCommand: pane.command),
+      ),
+    );
+    if (mounted) await _load(quiet: true);
+  }
+
+  /// Asks which agent, opens it in this worktree on the computer and shows it.
+  Future<void> _openTerminal() async {
+    final agent = await showDialog<String>(
+      context: context,
+      builder: (context) => SimpleDialog(
+        title: Text(AppStrings.t('worktrees.openTerminal')),
+        children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(24, 0, 24, 8),
+            child: Text(AppStrings.t('worktrees.terminalHint'), style: TextStyle(color: YggColors.textMuted)),
+          ),
+          SimpleDialogOption(
+            onPressed: () => Navigator.pop(context, 'claude'),
+            child: Text(AppStrings.t('worktrees.agentClaude')),
+          ),
+          SimpleDialogOption(
+            onPressed: () => Navigator.pop(context, 'shell'),
+            child: Text(AppStrings.t('worktrees.agentShell')),
+          ),
+        ],
+      ),
+    );
+    if (agent == null || _busy) return;
+    setState(() => _busy = true);
+    PaneInfo? pane;
+    String? failure;
+    try {
+      pane = PaneInfo.parse(await widget.client.call('terminals.create', {'repo': widget.repo, 'agent': agent}));
+    } catch (e) {
+      failure = failureMessage(e);
+    }
+    if (!mounted) return;
+    setState(() => _busy = false);
+    if (failure != null) {
+      showGitNotice(context, failure, failed: true);
+    } else {
+      await _showTerminal(pane!);
+    }
+  }
+
+  List<Widget> _terminals() => [
+    const SizedBox(height: 20),
+    YggSectionLabel(AppStrings.t('worktrees.terminals')),
+    if (_panes.isEmpty) _empty('worktrees.noTerminals'),
+    for (final p in _panes)
+      ListTile(
+        contentPadding: EdgeInsets.zero,
+        leading: Icon(Icons.terminal, color: p.working ? YggColors.working : YggColors.textMuted),
+        title: Text(p.title, style: TextStyle(color: YggColors.text, fontSize: 14)),
+        subtitle: p.command == null
+            ? null
+            : Text(p.command!, style: TextStyle(color: YggColors.textMuted, fontSize: 12)),
+        onTap: () => _showTerminal(p),
+      ),
+    Align(
+      alignment: Alignment.centerLeft,
+      child: TextButton.icon(
+        onPressed: _busy ? null : _openTerminal,
+        icon: const Icon(Icons.add, size: 18),
+        label: Text(AppStrings.t('worktrees.openTerminal')),
+      ),
+    ),
+  ];
+
   Widget _actions() => Padding(
     padding: const EdgeInsets.only(top: 8),
     child: Wrap(
@@ -243,6 +326,7 @@ class _WorktreeScreenState extends State<WorktreeScreen> {
                       ),
                     ),
                   _actions(),
+                  ..._terminals(),
                   if (!widget.worktree.main) ...[
                     const SizedBox(height: 20),
                     YggSectionLabel(AppStrings.t('worktrees.commits')),

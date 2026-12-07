@@ -167,6 +167,11 @@ export function registerVerifiedDevice(connectionId: string, deviceKeyId: string
   verifiedDeviceByConnectionId.set(connectionId, deviceKeyId);
 }
 
+/** Whether the connection authenticated with a device's own key, not a shared one. */
+export function hasVerifiedDevice(connectionId: string | undefined): boolean {
+  return connectionId !== undefined && verifiedDeviceByConnectionId.has(connectionId);
+}
+
 /** What names this connection's device in approvals and trust lists: its key's id when it has one. */
 export function trustIdentity(connectionId: string | undefined): string | undefined {
   if (!connectionId) return undefined;
@@ -973,7 +978,12 @@ function registerBuiltinMethods(): void {
   }));
 
   registerProjectMethods({ register: registerCoreMethod });
-  registerTerminalMethods({ register: registerCoreMethod });
+  registerTerminalMethods({
+    register: registerCoreMethod,
+    isLoopbackConnection,
+    isTrustedDeviceConnection,
+    hasVerifiedDevice,
+  });
   registerAgentMethods({ register: registerCoreMethod });
   registerPhoneMethods({
     getAssistantServices: () => assistantServices,
@@ -994,7 +1004,7 @@ function registerBuiltinMethods(): void {
     register: registerCoreMethod,
     isLoopbackConnection,
     isTrustedDeviceConnection,
-    hasVerifiedDevice: (connectionId) => connectionId !== undefined && verifiedDeviceByConnectionId.has(connectionId),
+    hasVerifiedDevice,
   });
 
   setDeviceToolProvider(buildDeviceToolDefinitions);

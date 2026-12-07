@@ -157,8 +157,9 @@ bool needsOwnKeyError(Object? error) {
 /// l10n key); anything else is the gateway's text without its `git.xxx:` prefix, cut short.
 ({String? key, String text}) gitFailure(Object? error) {
   final raw = (error is Map ? _str(error['message'] ?? error) : _str(error)).trim();
-  final text = raw.replaceFirst(RegExp(r'^git\.\w+:\s*'), '');
+  final text = raw.replaceFirst(RegExp(r'^(git|terminals)\.\w+:\s*'), '');
   final lower = text.toLowerCase();
+  if (lower.startsWith('unknown method')) return (key: 'worktrees.err.oldDesktop', text: text);
   if (lower.contains('does not appear to be a git repository') || lower.contains('no such remote')) {
     return (key: 'worktrees.err.noRemote', text: text);
   }
@@ -233,6 +234,31 @@ class PullRequestResult {
       m['compareUrl']?.toString(),
     );
   }
+}
+
+/// A terminal of the computer, from `terminals.list`.
+class PaneInfo {
+  final String id, title, cwd;
+  final String? command;
+  final bool working;
+  const PaneInfo({required this.id, required this.title, required this.cwd, this.command, this.working = false});
+
+  static PaneInfo parse(Object? v) {
+    final m = _map(v);
+    return PaneInfo(
+      id: _str(m['id']),
+      title: _str(m['title']),
+      cwd: _str(m['cwd']),
+      command: m['command']?.toString(),
+      working: m['working'] == true,
+    );
+  }
+
+  /// The terminals running in [path] itself.
+  static List<PaneInfo> runningIn(Object? res, String path) => [
+    for (final p in _list(_map(res)['panes']))
+      if (_posix(_str(_map(p)['cwd'])) == _posix(path)) PaneInfo.parse(p),
+  ];
 }
 
 String errorText(Object? error) => error is Map ? _str(error['message'] ?? error) : _str(error);

@@ -138,8 +138,10 @@ class _TerminalChatViewState extends State<TerminalChatView> {
       if (isClaude) {
         final res = await widget.client.call('terminals.transcript', {'id': widget.paneId});
         final available = res is Map && res['available'] == true;
-        if (available) {
-          final rawMessages = (res['messages'] as List?) ?? const [];
+        final rawMessages = available ? (res['messages'] as List?) ?? const [] : const [];
+        // Before the first message there is nothing to show as a chat, and Claude may be asking
+        // something on its screen (whether to trust the folder): show the terminal itself.
+        if (rawMessages.isNotEmpty) {
           transcript = rawMessages
               .whereType<Map>()
               .map((m) => TranscriptMessage.fromJson(m))
@@ -148,8 +150,8 @@ class _TerminalChatViewState extends State<TerminalChatView> {
       }
 
       // Either this isn't a claude pane, or terminals.transcript came back
-      // unavailable (discovery failed) — degrade to the same raw text every
-      // other pane shows, transparently, on this same tick.
+      // unavailable (discovery failed) or still empty — degrade to the same raw
+      // text every other pane shows, transparently, on this same tick.
       if (transcript == null) {
         final res = await widget.client.call('terminals.read', {
           'id': widget.paneId,

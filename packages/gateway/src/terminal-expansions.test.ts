@@ -26,7 +26,12 @@ describe("terminal expansions held by a connection", () => {
         return { ok: true } as Response;
       }),
     );
-    registerTerminalMethods({ register: (name, handler) => void handlers.set(name, handler) });
+    registerTerminalMethods({
+      register: (name, handler) => void handlers.set(name, handler),
+      isLoopbackConnection: () => false,
+      isTrustedDeviceConnection: async () => false,
+      hasVerifiedDevice: () => false,
+    });
   });
 
   afterEach(() => {
