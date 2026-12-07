@@ -165,4 +165,87 @@ void main() {
       }
     },
   );
+
+  testWidgets(
+    'a project open on the computer is listed once, and the search covers it',
+    (tester) async {
+      late HttpServer server;
+      await tester.runAsync(() async {
+        server = await HttpServer.bind('127.0.0.1', 0);
+        server.listen((request) async {
+          final socket = await WebSocketTransformer.upgrade(request);
+          socket.listen((data) {
+            final msg = jsonDecode(data as String) as Map;
+            final result = switch (msg['method']) {
+              'projects.list' => {
+                'projects': [
+                  {
+                    'id': 'p1',
+                    'name': 'harness',
+                    'path': '/tmp/harness',
+                    'lastOpenedAt': 2,
+                    'isOpen': true,
+                  },
+                  {
+                    'id': 'p2',
+                    'name': 'older',
+                    'path': '/tmp/older',
+                    'lastOpenedAt': 1,
+                    'isOpen': false,
+                  },
+                ],
+              },
+              'desktops.list' => {
+                'desktops': [
+                  {
+                    'desktopId': 'd1',
+                    'name': 'Mac',
+                    'online': true,
+                    'projects': [
+                      {'id': 'p1', 'name': 'harness', 'port': 5000},
+                    ],
+                  },
+                ],
+              },
+              _ => {'ok': true},
+            };
+            socket.add(jsonEncode({'id': msg['id'], 'result': result}));
+          });
+        });
+        final url = 'http://127.0.0.1:${server.port}';
+        await HubStore.save(HubLink(url, 'k', local: true));
+        await ProfileStore.upsert(
+          ConnectionProfile(
+            id: 'mine',
+            name: 'Mac',
+            type: ConnectionProfileType.gateway,
+            baseUrl: url,
+            apiKey: 'k',
+          ),
+        );
+        await GatewaySettingsStore.use('mine');
+      });
+
+      await tester.pumpWidget(
+        const MaterialApp(home: ProjectsScreen(home: true)),
+      );
+      for (var i = 0; i < 100 && find.text('older').evaluate().isEmpty; i++) {
+        await tester.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 20)),
+        );
+        await tester.pump();
+      }
+
+      expect(find.text('harness'), findsOneWidget);
+      expect(find.text('older'), findsOneWidget);
+      await tester.enterText(find.byType(TextField), 'old');
+      await tester.pump();
+      expect(find.text('harness'), findsNothing);
+      expect(find.text('older'), findsOneWidget);
+      expect(find.text(AppStrings.t('projects.noMatches')), findsNothing);
+      await tester.pumpWidget(const SizedBox());
+      await tester.runAsync(() => server.close(force: true));
+      await tester.pump(const Duration(seconds: 10));
+    },
+  );
 }

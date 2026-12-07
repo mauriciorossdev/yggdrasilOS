@@ -329,13 +329,13 @@ class _ProjectsScreenState extends State<ProjectsScreen> with WidgetsBindingObse
   }
 
   List<Widget> _desktopSection() {
-    if (_desktops.isEmpty) return const [];
+    if (!_desktops.any((d) => d.projects.any(_matchesHub))) return const [];
     return [
       YggSectionLabel(AppStrings.t('hub.onComputers')),
       YggListGroup(
         children: [
           for (final d in _desktops)
-            for (final p in d.projects)
+            for (final p in d.projects.where(_matchesHub))
               YggListRow(
                 leading: const Icon(Icons.computer),
                 title: p.name,
@@ -415,6 +415,8 @@ class _ProjectsScreenState extends State<ProjectsScreen> with WidgetsBindingObse
       ),
     );
   }
+
+  bool _matchesHub(HubProject p) => _query.isEmpty || p.name.toLowerCase().contains(_query.toLowerCase());
 
   bool _matches(ProjectRecord p) {
     if (_query.isEmpty) return true;
@@ -531,7 +533,10 @@ class _ProjectsScreenState extends State<ProjectsScreen> with WidgetsBindingObse
       return YggEmptyState(icon: Icons.folder_open_outlined, message: AppStrings.t('projects.empty'));
     }
 
-    final visible = _projects.where(_matches).toList();
+    // Open projects reach the phone twice, from the link and from the projects connection (same
+    // ids): shown once, from the link, which also works away from the computer's network.
+    final listed = {for (final d in _desktops) for (final p in d.projects) p.id};
+    final visible = _projects.where((p) => !listed.contains(p.id) && _matches(p)).toList();
     final open = visible.where((p) => p.isOpen).toList();
     final rest = visible.where((p) => !p.isOpen).toList();
     return RefreshIndicator(
@@ -568,7 +573,7 @@ class _ProjectsScreenState extends State<ProjectsScreen> with WidgetsBindingObse
               ],
             ),
           ],
-          if (visible.isEmpty && _projects.isNotEmpty)
+          if (_query.isNotEmpty && visible.isEmpty && !_desktops.any((d) => d.projects.any(_matchesHub)))
             Padding(
               padding: const EdgeInsets.only(top: 40),
               child: YggEmptyState(icon: Icons.search_off, message: AppStrings.t('projects.noMatches')),
