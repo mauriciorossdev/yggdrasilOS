@@ -46,6 +46,8 @@ function themeSnapshot() {
   return {
     colorScheme: "dark" as const,
     accent: root.getPropertyValue("--project-accent-color").trim() || "#4a9eff",
+    // Text to draw on top of `accent`.
+    accentFg: tokenColor("--project-accent-fg", "#ffffff"),
     border: root.getPropertyValue("--project-border-color").trim() || "transparent",
     // Resolved from the app's tokens (see ui/theme) so plugins follow the user's theme.
     bg: tokenColor("--ygg-bg", "#1a1918"),

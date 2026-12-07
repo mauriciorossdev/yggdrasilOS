@@ -619,7 +619,7 @@ body {
 }
 
 .panel-pin-btn.active {
-  color: var(--project-accent-color, var(--ygg-accent));
+  color: var(--project-accent-ink);
 }
 
 .file-content-panel-header {
@@ -3128,6 +3128,7 @@ body {
    also matching the attachment-remove/mention-pick buttons in this form. */
 .chat-input button[type="submit"] {
   background: var(--project-accent-color);
+  color: var(--project-accent-fg);
 }
 
 .chat-input button[type="submit"]:hover:not(:disabled) {
@@ -8247,8 +8248,8 @@ button.danger:hover:not(:disabled) {
 .repo-btn:hover:not(:disabled) { background: var(--ygg-border); border-color: var(--ygg-border-strong); color: var(--ygg-text); }
 .repo-btn:disabled { opacity: 0.5; cursor: default; }
 .repo-btn:focus-visible, .repo-icon-btn:focus-visible, .repo-tab:focus-visible, .repo-branch-main:focus-visible, .repo-change-main:focus-visible, .repo-commit-main:focus-visible, .repo-section-toggle:focus-visible { outline: 2px solid var(--ygg-accent); outline-offset: 1px; }
-.repo-btn.primary { background: var(--project-accent-color, var(--ygg-accent)); border-color: transparent; color: var(--ygg-text-strong, var(--ygg-bg)); font-weight: 600; }
-.repo-btn.primary:hover:not(:disabled) { filter: brightness(1.1); background: var(--project-accent-color, var(--ygg-accent)); }
+.repo-btn.primary { background: var(--project-accent-color); border-color: transparent; color: var(--project-accent-fg); font-weight: 600; }
+.repo-btn.primary:hover:not(:disabled) { filter: brightness(1.1); background: var(--project-accent-color); }
 .repo-btn.small { height: 22px; padding: 0 8px; font-size: 11px; border-radius: 5px; }
 .repo-btn.wide { width: 100%; }
 .repo-btn.tall { height: 34px; font-size: 13px; }
@@ -8323,7 +8324,7 @@ textarea.repo-input.mono { font-family: var(--ygg-font-mono); font-size: 12px; }
 .repo-tabs { display: flex; border-bottom: 1px solid var(--ygg-border); padding: 0 6px; }
 .repo-tab { display: inline-flex; align-items: center; gap: 7px; height: 42px; background: transparent; border: none; border-bottom: 2px solid transparent; color: var(--ygg-text-muted); padding: 0 14px; font-size: 13px; font-weight: 500; cursor: pointer; }
 .repo-tab:hover { color: var(--ygg-text); }
-.repo-tab.active { color: var(--ygg-text); border-bottom-color: var(--project-accent-color, var(--ygg-accent)); }
+.repo-tab.active { color: var(--ygg-text); border-bottom-color: var(--project-accent-ink); }
 .repo-center-body { flex: 1; min-height: 0; display: flex; flex-direction: column; overflow-y: auto; }
 .repo-changes { flex: 1; min-height: 0; display: flex; flex-direction: column; }
 .repo-changes-scroll { flex: 1; min-height: 0; overflow-y: auto; padding: 0 8px 8px; }
@@ -8362,7 +8363,7 @@ textarea.repo-input.mono { font-family: var(--ygg-font-mono); font-size: 12px; }
 .repo-avatar { width: 20px; height: 20px; border-radius: 50%; background: var(--ygg-surface); border: 1px solid var(--ygg-border-strong); display: inline-flex; align-items: center; justify-content: center; font-size: 9px; font-weight: 600; color: var(--ygg-text-2); flex-shrink: 0; }
 .repo-ref { font-size: 10px; font-weight: 500; flex-shrink: 0; background: var(--ygg-accent-soft); color: var(--ygg-accent-hover); border-radius: 10px; padding: 1px 7px; }
 .repo-ref.tag { background: var(--ygg-status-working-soft); color: var(--ygg-status-working); }
-.repo-ref.head { background: var(--project-accent-color, var(--ygg-accent)); color: var(--ygg-text-strong, var(--ygg-bg)); }
+.repo-ref.head { background: var(--project-accent-color); color: var(--project-accent-fg); }
 .repo-load-more { display: flex; justify-content: center; padding: 10px 0; }
 .repo-commit-detail { border-top: 1px solid var(--ygg-border); margin-top: 6px; padding: 12px 4px 4px; display: flex; flex-direction: column; gap: 8px; }
 .repo-commit-detail-head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; font-size: 12px; color: var(--ygg-text-muted); }
@@ -11851,7 +11852,7 @@ textarea.repo-input.mono { font-family: var(--ygg-font-mono); font-size: 12px; }
 .dash-empty h2 { margin: 0; font-size: 16px; }
 .dash-catalog { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; text-align: left; }
 .dash-catalog-item { width: 100%; display: flex; flex-direction: column; align-items: flex-start; gap: 2px; padding: 10px 12px; text-align: left; cursor: pointer; color: var(--ygg-text); background: var(--ygg-sidebar); border: 1px solid var(--ygg-border); border-radius: 8px; }
-.dash-catalog-item:hover, .dash-catalog-item:focus-visible { border-color: var(--project-accent-color); }
+.dash-catalog-item:hover, .dash-catalog-item:focus-visible { border-color: var(--project-accent-ink); }
 .dash-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); grid-auto-rows: 200px; grid-auto-flow: dense; gap: 14px; }
 .dash-card { display: flex; flex-direction: column; min-width: 0; overflow: hidden; background: var(--ygg-sidebar); border: 1px solid var(--ygg-border); border-radius: 10px; }
 .dash-card.dash-size-s { grid-column: span 1; }
@@ -11865,7 +11866,7 @@ textarea.repo-input.mono { font-family: var(--ygg-font-mono); font-size: 12px; }
 .dash-card-meta { font-size: 12px; white-space: nowrap; }
 .dash-card-edit { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; padding: 0 10px 6px; }
 .dash-card-problem { margin: 0; padding: 0 14px 6px; font-size: 12px; color: var(--ygg-danger); }
-.dash-link { padding: 0; border: 0; background: none; cursor: pointer; color: var(--project-accent-color); font: inherit; text-decoration: underline; }
+.dash-link { padding: 0; border: 0; background: none; cursor: pointer; color: var(--project-accent-ink); font: inherit; text-decoration: underline; }
 .dash-card-body { flex: 1; min-height: 0; display: flex; }
 .dash-card-body > * { flex: 1; }
 .dash-card-note { padding: 0 14px; }
@@ -11876,7 +11877,7 @@ textarea.repo-input.mono { font-family: var(--ygg-font-mono); font-size: 12px; }
 .dash-config { display: flex; flex-wrap: wrap; gap: 20px; align-items: flex-start; }
 .dash-config-form { flex: 1 1 300px; display: flex; flex-direction: column; gap: 10px; }
 .dash-config-preview { display: flex; flex-direction: column; gap: 6px; max-width: 100%; }
-.dash-preview-box { display: flex; max-width: 100%; overflow: hidden; background: var(--ygg-sidebar); border: 1px solid var(--project-accent-color); border-radius: 10px; }
+.dash-preview-box { display: flex; max-width: 100%; overflow: hidden; background: var(--ygg-sidebar); border: 1px solid var(--project-accent-ink); border-radius: 10px; }
 .dash-preview-box > * { flex: 1; }
 /* Heights are what the widget itself gets on the dashboard (200px/414px card minus its header) plus the 2px border.
    S uses the taller two-line header of a widget with network access, so a preview never promises more room. */
