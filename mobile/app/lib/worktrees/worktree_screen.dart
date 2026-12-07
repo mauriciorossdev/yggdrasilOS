@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 import '../l10n/app_strings.dart';
 import '../services/yggdrasil_client.dart';
@@ -6,6 +7,7 @@ import '../theme/ygg_theme.dart';
 import '../ui/ui.dart';
 import 'diff_screen.dart';
 import 'worktree_models.dart';
+import 'write_dialogs.dart';
 
 /// One worktree: what is not committed yet, and (for a linked worktree) the commits it has over the base.
 class WorktreeScreen extends StatefulWidget {
@@ -68,31 +70,15 @@ class _WorktreeScreenState extends State<WorktreeScreen> {
     setState(() => _busy = true);
     var ok = false;
     String? message = done;
-    var failed = false;
     try {
       await widget.client.call(method, {'repo': widget.repo, ...params}, timeout: const Duration(minutes: 3));
       ok = true;
     } catch (e) {
-      failed = true;
-      if (needsOwnKeyError(e)) {
-        message = AppStrings.t('worktrees.needsOwnKey');
-      } else {
-        final f = gitFailure(e);
-        message = f.key != null ? AppStrings.t(f.key!) : f.text;
-      }
+      message = failureMessage(e);
     }
     if (!mounted) return ok;
     setState(() => _busy = false);
-    if (message != null) {
-      // A failure carries what to do next, so it stays long enough to read; it can also be dismissed.
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(message),
-          duration: Duration(seconds: failed ? 15 : 4),
-          showCloseIcon: failed,
-        ),
-      );
-    }
+    if (message != null) showGitNotice(context, message, failed: !ok);
     await _load(quiet: true);
     return ok;
   }
@@ -114,19 +100,93 @@ class _WorktreeScreenState extends State<WorktreeScreen> {
   Future<void> _push() =>
       _run('git.push', {'branch': widget.worktree.branch}, done: AppStrings.t('worktrees.pushDone'));
 
+  /// Pushes the branch, then opens the pull request into the base and shows where it ended up.
+  Future<void> _pullRequest() async {
+    final branch = widget.worktree.branch!, base = widget.base!;
+    final subjects = [for (final c in _commits) c.subject];
+    final text = await showDialog<(String, String)>(
+      context: context,
+      builder: (_) => PullRequestDialog(
+        branch: branch,
+        base: base,
+        title: defaultPrTitle(branch, subjects),
+        body: defaultPrBody(subjects),
+      ),
+    );
+    if (text == null || _busy) return;
+    setState(() => _busy = true);
+    PullRequestResult? result;
+    String? failure;
+    try {
+      const limit = Duration(minutes: 3);
+      await widget.client.call('git.push', {'repo': widget.repo, 'branch': branch}, timeout: limit);
+      result = PullRequestResult.parse(
+        await widget.client.call('git.pullRequest', {
+          'repo': widget.repo,
+          'branch': branch,
+          'base': base,
+          'title': text.$1,
+          'body': text.$2,
+        }, timeout: limit),
+      );
+    } catch (e) {
+      failure = failureMessage(e);
+    }
+    if (!mounted) return;
+    setState(() => _busy = false);
+    if (failure != null) {
+      showGitNotice(context, failure, failed: true);
+    } else {
+      await _showPullRequest(result!);
+    }
+    if (mounted) await _load(quiet: true);
+  }
+
+  Future<void> _showPullRequest(PullRequestResult r) {
+    final link = r.url ?? r.compareUrl;
+    final key = r.created ? 'worktrees.prDone' : (r.reason == 'exists' ? 'worktrees.prExists' : 'worktrees.prNoGh');
+    return showDialog<void>(
+      context: context,
+      builder: (context) => AlertDialog(
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(AppStrings.t(key)),
+            if (link != null) ...[
+              const SizedBox(height: 8),
+              SelectableText(link, style: TextStyle(color: YggColors.textMuted, fontSize: 12)),
+            ],
+          ],
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(context), child: Text(AppStrings.t('worktrees.close'))),
+          if (link != null)
+            TextButton(
+              onPressed: () => launchUrl(Uri.parse(link), mode: LaunchMode.externalApplication),
+              child: Text(AppStrings.t('worktrees.prOpen')),
+            ),
+        ],
+      ),
+    );
+  }
+
   Widget _actions() => Padding(
     padding: const EdgeInsets.only(top: 8),
-    child: Row(
+    child: Wrap(
+      spacing: 12,
+      runSpacing: 8,
+      crossAxisAlignment: WrapCrossAlignment.center,
       children: [
         FilledButton(
           onPressed: _busy || !_changes.any((f) => f.staged) ? null : _commit,
           child: Text(AppStrings.t('worktrees.commit')),
         ),
-        const SizedBox(width: 12),
         if (widget.worktree.branch != null)
           OutlinedButton(onPressed: _busy ? null : _push, child: Text(AppStrings.t('worktrees.push'))),
+        if (!widget.worktree.main && widget.worktree.branch != null && widget.base != null && _commits.isNotEmpty)
+          OutlinedButton(onPressed: _busy ? null : _pullRequest, child: Text(AppStrings.t('worktrees.pr'))),
         if (_busy) ...[
-          const SizedBox(width: 16),
           SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2, color: YggColors.accent)),
         ],
       ],
@@ -212,6 +272,24 @@ class _WorktreeScreenState extends State<WorktreeScreen> {
   Widget _empty(String key) => Padding(
     padding: const EdgeInsets.symmetric(vertical: 8),
     child: Text(AppStrings.t(key), style: TextStyle(color: YggColors.textFaint)),
+  );
+}
+
+/// What to tell the user when a change to the repository failed.
+String failureMessage(Object? error) {
+  if (needsOwnKeyError(error)) return AppStrings.t('worktrees.needsOwnKey');
+  final f = gitFailure(error);
+  return f.key != null ? AppStrings.t(f.key!) : f.text;
+}
+
+/// A failure carries what to do next, so it stays long enough to read; it can also be dismissed.
+void showGitNotice(BuildContext context, String message, {required bool failed}) {
+  ScaffoldMessenger.of(context).showSnackBar(
+    SnackBar(
+      content: Text(message),
+      duration: Duration(seconds: failed ? 15 : 4),
+      showCloseIcon: failed,
+    ),
   );
 }
 

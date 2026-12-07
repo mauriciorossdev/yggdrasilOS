@@ -289,6 +289,102 @@ void main() {
     });
   });
 
+  group('new worktree and pull request', () {
+    Client client({Object? Function(Map<String, dynamic>)? onAdd, Object? Function(Map<String, dynamic>)? onPr}) {
+      final handlers = readHandlers();
+      handlers['git.branches'] = (_) => {
+        'branches': [
+          {'name': 'develop', 'remote': false},
+          {'name': 'main', 'remote': false},
+          {'name': 'origin/main', 'remote': true},
+        ],
+      };
+      handlers['git.worktreeAdd'] = onAdd ?? (p) => {'path': '/work/app/.yggdrasil/worktrees/${p['name']}'};
+      handlers['git.push'] = (_) => {'ok': true};
+      handlers['git.pullRequest'] = onPr ?? (_) => {'created': true, 'url': 'https://github.com/a/b/pull/7'};
+      return Client(handlers);
+    }
+
+    testWidgets('creates from the name and the base branch, which defaults to the main one', (tester) async {
+      final c = client();
+      await pump(tester, c);
+      await tester.tap(find.text(AppStrings.t('worktrees.new')));
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byType(TextField), 'Arregla el Login!');
+      await tester.pump();
+      expect(find.text('Rama: ygg/arregla-el-login'), findsOneWidget);
+      await tester.tap(find.text(AppStrings.t('worktrees.create')));
+      await tester.pumpAndSettle();
+      final add = c.sent.firstWhere((s) => s.$1 == 'git.worktreeAdd').$2;
+      expect(add, {'repo': '.', 'name': 'arregla-el-login', 'base': 'main'});
+    });
+
+    testWidgets('a name already taken says so, and cancelling creates nothing', (tester) async {
+      final c = client(onAdd: (_) => throw {'message': 'git.worktreeAdd: branch ygg/x already exists'});
+      await pump(tester, c);
+      await tester.tap(find.text(AppStrings.t('worktrees.new')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text(AppStrings.t('worktrees.cancel')));
+      await tester.pumpAndSettle();
+      expect(c.calls, isNot(contains('git.worktreeAdd')));
+      await tester.tap(find.text(AppStrings.t('worktrees.new')));
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byType(TextField), 'x');
+      await tester.pump();
+      await tester.tap(find.text(AppStrings.t('worktrees.create')));
+      await tester.pumpAndSettle();
+      expect(find.text(AppStrings.t('worktrees.err.exists')), findsOneWidget);
+    });
+
+    Future<void> openPr(WidgetTester tester, Client c) async {
+      await pump(tester, c);
+      await tester.tap(find.text('ygg/login'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.widgetWithText(OutlinedButton, AppStrings.t('worktrees.pr')));
+      await tester.pumpAndSettle();
+    }
+
+    testWidgets('a pull request pushes first, then asks with the proposed title, and shows the link', (tester) async {
+      final c = client();
+      await openPr(tester, c);
+      expect(find.text('ygg/login → main'), findsOneWidget);
+      expect(c.calls, isNot(contains('git.push'))); // nothing until confirmed
+      await tester.tap(find.text(AppStrings.t('worktrees.prCreate')));
+      await tester.pumpAndSettle();
+      expect(c.calls.indexOf('git.push'), lessThan(c.calls.indexOf('git.pullRequest')));
+      final pr = c.sent.firstWhere((s) => s.$1 == 'git.pullRequest').$2;
+      expect(pr['title'], 'add the login form');
+      expect(pr['body'], '- add the login form');
+      expect(pr['base'], 'main');
+      expect(c.sent.firstWhere((s) => s.$1 == 'git.push').$2.containsKey('force'), isFalse);
+      expect(find.text(AppStrings.t('worktrees.prDone')), findsOneWidget);
+      expect(find.text('https://github.com/a/b/pull/7'), findsOneWidget);
+    });
+
+    testWidgets('without gh it offers the compare page; without access it says whose account', (tester) async {
+      await openPr(
+        tester,
+        client(onPr: (_) => {'created': false, 'reason': 'gh-missing', 'compareUrl': 'https://x/compare'}),
+      );
+      await tester.tap(find.text(AppStrings.t('worktrees.prCreate')));
+      await tester.pumpAndSettle();
+      expect(find.text(AppStrings.t('worktrees.prNoGh')), findsOneWidget);
+      expect(find.text('https://x/compare'), findsOneWidget);
+      expect(
+        gitFailure({'message': 'git.pullRequest: GraphQL: Could not resolve to a Repository'}).key,
+        'worktrees.err.ghAccess',
+      );
+    });
+
+    test('names and titles follow the desktop rules', () {
+      expect(worktreeSlug('  Año nuevo: v2.. '), 'ano-nuevo-v2');
+      expect(worktreeSlug('***'), '');
+      expect(worktreeSlug('a' * 80).length, 48);
+      expect(defaultPrTitle('ygg/login-fix', ['one', 'two']), 'Login fix');
+      expect(defaultPrBody(['one', 'two']), '- one\n- two');
+    });
+  });
+
   testWidgets('a commit shows its files and its diff', (tester) async {
     final client = Client(readHandlers());
     await pump(tester, client);

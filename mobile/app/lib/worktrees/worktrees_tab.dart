@@ -8,6 +8,7 @@ import '../theme/ygg_theme.dart';
 import '../ui/ui.dart';
 import 'worktree_models.dart';
 import 'worktree_screen.dart';
+import 'write_dialogs.dart';
 
 /// The project's worktrees, repository by repository. Read only: nothing here changes the repository.
 /// Like Files and Terminals it talks to the project's own gateway, so the project must be open.
@@ -28,7 +29,7 @@ class _RepoWorktrees {
 class _WorktreesTabState extends State<WorktreesTab> {
   List<_RepoWorktrees> _repos = const [];
   String _root = '';
-  bool _loading = true, _untrusted = false, _asking = false;
+  bool _loading = true, _untrusted = false, _asking = false, _creating = false;
   String? _error, _trustNote;
 
   @override
@@ -67,6 +68,47 @@ class _WorktreesTabState extends State<WorktreesTab> {
         _loading = false;
       });
     }
+  }
+
+  /// Asks for a name and a base, creates the worktree and opens it.
+  Future<void> _newWorktree(_RepoWorktrees r) async {
+    final client = widget.client;
+    if (client == null || _creating) return;
+    setState(() => _creating = true);
+    try {
+      final branches = localBranches(await client.call('git.branches', {'repo': r.repo.path}));
+      if (!mounted || branches.isEmpty) return;
+      final asked = await showDialog<(String, String)>(
+        context: context,
+        builder: (_) => NewWorktreeDialog(branches: branches, base: r.worktrees.base ?? branches.first),
+      );
+      if (asked == null) return;
+      final made = await client.call('git.worktreeAdd', {'repo': r.repo.path, 'name': asked.$1, 'base': asked.$2});
+      await _load();
+      if (!mounted) return;
+      final path = made is Map ? made['path']?.toString() : null;
+      for (final now in _repos) {
+        for (final w in now.worktrees.items) {
+          if (w.path == path) await _open(now, w);
+        }
+      }
+    } catch (e) {
+      if (mounted) showGitNotice(context, failureMessage(e), failed: true);
+    } finally {
+      if (mounted) setState(() => _creating = false);
+    }
+  }
+
+  Future<void> _open(_RepoWorktrees r, Worktree w) async {
+    final repoParam = repoParamFor(w, r.repo, _root);
+    if (repoParam == null || w.missing) return;
+    await Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (_) => WorktreeScreen(client: widget.client!, worktree: w, repo: repoParam, base: r.worktrees.base),
+      ),
+    );
+    if (mounted) await _load();
   }
 
   /// The git methods never ask for permission, but listing files does: that request shows on the computer
@@ -115,6 +157,14 @@ class _WorktreesTabState extends State<WorktreesTab> {
           for (final r in _repos) ...[
             if (_repos.length > 1) YggSectionLabel(r.repo.name),
             for (final w in r.worktrees.items) Padding(padding: const EdgeInsets.only(bottom: 10), child: _row(r, w)),
+            Align(
+              alignment: Alignment.centerLeft,
+              child: TextButton.icon(
+                onPressed: _creating ? null : () => _newWorktree(r),
+                icon: const Icon(Icons.add, size: 18),
+                label: Text(AppStrings.t('worktrees.new')),
+              ),
+            ),
           ],
         ],
       ),
@@ -177,15 +227,7 @@ class _WorktreesTabState extends State<WorktreesTab> {
       if (!w.main && w.ahead > 0) AppStrings.tp('worktrees.ahead', {'n': '${w.ahead}'}),
     ];
     return YggCard(
-      onTap: !openable
-          ? null
-          : () => Navigator.push(
-              context,
-              MaterialPageRoute(
-                builder: (_) =>
-                    WorktreeScreen(client: widget.client!, worktree: w, repo: repoParam, base: r.worktrees.base),
-              ),
-            ).then((_) => _load()),
+      onTap: openable ? () => _open(r, w) : null,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [

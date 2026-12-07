@@ -174,8 +174,65 @@ bool needsOwnKeyError(Object? error) {
   if (lower.contains('nothing to commit') || lower.contains('nothing added to commit')) {
     return (key: 'worktrees.err.nothing', text: text);
   }
+  if (lower.contains('invalid worktree name')) return (key: 'worktrees.err.badName', text: text);
+  if (lower.contains('already exists') || lower.contains('already used')) {
+    return (key: 'worktrees.err.exists', text: text);
+  }
+  if (lower.contains('could not resolve to a repository') || lower.contains('gh auth login')) {
+    return (key: 'worktrees.err.ghAccess', text: text);
+  }
   final lines = text.split('\n').where((l) => l.trim().isNotEmpty).take(4).join('\n');
   return (key: null, text: lines.length > 280 ? '${lines.substring(0, 280)}…' : lines);
+}
+
+/// Free text as a worktree name, with the desktop's rules (packages/git-worktrees); "" when nothing usable is left.
+String worktreeSlug(String text) {
+  const accents = {'á': 'a', 'é': 'e', 'í': 'i', 'ó': 'o', 'ú': 'u', 'ü': 'u', 'ñ': 'n'};
+  var slug = text.toLowerCase().split('').map((c) => accents[c] ?? c).join();
+  slug = slug
+      .replaceAll(RegExp(r'[^a-z0-9._-]+'), '-')
+      .replaceAll(RegExp(r'\.{2,}'), '.')
+      .replaceAll(RegExp(r'^[^a-z0-9]+|[^a-z0-9]+$'), '');
+  if (slug.length > 48) slug = slug.substring(0, 48);
+  return slug.endsWith('.lock') ? slug.substring(0, slug.length - 5) : slug;
+}
+
+/// The local branches of `git.branches`.
+List<String> localBranches(Object? res) => [
+  for (final b in _list(_map(res)['branches']))
+    if (_map(b)['remote'] != true) _str(_map(b)['name']),
+];
+
+/// The same proposal as the desktop: a lone commit's subject, else the branch name made readable.
+String defaultPrTitle(String branch, List<String> subjects) {
+  if (subjects.length == 1) return subjects.first;
+  final words = branch
+      .replaceFirst(RegExp(r'^ygg/'), '')
+      .replaceFirst(RegExp(r'^worktree-'), '')
+      .replaceAll(RegExp(r'[-_]+'), ' ')
+      .trim();
+  return words.isEmpty ? branch : '${words[0].toUpperCase()}${words.substring(1)}';
+}
+
+String defaultPrBody(List<String> subjects) => subjects.map((s) => '- $s').join('\n');
+
+/// What `git.pullRequest` answered: a new request, the one already open, or why there is none (with the
+/// page to open one by hand, when the gateway could build it).
+class PullRequestResult {
+  final bool created;
+  final String reason;
+  final String? url, compareUrl;
+  const PullRequestResult(this.created, this.reason, this.url, this.compareUrl);
+
+  static PullRequestResult parse(Object? res) {
+    final m = _map(res);
+    return PullRequestResult(
+      m['created'] == true,
+      _str(m['reason']),
+      m['url']?.toString(),
+      m['compareUrl']?.toString(),
+    );
+  }
 }
 
 String errorText(Object? error) => error is Map ? _str(error['message'] ?? error) : _str(error);
