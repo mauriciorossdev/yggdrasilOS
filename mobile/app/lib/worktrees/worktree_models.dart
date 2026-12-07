@@ -94,7 +94,10 @@ class FileChange {
 
   /// Whether the index already holds this change (what a commit would take).
   final bool staged;
-  const FileChange(this.path, this.type, {this.origPath, this.staged = false});
+
+  /// A file git does not track yet: discarding it deletes it.
+  final bool untracked;
+  const FileChange(this.path, this.type, {this.origPath, this.staged = false, this.untracked = false});
 
   /// One entry of `git.status2`: index and worktree letters, "." for unchanged.
   factory FileChange.fromStatus(Object? v) {
@@ -107,7 +110,13 @@ class FileChange {
       _ => index == 'D' || tree == 'D' ? ChangeType.deleted : (index == 'A' ? ChangeType.added : ChangeType.modified),
     };
     final staged = kind != 'untracked' && kind != 'unmerged' && index.isNotEmpty && index != '.';
-    return FileChange(_str(m['path']), type, origPath: m['origPath']?.toString(), staged: staged);
+    return FileChange(
+      _str(m['path']),
+      type,
+      origPath: m['origPath']?.toString(),
+      staged: staged,
+      untracked: kind == 'untracked',
+    );
   }
 
   /// One entry of `git.show`: name-status letters.
@@ -160,6 +169,10 @@ bool needsOwnKeyError(Object? error) {
   final text = raw.replaceFirst(RegExp(r'^(git|terminals)\.\w+:\s*'), '');
   final lower = text.toLowerCase();
   if (lower.startsWith('unknown method')) return (key: 'worktrees.err.oldDesktop', text: text);
+  if (lower.contains('claude session')) return (key: 'worktrees.err.agentRunning', text: text);
+  if (lower.contains('worktree is locked')) return (key: 'worktrees.err.locked', text: text);
+  if (lower.contains('has uncommitted changes')) return (key: 'worktrees.err.dirty', text: text);
+  if (lower.contains('would be overwritten by merge')) return (key: 'worktrees.err.mergeOverwrite', text: text);
   if (lower.contains('does not appear to be a git repository') || lower.contains('no such remote')) {
     return (key: 'worktrees.err.noRemote', text: text);
   }
@@ -252,6 +265,15 @@ class PaneInfo {
       command: m['command']?.toString(),
       working: m['working'] == true,
     );
+  }
+
+  /// The terminals running in [path] or any folder inside it: what deleting the worktree would pull away.
+  static List<PaneInfo> runningUnder(Object? res, String path) {
+    final root = _posix(path);
+    return [
+      for (final p in _list(_map(res)['panes']))
+        if ('${_posix(_str(_map(p)['cwd']))}/'.startsWith('$root/')) PaneInfo.parse(p),
+    ];
   }
 
   /// The terminals running in [path] itself.

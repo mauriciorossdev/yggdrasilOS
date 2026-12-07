@@ -17,9 +17,19 @@ class WorktreeScreen extends StatefulWidget {
 
   /// What the git calls take as `repo` to read inside this worktree.
   final String repo;
+
+  /// The same for the main checkout, where merging and deleting a worktree happen.
+  final String mainRepo;
   final String? base;
 
-  const WorktreeScreen({super.key, required this.client, required this.worktree, required this.repo, this.base});
+  const WorktreeScreen({
+    super.key,
+    required this.client,
+    required this.worktree,
+    required this.repo,
+    required this.mainRepo,
+    this.base,
+  });
 
   @override
   State<WorktreeScreen> createState() => _WorktreeScreenState();
@@ -179,6 +189,203 @@ class _WorktreeScreenState extends State<WorktreeScreen> {
     );
   }
 
+  /// Runs [work] with the buttons off; a failure is shown and gives null.
+  Future<T?> _guarded<T>(Future<T> Function() work) async {
+    if (_busy) return null;
+    setState(() => _busy = true);
+    T? result;
+    String? failure;
+    try {
+      result = await work();
+    } catch (e) {
+      failure = failureMessage(e);
+    }
+    if (!mounted) return null;
+    setState(() => _busy = false);
+    if (failure != null) showGitNotice(context, failure, failed: true);
+    return result;
+  }
+
+  /// Puts [files] back to the last commit, after saying what is lost. New files are deleted.
+  Future<void> _discard(List<FileChange> files) async {
+    final yes = await confirmDanger(
+      context,
+      title: AppStrings.t('worktrees.discardTitle'),
+      lines: [
+        // A new file is deleted whether or not it was staged; so is a rename's new name.
+        for (final f in files.take(8))
+          f.type == ChangeType.added || f.type == ChangeType.renamed
+              ? '${f.path} (${AppStrings.t('worktrees.willDelete')})'
+              : f.path,
+        if (files.length > 8) '… +${files.length - 8}',
+        '',
+        AppStrings.t('worktrees.noUndo'),
+      ],
+      action: AppStrings.t('worktrees.discard'),
+    );
+    if (!yes) return;
+    final paths = {
+      for (final f in files) ...[f.path, ?f.origPath],
+    };
+    await _guarded(() async {
+      final repo = widget.repo;
+      // `git.discard` only goes back to the index, so staged changes leave it first.
+      final staged = [
+        for (final f in files)
+          if (f.staged) ...[f.path, ?f.origPath],
+      ];
+      if (staged.isNotEmpty) await widget.client.call('git.unstage', {'repo': repo, 'paths': staged});
+      final now = FileChange.ofStatus(
+        await widget.client.call('git.status2', {'repo': repo}),
+      ).where((f) => paths.contains(f.path));
+      final tracked = [
+        for (final f in now)
+          if (!f.untracked) f.path,
+      ];
+      final untracked = [
+        for (final f in now)
+          if (f.untracked) f.path,
+      ];
+      if (tracked.isEmpty && untracked.isEmpty) return;
+      await widget.client.call('git.discard', {'repo': repo, 'tracked': tracked, 'untracked': untracked});
+    });
+    if (mounted) await _load(quiet: true);
+  }
+
+  /// Merges this branch into the main checkout's. Conflicts are undone here; they are solved on the computer.
+  Future<void> _merge() async {
+    final branch = widget.worktree.branch!, mainRepo = widget.mainRepo;
+    // Asked again now: the main checkout may have moved since the list was read.
+    final state = await _guarded(() async {
+      final base = Worktrees.parse(await widget.client.call('git.worktrees', {'repo': mainRepo})).base;
+      final status = await widget.client.call('git.status2', {'repo': mainRepo});
+      return (
+        base: base,
+        // Untracked files are left alone by an abort; changes to tracked ones may not survive it.
+        changes: FileChange.ofStatus(status).where((f) => !f.untracked).length,
+        merging: status is Map && status['merging'] == true,
+      );
+    });
+    if (state == null || !mounted) return;
+    final base = state.base;
+    if (base == null || state.merging) {
+      showGitNotice(context, AppStrings.t('worktrees.mergeBlocked'), failed: true);
+      return;
+    }
+    if (state.changes > 0) {
+      showGitNotice(
+        context,
+        AppStrings.t('worktrees.mergeMainDirty').replaceAll('{n}', '${state.changes}'),
+        failed: true,
+      );
+      return;
+    }
+    final yes = await confirmDanger(
+      context,
+      title: AppStrings.t('worktrees.mergeTitle').replaceAll('{base}', base),
+      lines: [
+        '$branch → $base',
+        if (_changes.isNotEmpty) AppStrings.t('worktrees.mergeLeftOut').replaceAll('{n}', '${_changes.length}'),
+      ],
+      action: AppStrings.t('worktrees.merge'),
+    );
+    if (!yes) return;
+    final conflicts = await _guarded(() async {
+      const limit = Duration(minutes: 3);
+      final res = await widget.client.call('git.merge', {'repo': mainRepo, 'branch': branch}, timeout: limit);
+      if (res is! Map || res['conflicts'] != true) return false;
+      await widget.client.call('git.merge', {'repo': mainRepo, 'abort': true}, timeout: limit);
+      return true;
+    });
+    if (conflicts == null || !mounted) return;
+    showGitNotice(
+      context,
+      AppStrings.t(conflicts ? 'worktrees.mergeConflicts' : 'worktrees.mergeDone').replaceAll('{base}', base),
+      failed: conflicts,
+    );
+    await _load(quiet: true);
+  }
+
+  /// Deletes this worktree, and its branch if asked. Anything that would be lost needs a second yes.
+  Future<void> _delete() async {
+    final worktree = widget.worktree, branch = widget.worktree.branch, mainRepo = widget.mainRepo;
+    if (worktree.agentRunning) {
+      showGitNotice(context, AppStrings.t('worktrees.err.agentRunning'), failed: true);
+      return;
+    }
+    final state = await _guarded(() async {
+      // The gateway does not look at terminals, so the folder is not pulled from under one here.
+      final open = PaneInfo.runningUnder(await widget.client.call('terminals.list', {}), worktree.path);
+      final changes = FileChange.ofStatus(await widget.client.call('git.status2', {'repo': widget.repo})).length;
+      final base = widget.base;
+      final commits = base == null
+          ? 0
+          : Commit.ofLog(
+              await widget.client.call('git.log', {'repo': widget.repo, 'ref': '$base..HEAD', 'limit': 100}),
+            ).length;
+      return (open: open.length, changes: changes, commits: commits);
+    });
+    if (state == null || !mounted) return;
+    if (state.open > 0) {
+      showGitNotice(
+        context,
+        AppStrings.t('worktrees.deleteTerminals').replaceAll('{n}', '${state.open}'),
+        failed: true,
+      );
+      return;
+    }
+    final deleteBranch = await showDialog<bool>(
+      context: context,
+      builder: (_) => DeleteWorktreeDialog(branch: branch),
+    );
+    if (deleteBranch == null || !mounted) return;
+    final dirty = state.changes > 0;
+    // Commits outside the base survive as long as a branch holds them.
+    final unmerged = state.commits > 0;
+    final losesCommits = unmerged && (deleteBranch || branch == null);
+    if (dirty || losesCommits) {
+      final yes = await confirmDanger(
+        context,
+        title: AppStrings.t('worktrees.loseTitle'),
+        lines: [
+          if (dirty) AppStrings.t('worktrees.loseChanges').replaceAll('{n}', '${state.changes}'),
+          if (losesCommits) AppStrings.t('worktrees.loseCommits').replaceAll('{n}', '${state.commits}'),
+          '',
+          AppStrings.t('worktrees.noUndo'),
+        ],
+        action: AppStrings.t('worktrees.deleteAnyway'),
+      );
+      if (!yes || !mounted) return;
+    }
+    final branchProblem = await _guarded(() async {
+      const limit = Duration(minutes: 3);
+      final res = await widget.client.call('git.worktreeRemove', {
+        'repo': mainRepo,
+        'path': worktree.path,
+        'force': dirty,
+        'deleteBranch': deleteBranch && !unmerged,
+      }, timeout: limit);
+      // Removed from here on: what fails next is only the branch, and the screen has to close anyway.
+      if (!deleteBranch || branch == null) return '';
+      if (!unmerged) return res is Map ? (res['branchError']?.toString() ?? '') : '';
+      try {
+        await widget.client.call('git.branchDelete', {'repo': mainRepo, 'branch': branch, 'force': true});
+        return '';
+      } catch (e) {
+        return failureMessage(e);
+      }
+    });
+    if (branchProblem == null || !mounted) return;
+    showGitNotice(
+      context,
+      branchProblem.isEmpty
+          ? AppStrings.t('worktrees.deleteDone')
+          : '${AppStrings.t('worktrees.deleteBranchKept')} $branchProblem',
+      failed: branchProblem.isNotEmpty,
+    );
+    Navigator.pop(context);
+  }
+
   Future<void> _showTerminal(PaneInfo pane) async {
     await Navigator.push(
       context,
@@ -269,6 +476,8 @@ class _WorktreeScreenState extends State<WorktreeScreen> {
           OutlinedButton(onPressed: _busy ? null : _push, child: Text(AppStrings.t('worktrees.push'))),
         if (!widget.worktree.main && widget.worktree.branch != null && widget.base != null && _commits.isNotEmpty)
           OutlinedButton(onPressed: _busy ? null : _pullRequest, child: Text(AppStrings.t('worktrees.pr'))),
+        if (!widget.worktree.main && widget.worktree.branch != null && widget.base != null && _commits.isNotEmpty)
+          OutlinedButton(onPressed: _busy ? null : _merge, child: Text(AppStrings.t('worktrees.merge'))),
         if (_busy) ...[
           SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2, color: YggColors.accent)),
         ],
@@ -316,6 +525,20 @@ class _WorktreeScreenState extends State<WorktreeScreen> {
                       onTap: () => _openDiff(f),
                       onToggle: _busy || f.type == ChangeType.conflict ? null : () => _toggle(f),
                       checkable: true,
+                      onDiscard: _busy || f.type == ChangeType.conflict ? null : () => _discard([f]),
+                    ),
+                  if (_changes.any((f) => f.type != ChangeType.conflict))
+                    Align(
+                      alignment: Alignment.centerRight,
+                      child: TextButton(
+                        onPressed: _busy
+                            ? null
+                            : () => _discard([
+                                for (final f in _changes)
+                                  if (f.type != ChangeType.conflict) f,
+                              ]),
+                        child: Text(AppStrings.t('worktrees.discardAll')),
+                      ),
                     ),
                   if (_changes.isNotEmpty)
                     Padding(
@@ -346,6 +569,16 @@ class _WorktreeScreenState extends State<WorktreeScreen> {
                           ),
                         ),
                       ),
+                    const SizedBox(height: 24),
+                    Align(
+                      alignment: Alignment.centerLeft,
+                      child: TextButton.icon(
+                        onPressed: _busy ? null : _delete,
+                        icon: const Icon(Icons.delete_outline, size: 18),
+                        label: Text(AppStrings.t('worktrees.delete')),
+                        style: TextButton.styleFrom(foregroundColor: Theme.of(context).colorScheme.error),
+                      ),
+                    ),
                   ],
                 ],
               ),
@@ -384,7 +617,15 @@ class FileChangeRow extends StatelessWidget {
   /// With [checkable], a box in front shows whether the change is staged; tapping it calls this.
   final VoidCallback? onToggle;
   final bool checkable;
-  const FileChangeRow({super.key, required this.file, required this.onTap, this.onToggle, this.checkable = false});
+  final VoidCallback? onDiscard;
+  const FileChangeRow({
+    super.key,
+    required this.file,
+    required this.onTap,
+    this.onToggle,
+    this.checkable = false,
+    this.onDiscard,
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -400,6 +641,13 @@ class FileChangeRow extends StatelessWidget {
         AppStrings.t('worktrees.type.${file.type.name}'),
         style: TextStyle(color: YggColors.textMuted, fontSize: 11.5),
       ),
+      trailing: onDiscard == null
+          ? null
+          : IconButton(
+              icon: Icon(Icons.undo, size: 18, color: YggColors.textMuted),
+              tooltip: AppStrings.t('worktrees.discard'),
+              onPressed: onDiscard,
+            ),
       onTap: onTap,
     );
   }

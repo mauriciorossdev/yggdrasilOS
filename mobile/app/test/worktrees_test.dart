@@ -435,6 +435,168 @@ void main() {
     });
   });
 
+  group('discard, merge and delete', () {
+    const wt = '/work/app/.yggdrasil/worktrees/login';
+
+    Client client({
+      List<Map<String, dynamic>>? changes,
+      List<Map<String, dynamic>> panes = const [],
+      bool conflicts = false,
+      List<Map<String, dynamic>> mainChanges = const [],
+      bool agent = false,
+    }) {
+      var current =
+          changes ??
+          [
+            {'path': 'lib/login.dart', 'index': 'M', 'worktree': '.', 'kind': 'changed'},
+            {'path': 'new.txt', 'index': '.', 'worktree': '?', 'kind': 'untracked'},
+          ];
+      final handlers = readHandlers();
+      handlers['git.status2'] = (p) => {'changes': p['repo'] == wt ? current : mainChanges};
+      handlers['git.unstage'] = (_) {
+        current = [
+          for (final c in current)
+            {
+              ...c,
+              if (c['kind'] == 'changed') ...{'index': '.', 'worktree': 'M'},
+            },
+        ];
+        return {'ok': true};
+      };
+      handlers['terminals.list'] = (_) => {'panes': panes};
+      handlers['git.worktrees'] = (_) {
+        final list = worktrees();
+        if (!agent) (list['worktrees'] as List).first.remove('claudeSession');
+        return list;
+      };
+      handlers['git.discard'] = (_) => {'ok': true};
+      handlers['git.merge'] = (p) => {'ok': !conflicts, 'conflicts': conflicts && p['abort'] != true};
+      handlers['git.worktreeRemove'] = (_) => {'ok': true, 'branchDeleted': false};
+      handlers['git.branchDelete'] = (_) => {'ok': true};
+      return Client(handlers);
+    }
+
+    Iterable<Map<String, dynamic>> sent(Client c, String method) =>
+        c.sent.where((s) => s.$1 == method).map((s) => s.$2);
+
+    Future<void> openWorktree(WidgetTester tester, Client c) async {
+      await pump(tester, c);
+      await tester.tap(find.text('ygg/login'));
+      await tester.pumpAndSettle();
+    }
+
+    Future<void> press(WidgetTester tester, String text) async {
+      final target = find.text(text);
+      if (target.evaluate().isEmpty) {
+        await tester.scrollUntilVisible(target, 100, scrollable: find.byType(Scrollable).last);
+      }
+      await tester.ensureVisible(target.last);
+      await tester.pumpAndSettle();
+      await tester.tap(target.last);
+      await tester.pumpAndSettle();
+    }
+
+    testWidgets('discard asks first, then takes staged changes out before dropping them', (tester) async {
+      final c = client();
+      await openWorktree(tester, c);
+      await press(tester, AppStrings.t('worktrees.discardAll'));
+      await press(tester, AppStrings.t('worktrees.cancel'));
+      expect(sent(c, 'git.discard'), isEmpty);
+      expect(sent(c, 'git.unstage'), isEmpty);
+
+      await press(tester, AppStrings.t('worktrees.discardAll'));
+      await press(tester, AppStrings.t('worktrees.discard'));
+      expect(sent(c, 'git.unstage').single['paths'], ['lib/login.dart']);
+      expect(sent(c, 'git.discard').single, {
+        'repo': wt,
+        'tracked': ['lib/login.dart'],
+        'untracked': ['new.txt'],
+      });
+    });
+
+    testWidgets('a merge with conflicts is undone on the main checkout', (tester) async {
+      final c = client(conflicts: true);
+      await openWorktree(tester, c);
+      await press(tester, AppStrings.t('worktrees.merge'));
+      expect(sent(c, 'git.merge'), isEmpty);
+      await press(tester, AppStrings.t('worktrees.merge'));
+      expect(sent(c, 'git.merge').toList(), [
+        {'repo': '.', 'branch': 'ygg/login'},
+        {'repo': '.', 'abort': true},
+      ]);
+    });
+
+    testWidgets('a new file that was staged is announced as deleted', (tester) async {
+      final c = client(
+        changes: [
+          {'path': 'added.txt', 'index': 'A', 'worktree': '.', 'kind': 'changed'},
+        ],
+      );
+      await openWorktree(tester, c);
+      await press(tester, AppStrings.t('worktrees.discardAll'));
+      expect(find.textContaining('added.txt (${AppStrings.t('worktrees.willDelete')})'), findsOneWidget);
+    });
+
+    testWidgets('no merge while the main checkout has uncommitted work', (tester) async {
+      final c = client(
+        mainChanges: [
+          {'path': 'README.md', 'index': '.', 'worktree': 'M', 'kind': 'changed'},
+        ],
+      );
+      await openWorktree(tester, c);
+      await press(tester, AppStrings.t('worktrees.merge'));
+      expect(find.text(AppStrings.t('worktrees.mergeTitle').replaceAll('{base}', 'main')), findsNothing);
+      expect(sent(c, 'git.merge'), isEmpty);
+    });
+
+    testWidgets('a worktree with a terminal inside is not deleted', (tester) async {
+      final c = client(
+        panes: [
+          {'id': 'p1', 'title': 't', 'cwd': '$wt/lib'},
+        ],
+      );
+      await openWorktree(tester, c);
+      await press(tester, AppStrings.t('worktrees.delete'));
+      expect(find.text(AppStrings.t('worktrees.deleteConfirm')), findsNothing);
+      expect(sent(c, 'git.worktreeRemove'), isEmpty);
+    });
+
+    testWidgets('a worktree with an agent working is not deleted', (tester) async {
+      final c = client(agent: true);
+      await openWorktree(tester, c);
+      await press(tester, AppStrings.t('worktrees.delete'));
+      expect(find.text(AppStrings.t('worktrees.deleteConfirm')), findsNothing);
+      expect(sent(c, 'git.worktreeRemove'), isEmpty);
+    });
+
+    testWidgets('losing work needs a second yes', (tester) async {
+      final c = client();
+      await openWorktree(tester, c);
+      await press(tester, AppStrings.t('worktrees.delete'));
+      await press(tester, '${AppStrings.t('worktrees.deleteBranch')} ygg/login');
+      await press(tester, AppStrings.t('worktrees.deleteConfirm'));
+      expect(find.text(AppStrings.t('worktrees.loseTitle')), findsOneWidget);
+      await press(tester, AppStrings.t('worktrees.cancel'));
+      expect(sent(c, 'git.worktreeRemove'), isEmpty);
+
+      await press(tester, AppStrings.t('worktrees.delete'));
+      await press(tester, '${AppStrings.t('worktrees.deleteBranch')} ygg/login');
+      await press(tester, AppStrings.t('worktrees.deleteConfirm'));
+      await press(tester, AppStrings.t('worktrees.deleteAnyway'));
+      expect(sent(c, 'git.worktreeRemove').single, {'repo': '.', 'path': wt, 'force': true, 'deleteBranch': false});
+      expect(sent(c, 'git.branchDelete').single, {'repo': '.', 'branch': 'ygg/login', 'force': true});
+    });
+
+    testWidgets('a clean worktree that keeps its branch is removed without force', (tester) async {
+      final c = client(changes: []);
+      await openWorktree(tester, c);
+      await press(tester, AppStrings.t('worktrees.delete'));
+      await press(tester, AppStrings.t('worktrees.deleteConfirm'));
+      expect(sent(c, 'git.worktreeRemove').single, {'repo': '.', 'path': wt, 'force': false, 'deleteBranch': false});
+      expect(sent(c, 'git.branchDelete'), isEmpty);
+    });
+  });
+
   testWidgets('a commit shows its files and its diff', (tester) async {
     final client = Client(readHandlers());
     await pump(tester, client);
