@@ -67,6 +67,27 @@ export function PhoneLinkSection() {
   const activeDevices = devices.filter((d) => !d.revokedAt);
   const deviceName = (trustId: string) => devices.find((d) => `key:${d.id}` === trustId)?.name ?? trustId;
 
+  // The shared key of the QR: full access, or only good for asking for an own key.
+  const [pairOnly, setPairOnly] = useState<boolean | null>(null);
+  useEffect(() => void window.yggdrasil.phoneLink.pairOnly().then(setPairOnly).catch(() => {}), []);
+  const [oldPhones, setOldPhones] = useState<Array<{ deviceId: string; lastSeen: number }>>([]);
+  useEffect(() => {
+    const load = () => void window.yggdrasil.phoneLink.sharedKeyPhones().then(setOldPhones).catch(() => {});
+    load();
+    const timer = setInterval(load, 5000);
+    return () => clearInterval(timer);
+  }, []);
+
+  // A key for what cannot ask for one itself (web console, TUI). Shown once.
+  const [newKeyName, setNewKeyName] = useState("");
+  const [newKey, setNewKey] = useState<string | null>(null);
+  const createKey = async () => {
+    const issued = await window.yggdrasil.phoneLink.issueDevice(newKeyName.trim());
+    setNewKey(issued.key);
+    setNewKeyName("");
+    setDevices(await window.yggdrasil.phoneLink.devices());
+  };
+
   const apply = (next: PhoneLinkInfo) => {
     setInfo(next);
     setHubUrl(next.hubUrl);
@@ -318,6 +339,29 @@ export function PhoneLinkSection() {
       </SettingsGroup>
 
       <SettingsGroup title={t("set.pair.listTitle")} intro={t("set.pair.listIntro")}>
+        {pairOnly !== null && (
+          <SettingRow label={t("set.pair.oldAccess")}>
+            {(ids) => (
+              <Switch
+                {...ids}
+                checked={!pairOnly}
+                onChange={(allowed) => void window.yggdrasil.phoneLink.setPairOnly(!allowed).then(setPairOnly)}
+              />
+            )}
+          </SettingRow>
+        )}
+        {pairOnly !== null && <p className="set-block muted">{t("set.pair.oldAccessHint")}</p>}
+        {pairOnly === false && (
+          <div className="set-block">
+            <p className="set-hint">{t("set.pair.revokeCaveat")}</p>
+            <p className="set-hint">{t(oldPhones.length ? "set.pair.missing" : "set.pair.missingNone")}</p>
+            {oldPhones.map((p) => (
+              <p key={p.deviceId} className="set-hint">
+                <code>{p.deviceId}</code> · {ago(t, p.lastSeen)}
+              </p>
+            ))}
+          </div>
+        )}
         {activeDevices.length === 0 ? (
           <p className="set-block muted">{t("set.pair.listNone")}</p>
         ) : (
@@ -333,6 +377,29 @@ export function PhoneLinkSection() {
             </div>
           ))
         )}
+        <div className="set-block">
+          <p className="set-hint">{t("set.pair.createHint")}</p>
+          <div className="set-line">
+            <Input value={newKeyName} placeholder={t("set.pair.createName")} onChange={(e) => setNewKeyName(e.target.value)} />
+            <Button size="sm" disabled={!newKeyName.trim()} onClick={() => void createKey()}>
+              {t("set.pair.create")}
+            </Button>
+          </div>
+          {newKey && (
+            <>
+              <p className="set-hint">{t("set.pair.createdHint")}</p>
+              <div className="set-line">
+                <code>{newKey}</code>
+                <Button size="sm" onClick={() => void navigator.clipboard.writeText(newKey)}>
+                  {t("set.pair.copy")}
+                </Button>
+                <Button size="sm" onClick={() => setNewKey(null)}>
+                  {t("set.pair.hide")}
+                </Button>
+              </div>
+            </>
+          )}
+        </div>
       </SettingsGroup>
 
       <SettingsGroup title={t("set.phone.trustedTitle")} intro={t("set.phone.trustedIntro")}>

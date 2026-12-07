@@ -100,5 +100,8 @@ Future<bool> pairWithDesktop(YggdrasilClient client, String phoneName, void Func
   // The key in use now is the shared one: without noting it there is nothing to go back to when no
   // saved profile points at this computer.
   await DeviceKeys.noteShared(desktopId, client.apiKey);
-  return DeviceKeys.save(desktopId, key);
+  if (!await DeviceKeys.save(desktopId, key)) return false;
+  // This connection too, not only the saved ones: the computer may no longer let the shared key in.
+  client.useKey(key);
+  return true;
 }

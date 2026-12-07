@@ -73,6 +73,36 @@ class YggdrasilClient {
   /// with the same key won't help, so the UI says so instead of "no connection".
   final ValueNotifier<bool> keyRejected = ValueNotifier<bool>(false);
 
+  /// The computer only lets paired phones in, and this connection uses the shared key.
+  final ValueNotifier<bool> pairingRequired = ValueNotifier<bool>(false);
+
+  /// The same, for the app as a whole: the connection to offer pairing on, wherever the user is.
+  static final ValueNotifier<YggdrasilClient?> needsPairing = ValueNotifier<YggdrasilClient?>(null);
+
+  void _requirePairing() {
+    pairingRequired.value = true;
+    needsPairing.value = this;
+  }
+
+  void _pairingDone() {
+    pairingRequired.value = false;
+    if (identical(needsPairing.value, this)) needsPairing.value = null;
+  }
+
+  /// Carries on with another key: closes this socket so the next one signs in with it.
+  void useKey(String key) {
+    apiKey = key;
+    _reconnectAttempt = 0;
+    pairingRequired.value = false;
+    // Whichever connection raised the notice: the phone has a key now. One still refused raises it again.
+    needsPairing.value = null;
+    final channel = _channel;
+    if (channel == null) return;
+    // So [whenOpen] waits for the new socket instead of trusting the closing one.
+    connection.value = false;
+    unawaited(channel.sink.close());
+  }
+
   /// A connect that hasn't been answered by then is treated as failed, so
   /// requests queued on it fail instead of waiting forever.
   static const connectTimeout = Duration(seconds: 15);
@@ -442,6 +472,9 @@ class YggdrasilClient {
             }
           }
         }
+        if (response['error'] is Map && response['error']['code'] == 'PAIRING_REQUIRED') {
+          _requirePairing();
+        }
         if (response['id'] != null && _pendingRequests.containsKey(response['id'])) {
           final completer = _pendingRequests.remove(response['id']);
           if (response['error'] != null) {
@@ -467,6 +500,8 @@ class YggdrasilClient {
       onDone: () {
         _debugLog('closed with code ${channel.closeCode}');
         connectTimer.cancel();
+        // 4003: the computer just stopped letting the shared key in.
+        if (channel.closeCode == 4003 && identical(channel, _channel)) _requirePairing();
         // 4001: the desktop revoked the key of this open connection.
         if (channel.closeCode == 4001 && identical(channel, _channel)) {
           unawaited(_useSharedKey(revoked: true).whenComplete(handleClosed));
@@ -634,6 +669,7 @@ class YggdrasilClient {
   }
 
   void disconnect() {
+    _pairingDone();
     _intentionalClose = true;
     _reconnectTimer?.cancel();
     connection.value = false;

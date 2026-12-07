@@ -218,4 +218,112 @@ describe("device keys", () => {
     expect(await idle.closed).toBe(4001);
     expect(remote.ws.readyState).toBe(WebSocket.OPEN);
   });
+
+  it("tells the desktop when a request dies, so its dialog does not cover the next one", async () => {
+    const desktop = await signedIn(SHARED, false);
+    const asking = await signedIn(SHARED);
+    const first = (await call(asking.ws, "devices.pair.request", { name: "a" })).result?.requestId;
+    await call(asking.ws, "devices.pair.request", { name: "a" });
+    await vi.waitFor(() =>
+      expect(desktop.events.filter((e) => e.event === "devices.pair.gone").map((e) => e.payload?.requestId)).toEqual([first]),
+    );
+    expect(asking.events.filter((e) => e.event === "devices.pair.gone")).toEqual([]);
+  });
+
+  describe("shared key limited to pairing", () => {
+    const limit = (value: boolean) => writeFile(registry, JSON.stringify({ devices: [phone()], sharedKeyPairOnly: value }));
+    const code = (m: Msg) => (m.error as { code?: string } | undefined)?.code;
+
+    beforeEach(async () => {
+      // As the desktop launches its gateways: the shared key comes in the environment.
+      await gateway.close();
+      process.env.YGGDRASIL_API_KEY = SHARED;
+      process.env.YGGDRASIL_TRUST_LOOPBACK = "1";
+      const config = mergeConfig(DEFAULT_CONFIG, { sessions: { dir }, gateway: { port: 0 } });
+      gateway = await startGatewayServer({ config, workspaceRoot: dir, startChannels: false });
+      url = `ws://127.0.0.1:${(gateway.httpServer.address() as AddressInfo).port}/`;
+    });
+
+    afterEach(() => {
+      delete process.env.YGGDRASIL_API_KEY;
+      delete process.env.YGGDRASIL_TRUST_LOOPBACK;
+    });
+
+    it("only lets the shared key ask for a key of its own", async () => {
+      await limit(true);
+      const { ws } = await signedIn(SHARED);
+      for (const method of ["terminals.list", "terminals.write", "config.get", "device.tools.register", "devices.pair.complete"]) {
+        expect(code(await call(ws, method)), method).toBe("PAIRING_REQUIRED");
+      }
+      expect((await call(ws, "health")).error).toBeUndefined();
+      // The app's address probe: answers, and tells nothing.
+      expect((await call(ws, "workspace.info")).result).toEqual({});
+      expect((await call(ws, "devices.pair.request", { name: "New" })).result?.code).toMatch(/^\d{6}$/);
+    });
+
+    it("limits a shared key sent in the address too", async () => {
+      await limit(true);
+      url = `${url}?apiKey=${SHARED}`;
+      const { ws } = await open(true);
+      expect(code(await call(ws, "terminals.list"))).toBe("PAIRING_REQUIRED");
+    });
+
+    it("leaves a device's own key and the desktop's window as they were", async () => {
+      await limit(true);
+      const mine = await signedIn(PHONE);
+      expect(code(await call(mine.ws, "terminals.list"))).not.toBe("PAIRING_REQUIRED");
+      const desktop = await open(false);
+      expect(code(await call(desktop.ws, "terminals.list"))).not.toBe("PAIRING_REQUIRED");
+    });
+
+    it("still refuses a connection with no key", async () => {
+      await limit(true);
+      const { ws } = await open(true);
+      expect(code(await call(ws, "terminals.list"))).toBe("UNAUTHORIZED");
+      expect(code(await call(ws, "devices.pair.request", { name: "x" }))).toBe("UNAUTHORIZED");
+    });
+
+    it("keeps full access while the switch is on", async () => {
+      await limit(false);
+      const { ws } = await signedIn(SHARED);
+      expect(code(await call(ws, "terminals.list"))).not.toBe("PAIRING_REQUIRED");
+    });
+
+    it("drops open shared-key sockets when the switch is turned off", async () => {
+      await limit(false);
+      const old = await signedIn(SHARED);
+      const mine = await signedIn(PHONE);
+      const desktop = await open(false);
+      await limit(true);
+      expect((await call(desktop.ws, "devices.keys.reload")).error).toBeUndefined();
+      expect(await old.closed).toBe(4003);
+      expect(mine.ws.readyState).toBe(WebSocket.OPEN);
+    });
+
+    it("lists who still uses the shared key, until it comes back with its own", async () => {
+      await limit(false);
+      const desktop = await open(false);
+      const list = async () => ((await call(desktop.ws, "devices.shared.list")).result as { devices: Array<{ deviceId: string }> }).devices.map((d) => d.deviceId);
+      const old = await signedIn(SHARED);
+      await call(old.ws, "device.tools.register", { deviceId: "phone-abc", tools: [] });
+      expect(await list()).toContain("phone-abc");
+      expect(code(await call(old.ws, "devices.shared.list"))).toBeDefined(); // only the desktop
+      const mine = await signedIn(PHONE);
+      await call(mine.ws, "device.tools.register", { deviceId: "phone-abc", tools: [] });
+      expect(await list()).not.toContain("phone-abc");
+    });
+
+    it("does not accept an unknown key from a limited connection", async () => {
+      await limit(true);
+      const { ws } = await signedIn(SHARED);
+      expect(code(await call(ws, "auth", { apiKey: "not-a-key" }))).toBe("UNAUTHORIZED");
+      expect((await call(ws, "auth", { apiKey: SHARED })).error).toBeUndefined();
+    });
+
+    it("stays closed if the registry cannot be read", async () => {
+      await writeFile(registry, "{ broken");
+      const { ws } = await signedIn(SHARED);
+      expect(code(await call(ws, "terminals.list"))).toBe("PAIRING_REQUIRED");
+    });
+  });
 });

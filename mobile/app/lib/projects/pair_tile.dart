@@ -1,5 +1,8 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 
+import '../hub/connect_flow.dart';
 import '../hub/device_key.dart';
 import '../l10n/app_strings.dart';
 import '../services/yggdrasil_client.dart';
@@ -36,6 +39,8 @@ Future<void> askForDeviceKey(BuildContext context, YggdrasilClient client) async
   try {
     final ok = await pairWithDesktop(client, name, (c) => code.value = c);
     result = ok ? 'pair.done' : 'pair.rejected';
+    // The app's own connection (chat) moves to the new key too, without a restart.
+    if (ok) unawaited(ConnectFlow.onProfileChanged?.call());
   } catch (e) {
     // An older desktop does not know the request; a lost connection ends up here too.
     result = '$e'.contains('already has its own key') ? 'pair.already' : 'pair.failed';

@@ -50,6 +50,7 @@ import { AUTO_PROVIDER_ID, DEFAULT_AGENT_SYSTEM_PROMPT, PLAN_AGENT_SYSTEM_PROMPT
 
 export { AUTO_PROVIDER_ID, isAutoAgent, resolveAgentModel, type AgentModel, type ChatProviderLike } from "./agent-model.js";
 export type { AuthConfig, ApiKeyEntry } from "./auth.js";
+export { isPairOnlyKey, isSharedKey, isSharedKeyPairOnly } from "./shared-key.js";
 export {
   resolveGatewayApiKey,
   resolveAllGatewayApiKeys,

@@ -1,4 +1,5 @@
 import { PairRequests } from "./device-pairing.js";
+import { sharedKeyDevices } from "./shared-key-seen.js";
 import { DEVICE_KEY_PREFIX, isDeviceActive } from "./deviceRegistry.js";
 import type { YggdrasilConfig } from "@yggdrasil/config";
 import { registerGitMethods } from "./git-methods.js";
@@ -465,7 +466,12 @@ export function isDeviceConnection(connectionId: string | undefined): boolean {
 // Called from server.ts on WS close. A pending "interactive" call can't be
 // left hanging on its 10min ceiling just because the phone vanished — same
 // for "sync", it's just less likely to matter given the short timeout.
-const pairRequests = new PairRequests();
+// How to tell the desktop that a request died (expired, phone gone, asked again): its dialog closes.
+const pairGone = new Map<string, () => void>();
+const pairRequests = new PairRequests((requestId) => {
+  pairGone.get(requestId)?.();
+  pairGone.delete(requestId);
+});
 
 export function handleGatewayConnectionClosed(connectionId: string): void {
   pairRequests.dropConnection(connectionId);
@@ -764,6 +770,13 @@ function registerBuiltinMethods(): void {
     return { ok: true };
   });
 
+  registerCoreMethod("devices.shared.list", async (_params, _ctx, connectionId) => {
+    if (!isLoopbackConnection(connectionId)) {
+      throw new Error("devices.shared.list: only callable from the desktop app itself");
+    }
+    return { devices: sharedKeyDevices() };
+  });
+
   // Pairing (device-pairing.ts). The request is announced to the desktop window; only it can answer.
   registerCoreMethod("devices.pair.request", async (params, ctx, connectionId) => {
     if (!connectionId) throw new Error("devices.pair.request: needs a connection");
@@ -772,6 +785,7 @@ function registerBuiltinMethods(): void {
     if (verifiedDeviceByConnectionId.has(connectionId)) throw new Error("devices.pair.request: already has its own key");
     const name = String(params.name ?? "").trim().slice(0, 80) || "Phone";
     const { requestId, code } = pairRequests.open(connectionId);
+    pairGone.set(requestId, () => void ctx.events.emit("devices.pair.gone", { requestId }));
     await ctx.events.emit("devices.pair.requested", { requestId, code, name });
     return { requestId, code };
   });
@@ -793,6 +807,7 @@ function registerBuiltinMethods(): void {
     // of the new key. Removed before the key is handed over; it is asked again under the key.
     const declared = key && asker ? deviceIdByConnectionId.get(asker) : undefined;
     if (declared && ctx.workspaceRoot) await setDeviceTrusted(ctx.workspaceRoot, declared, false);
+    pairGone.delete(requestId);
     return { delivered: pairRequests.complete(requestId, key, desktopId) };
   });
 

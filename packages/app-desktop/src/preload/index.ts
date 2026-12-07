@@ -944,6 +944,9 @@ const api = {
     issueDevice: (name: string): Promise<{ id: string; key: string; desktopId: string }> => ipcRenderer.invoke("phoneLink:issueDevice", name),
     revokeDevice: (id: string): Promise<Array<{ id: string; name: string; createdAt: string; revokedAt?: string }>> =>
       ipcRenderer.invoke("phoneLink:revokeDevice", id),
+    sharedKeyPhones: (): Promise<Array<{ deviceId: string; lastSeen: number }>> => ipcRenderer.invoke("phoneLink:sharedKeyPhones"),
+    pairOnly: (): Promise<boolean> => ipcRenderer.invoke("phoneLink:pairOnly"),
+    setPairOnly: (value: boolean): Promise<boolean> => ipcRenderer.invoke("phoneLink:setPairOnly", value),
     get: (): Promise<PhoneLinkInfo> => ipcRenderer.invoke("phoneLink:get"),
     save: (input: { hubUrl?: string; hubKey?: string; publish?: boolean; localLink?: boolean }): Promise<PhoneLinkInfo> =>
       ipcRenderer.invoke("phoneLink:save", input),

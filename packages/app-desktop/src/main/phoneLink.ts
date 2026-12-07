@@ -30,7 +30,7 @@ import {
   type PublishStatus,
 } from "./phoneLinkCore.js";
 import { TunnelClient, type TunnelState } from "./tunnelCore.js";
-import { activeKeyHashes, deviceRegistryPath, issueDevice, listDevices, revokeDevice } from "./deviceRegistry.js";
+import { activeKeyHashes, deviceRegistryPath, issueDevice, listDevices, revokeDevice, setSharedKeyPairOnly, sharedKeyPairOnly } from "./deviceRegistry.js";
 
 /** What the Settings → Teléfono section shows (never the hub key itself). */
 export type PhoneLinkInfo = {
@@ -61,6 +61,8 @@ async function savePhoneLinkSettings(settings: PhoneLinkSettings): Promise<void>
 /** desktopId + gatewayKey are minted once, locally, the first time publishing is turned on. */
 async function ensureIdentity(settings: PhoneLinkSettings): Promise<PhoneLinkSettings> {
   if (settings.desktopId && settings.gatewayKey) return settings;
+  // A shared key made now is born limited to pairing; installs that already had one keep it as it was.
+  if (!settings.gatewayKey) await setSharedKeyPairOnly(userData(), true);
   const next = { ...settings, desktopId: settings.desktopId ?? newDesktopId(), gatewayKey: settings.gatewayKey ?? newGatewayKey() };
   await savePhoneLinkSettings(next);
   return next;
@@ -229,7 +231,24 @@ async function reloadGatewayKeys(): Promise<void> {
   for (const r of done) if (r.status === "rejected") console.warn("[phoneLink] could not drop revoked sockets:", String(r.reason));
 }
 
+/** Phones that used the shared key, across the open projects. */
+async function sharedKeyPhones(): Promise<Array<{ deviceId: string; lastSeen: number }>> {
+  const open = Object.values(await listOpenGateways());
+  const answers = await Promise.allSettled(
+    open.map((g) => hubCall(`http://127.0.0.1:${g.port}`, "", "devices.shared.list", {}, { signedIn: true })),
+  );
+  const latest = new Map<string, number>();
+  for (const a of answers) {
+    if (a.status !== "fulfilled") continue; // a project opened by an older version
+    for (const d of (a.value as { devices?: Array<{ deviceId: string; lastSeen: number }> }).devices ?? []) {
+      latest.set(d.deviceId, Math.max(d.lastSeen, latest.get(d.deviceId) ?? 0));
+    }
+  }
+  return [...latest].map(([deviceId, lastSeen]) => ({ deviceId, lastSeen }));
+}
+
 export function registerPhoneLinkIpc(): void {
+  ipcMain.handle("phoneLink:sharedKeyPhones", () => sharedKeyPhones());
   ipcMain.handle("phoneLink:devices", () => listDevices(userData()));
   // Only after a person accepted the request in this app (PairRequestDialog).
   ipcMain.handle("phoneLink:issueDevice", async (_event, name: unknown) => {
@@ -242,6 +261,12 @@ export function registerPhoneLinkIpc(): void {
     await revokeDevice(userData(), String(id ?? ""));
     await Promise.allSettled([reloadGatewayKeys(), republishKeys()]);
     return listDevices(userData());
+  });
+  ipcMain.handle("phoneLink:pairOnly", () => sharedKeyPairOnly(userData()));
+  ipcMain.handle("phoneLink:setPairOnly", async (_event, value: unknown) => {
+    await setSharedKeyPairOnly(userData(), value === true);
+    await reloadGatewayKeys(); // drops the sockets that just lost their access
+    return sharedKeyPairOnly(userData());
   });
   ipcMain.handle("phoneLink:get", () => info());
 
