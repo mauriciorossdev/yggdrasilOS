@@ -1,6 +1,9 @@
 import { describe, it, expect, afterEach } from "vitest";
 import type { ChannelGatewayStartContext, NormalizedInboundMessage } from "@yggdrasil/sdk";
-import { httpChannel } from "./channel.js";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { checkHttpAuth, httpChannel } from "./channel.js";
 
 let port = 19100;
 function nextPort(): number {
@@ -117,5 +120,27 @@ describe("http channel", () => {
     await httpChannel.gateway!.stopAccount({ accountId, config: ctx.config });
 
     await expect(fetch(`http://127.0.0.1:${p}/inbound`, { method: "POST" })).rejects.toThrow();
+  });
+});
+
+describe("http channel and a shared key limited to pairing", () => {
+  const dir = mkdtempSync(join(tmpdir(), "ygg-http-"));
+  const registry = join(dir, "device-keys.json");
+
+  afterEach(() => {
+    delete process.env.YGGDRASIL_API_KEY;
+    delete process.env.YGGDRASIL_DEVICE_REGISTRY;
+    rmSync(registry, { force: true });
+  });
+
+  it("refuses it from another device, not from this computer", () => {
+    process.env.YGGDRASIL_API_KEY = "shared-key-0123456789";
+    process.env.YGGDRASIL_DEVICE_REGISTRY = registry;
+    const check = (from: string) => checkHttpAuth({} as never, "default", "Bearer shared-key-0123456789", from);
+
+    expect(check("192.168.1.20")).toBe(true); // never turned off
+    writeFileSync(registry, JSON.stringify({ devices: [], sharedKeyPairOnly: true }));
+    expect(check("192.168.1.20")).toBe(false);
+    expect(check("127.0.0.1")).toBe(true);
   });
 });

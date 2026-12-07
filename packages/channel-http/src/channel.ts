@@ -3,6 +3,7 @@ import {
   buildSessionKey,
   parseBearerToken,
   resolveHttpApiKey,
+  isPairOnlyKey,
   validateApiKey,
   type YggdrasilConfig,
 } from "@yggdrasil/config";
@@ -65,14 +66,20 @@ function resolveGlobalConfig(ctx: ChannelGatewayStartContext): YggdrasilConfig {
   return (ctx.globalConfig ?? {}) as YggdrasilConfig;
 }
 
-function checkHttpAuth(
+/** Exported for its test: a remote address cannot be produced from this machine. */
+export function checkHttpAuth(
   config: YggdrasilConfig,
   accountId: string,
   authorization: string | undefined,
+  remoteAddress: string | undefined,
 ): boolean {
   const expected = resolveHttpApiKey(config, accountId);
   if (!expected) return true;
-  return validateApiKey(parseBearerToken(authorization), expected);
+  const token = parseBearerToken(authorization);
+  // Limited to pairing: from another device the shared key no longer opens this channel.
+  const local = remoteAddress === "127.0.0.1" || remoteAddress === "::1" || remoteAddress === "::ffff:127.0.0.1";
+  if (!local && isPairOnlyKey(token)) return false;
+  return validateApiKey(token, expected);
 }
 
 export const httpChannel: ChannelPlugin = {
@@ -106,7 +113,7 @@ export const httpChannel: ChannelPlugin = {
         }
 
         const globalConfig = resolveGlobalConfig(ctx);
-        if (!checkHttpAuth(globalConfig, ctx.accountId, req.headers.authorization)) {
+        if (!checkHttpAuth(globalConfig, ctx.accountId, req.headers.authorization, req.socket.remoteAddress)) {
           res.writeHead(401, { "Content-Type": "application/json" });
           res.end(JSON.stringify({ error: "Unauthorized" }));
           return;

@@ -263,6 +263,34 @@ class _ProjectDetailScreenState extends State<ProjectDetailScreen> {
     );
   }
 
+  /// Instead of the tiles, none of which would work.
+  Widget _pairFirst(YggdrasilClient client) => YggCard(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(AppStrings.t('pair.requiredTitle'), style: const TextStyle(fontWeight: FontWeight.bold)),
+            const SizedBox(height: 8),
+            Text(AppStrings.t('pair.requiredBody')),
+            const SizedBox(height: 12),
+            FilledButton(
+              onPressed: () async {
+                await askForDeviceKey(context, client);
+                // Paired, the connection is being reopened with the new key.
+                try {
+                  await client.whenOpen();
+                } catch (_) {
+                  return; // the tiles come back empty; reopening the project loads them
+                }
+                if (!mounted) return;
+                unawaited(_loadDiskSummary());
+                unawaited(_loadLiveSummary());
+              },
+              child: Text(AppStrings.t('pair.ask')),
+            ),
+          ],
+        ),
+      );
+
   Widget _grid(List<Widget> tiles) {
     final rows = <Widget>[];
     for (var i = 0; i < tiles.length; i += 2) {
@@ -407,7 +435,13 @@ class _ProjectDetailScreenState extends State<ProjectDetailScreen> {
               ],
             ),
           ),
-          _grid(tiles),
+          if (_terminalsClient == null)
+            _grid(tiles)
+          else
+            ValueListenableBuilder<bool>(
+              valueListenable: _terminalsClient!.pairingRequired,
+              builder: (_, locked, _) => locked ? _pairFirst(_terminalsClient!) : _grid(tiles),
+            ),
         ],
       ),
     );

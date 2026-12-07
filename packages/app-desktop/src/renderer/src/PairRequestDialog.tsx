@@ -14,11 +14,17 @@ export function PairRequestDialog() {
   const { call, onEvent, connected } = useGateway();
   const [queue, setQueue] = useState<PairRequest[]>([]);
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [failed, setFailed] = useState<{ requestId: string; message: string } | null>(null);
 
   useEffect(
     () =>
       onEvent((ev) => {
+        // The phone stopped waiting or asked again: that dialog must not cover the next one.
+        if (ev.event === "devices.pair.gone") {
+          const { requestId } = ev.payload as { requestId: string };
+          setQueue((q) => q.filter((r) => r.requestId !== requestId));
+          return;
+        }
         if (ev.event !== "devices.pair.requested") return;
         const req = ev.payload as PairRequest;
         setQueue((q) => [...q.filter((r) => r.requestId !== req.requestId), req]);
@@ -28,8 +34,9 @@ export function PairRequestDialog() {
 
   const current = queue[0];
   if (!current) return null;
+  const error = failed?.requestId === current.requestId ? failed.message : null;
+  const setError = (message: string) => setFailed({ requestId: current.requestId, message });
   const close = () => {
-    setError(null);
     setQueue((q) => q.filter((r) => r.requestId !== current.requestId));
   };
 

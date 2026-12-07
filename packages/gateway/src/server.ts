@@ -5,7 +5,8 @@ import { isLoopbackAddress, isTrustedLoopback } from "./loopbackTrust.js";
 import { findDeviceByKey, isDeviceActive } from "./deviceRegistry.js";
 import { isForeignOrigin } from "./originCheck.js";
 import { TunnelHub } from "./tunnel.js";
-import { validateGatewayApiKey } from "@yggdrasil/config";
+import { validateGatewayApiKey, isPairOnlyKey, isSharedKey } from "@yggdrasil/config";
+import { forgetSharedKeyDevice, noteSharedKeyDevice } from "./shared-key-seen.js";
 import { createAssistantServices, registerAssistantTools, type AssistantServices } from "./assistant/services.js";
 import { createServer as createHttpsServer } from "node:https";
 import { readFileSync } from "node:fs";
@@ -173,6 +174,9 @@ async function handleWorkflowWebhook(
   sendHttpJson(res, result.status ?? 200, result);
 }
 
+/** What a connection limited to pairing may still call (besides auth). */
+const PAIR_ONLY_METHODS = new Set(["health", "devices.pair.request", "devices.pair.wait"]);
+
 export async function startGatewayServer(options: GatewayServerOptions): Promise<GatewayServer> {
   const host = options.config.gateway?.host ?? "127.0.0.1";
   const port = options.config.gateway?.port ?? 18789;
@@ -238,7 +242,8 @@ export async function startGatewayServer(options: GatewayServerOptions): Promise
   // gateway protocol (tunnel.ts). Everything else is a normal gateway socket.
   const tunnelHub = new TunnelHub({
     validateHostKey: (key) =>
-      remoteNeedsKey() ? hasValidGatewayKey(context.config, key) : validateGatewayApiKey(key, context.config),
+      !isPairOnlyKey(key) &&
+      (remoteNeedsKey() ? hasValidGatewayKey(context.config, key) : validateGatewayApiKey(key, context.config)),
     desktopKey: (desktopId) => assistantServices?.desktops.gatewayKeyOf(desktopId),
     acceptsDeviceKey: (desktopId, key) => assistantServices?.desktops.hasDeviceKey(desktopId, key) ?? false,
   });
@@ -290,6 +295,11 @@ export async function startGatewayServer(options: GatewayServerOptions): Promise
     };
     const unsubKeysChanged = context.events.on("auth.keys.changed", () => {
       if (dropRevoked()) return;
+      // Not 4001 ("your key was revoked"): the phone reconnects and learns it has to pair.
+      if (pairOnly()) {
+        setImmediate(() => ws.close(4003, "pairing required"));
+        return;
+      }
       if (!state.key || hasValidGatewayKey(context.config, state.key)) return;
       state.authenticated = false;
       // Next tick, so a device revoking its own key still gets the reply.
@@ -298,10 +308,13 @@ export async function startGatewayServer(options: GatewayServerOptions): Promise
     if (foreignOrigin && !state.authenticated) {
       console.warn(`[gateway] WebSocket from foreign origin ${String(req.headers.origin)}: key required`);
     }
+    // The desktop's shared key, once its owner limited it to pairing (config shared-key.ts). The
+    // desktop's own window and a device with its own key are never limited.
+    const pairOnly = () => !trustedLocal && !state.deviceKeyId && isPairOnlyKey(state.key);
     // Events are for authenticated sockets only: an unauthenticated one (another device or a
     // foreign page without the key) must not read chat, approvals or workflow runs.
     const sendEvent = (payload: Record<string, unknown>) => {
-      if (state.authenticated) sendJson(ws, payload);
+      if (state.authenticated && !pairOnly()) sendJson(ws, payload);
     };
     // Identifies this socket to methods.ts's device-tools handlers (device
     // tool registration/lookup is per-connection, not part of the shared
@@ -320,6 +333,10 @@ export async function startGatewayServer(options: GatewayServerOptions): Promise
       // Only the desktop's own window needs it, not other phones.
       if (isLoopbackConnection(connectionId)) sendEvent({ type: "event", event: "devices.pair.requested", payload });
 
+    });
+
+    const unsubPairGone = context.events.on("devices.pair.gone", (payload) => {
+      if (isLoopbackConnection(connectionId)) sendEvent({ type: "event", event: "devices.pair.gone", payload });
     });
 
     const unsubFinal = context.events.on("chat.final", (payload) => {
@@ -472,6 +489,38 @@ export async function startGatewayServer(options: GatewayServerOptions): Promise
         return;
       }
 
+      // Who still uses the shared key, noted from the name each phone gives itself on connecting.
+      if (request.method === "device.tools.register" && !trustedLocal) {
+        const deviceId = String(request.params?.deviceId ?? "");
+        if (state.deviceKeyId) forgetSharedKeyDevice(deviceId);
+        else if (isSharedKey(state.key)) noteSharedKeyDevice(deviceId);
+      }
+
+      if (pairOnly()) {
+        if (request.method === "auth") {
+          const provided = String(request.params?.apiKey ?? "");
+          // The shared key again (it came in the address too), or the key it just got.
+          if (isSharedKey(provided) || useDeviceKey(provided)) sendJson(ws, { id: request.id, result: { ok: true } });
+          else sendJson(ws, { id: request.id, error: { code: "UNAUTHORIZED", message: "Unknown key." } });
+          return;
+        }
+        // The phone checks that an address answers with this call; answered empty.
+        if (request.method === "workspace.info") {
+          sendJson(ws, { id: request.id, result: {} });
+          return;
+        }
+        if (!PAIR_ONLY_METHODS.has(request.method)) {
+          sendJson(ws, {
+            id: request.id,
+            error: {
+              code: "PAIRING_REQUIRED",
+              message: "This computer only accepts paired devices. Pair this one, then try again.",
+            },
+          });
+          return;
+        }
+      }
+
       try {
         const response = await handleGatewayRequest(request, context, connectionId);
         // A trusted local socket needs no key: say so, or clients that gate on
@@ -494,6 +543,7 @@ export async function startGatewayServer(options: GatewayServerOptions): Promise
     ws.on("close", () => {
       unsubKeysChanged();
       unsubPair();
+      unsubPairGone();
       unsubFinal();
       unsubDelta();
       unsubEngineUsage();

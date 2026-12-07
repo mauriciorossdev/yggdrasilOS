@@ -22,6 +22,7 @@ import 'services/voice_notification_channel.dart';
 import 'services/voice_trigger_bus.dart';
 import 'services/gateway_scope.dart';
 import 'splash/splash_overlay.dart';
+import 'projects/pair_tile.dart';
 import 'services/yggdrasil_client.dart';
 import 'theme/ygg_theme.dart';
 import 'ui/ygg_system_insets.dart';
@@ -109,6 +110,7 @@ class _YggdrasilAppState extends State<YggdrasilApp> {
   void initState() {
     super.initState();
     ConnectFlow.onProfileChanged = _onProfileChanged;
+    YggdrasilClient.needsPairing.addListener(_offerPairing);
     unawaited(renameLegacyAssistantProfile());
     _client = YggdrasilClient(baseUrl: defaultGatewayUrl, apiKey: '');
     _connectFuture = _syncToActiveProfile();
@@ -121,6 +123,31 @@ class _YggdrasilAppState extends State<YggdrasilApp> {
     _initVoiceDeepLink();
     _initPush();
     YggThemeController.instance.addListener(_onThemeChanged);
+  }
+
+  // Whatever screen is up, say why nothing answers and how to fix it.
+  void _offerPairing() {
+    // Never during a build or a dispose, where both a refusal and a closing screen can land.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      final client = YggdrasilClient.needsPairing.value;
+      final messenger = _messenger.currentState;
+      messenger?.clearMaterialBanners();
+      if (client == null) return;
+      messenger?.showMaterialBanner(MaterialBanner(
+        content: Text(AppStrings.t('pair.requiredBody')),
+        actions: [
+          TextButton(onPressed: () => messenger.hideCurrentMaterialBanner(), child: Text(AppStrings.t('pair.close'))),
+          TextButton(
+            onPressed: () {
+              final context = _navigatorKey.currentState?.overlay?.context;
+              if (context != null) askForDeviceKey(context, client);
+            },
+            child: Text(AppStrings.t('pair.ask')),
+          ),
+        ],
+      ));
+    });
+    WidgetsBinding.instance.scheduleFrame();
   }
 
   // YggColors reads the active palette on every access, but a widget only picks

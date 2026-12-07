@@ -14,25 +14,34 @@ export function deviceRegistryPath(userDataDir: string): string {
   return join(userDataDir, "device-keys.json");
 }
 
-async function read(userDataDir: string): Promise<Stored[]> {
+type Registry = { devices: Stored[]; sharedKeyPairOnly?: boolean };
+
+async function load(userDataDir: string): Promise<Registry> {
   try {
-    const raw = JSON.parse(await readFile(deviceRegistryPath(userDataDir), "utf8")) as { devices?: Stored[] };
-    return Array.isArray(raw.devices) ? raw.devices : [];
+    const raw = JSON.parse(await readFile(deviceRegistryPath(userDataDir), "utf8")) as Partial<Registry>;
+    return { ...raw, devices: Array.isArray(raw.devices) ? raw.devices : [] };
   } catch (err) {
     // A damaged file must not be overwritten as if there were no devices.
-    if ((err as NodeJS.ErrnoException).code === "ENOENT") return [];
+    if ((err as NodeJS.ErrnoException).code === "ENOENT") return { devices: [] };
     throw err;
   }
 }
 
+const read = async (userDataDir: string): Promise<Stored[]> => (await load(userDataDir)).devices;
+
 // Whole-file replace through a temporary one: a gateway never reads half a file. Owner-only.
-async function write(userDataDir: string, devices: Stored[]): Promise<void> {
+async function store(userDataDir: string, registry: Registry): Promise<void> {
   const path = deviceRegistryPath(userDataDir);
   await mkdir(dirname(path), { recursive: true });
   const tmp = `${path}.${process.pid}.tmp`;
-  await writeFile(tmp, JSON.stringify({ devices }, null, 2), { encoding: "utf8", mode: 0o600 });
+  await writeFile(tmp, JSON.stringify(registry, null, 2), { encoding: "utf8", mode: 0o600 });
   await chmod(tmp, 0o600);
   await rename(tmp, path);
+}
+
+// Keeps the rest of the file (the shared key switch) as it was.
+async function write(userDataDir: string, devices: Stored[]): Promise<void> {
+  await store(userDataDir, { ...(await load(userDataDir)), devices });
 }
 
 // One change at a time, so two of them cannot drop each other's entry.
@@ -78,4 +87,13 @@ export function revokeDevice(userDataDir: string, id: string): Promise<boolean> 
     await write(userDataDir, devices);
     return true;
   });
+}
+
+/** Whether the shared key (old QR) only serves to ask for a device key. */
+export async function sharedKeyPairOnly(userDataDir: string): Promise<boolean> {
+  return (await load(userDataDir)).sharedKeyPairOnly === true;
+}
+
+export function setSharedKeyPairOnly(userDataDir: string, value: boolean): Promise<void> {
+  return change(async () => store(userDataDir, { ...(await load(userDataDir)), sharedKeyPairOnly: value }));
 }
