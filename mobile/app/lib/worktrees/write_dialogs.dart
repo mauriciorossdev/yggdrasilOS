@@ -137,3 +137,66 @@ class _PullRequestDialogState extends State<PullRequestDialog> {
     );
   }
 }
+
+/// A yes/no before something that changes or loses work. False when dismissed.
+Future<bool> confirmDanger(
+  BuildContext context, {
+  required String title,
+  required List<String> lines,
+  required String action,
+}) async {
+  final yes = await showDialog<bool>(
+    context: context,
+    builder: (context) => AlertDialog(
+      title: Text(title),
+      content: SingleChildScrollView(child: Text(lines.join('\n'))),
+      actions: [
+        TextButton(onPressed: () => Navigator.pop(context, false), child: Text(AppStrings.t('worktrees.cancel'))),
+        TextButton(onPressed: () => Navigator.pop(context, true), child: Text(action)),
+      ],
+    ),
+  );
+  return yes == true;
+}
+
+/// Confirms deleting a worktree. Gives whether its branch goes too (off by default), or null on cancel.
+class DeleteWorktreeDialog extends StatefulWidget {
+  final String? branch;
+  const DeleteWorktreeDialog({super.key, this.branch});
+
+  @override
+  State<DeleteWorktreeDialog> createState() => _DeleteWorktreeDialogState();
+}
+
+class _DeleteWorktreeDialogState extends State<DeleteWorktreeDialog> {
+  bool _deleteBranch = false;
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      title: Text(AppStrings.t('worktrees.delete')),
+      content: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(AppStrings.t('worktrees.deleteExplain')),
+          if (widget.branch != null)
+            CheckboxListTile(
+              contentPadding: EdgeInsets.zero,
+              controlAffinity: ListTileControlAffinity.leading,
+              value: _deleteBranch,
+              onChanged: (v) => setState(() => _deleteBranch = v == true),
+              title: Text('${AppStrings.t('worktrees.deleteBranch')} ${widget.branch}'),
+            ),
+        ],
+      ),
+      actions: [
+        TextButton(onPressed: () => Navigator.pop(context), child: Text(AppStrings.t('worktrees.cancel'))),
+        TextButton(
+          onPressed: () => Navigator.pop(context, _deleteBranch),
+          child: Text(AppStrings.t('worktrees.deleteConfirm')),
+        ),
+      ],
+    );
+  }
+}

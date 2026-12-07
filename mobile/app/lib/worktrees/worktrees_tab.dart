@@ -105,7 +105,13 @@ class _WorktreesTabState extends State<WorktreesTab> {
     await Navigator.push(
       context,
       MaterialPageRoute(
-        builder: (_) => WorktreeScreen(client: widget.client!, worktree: w, repo: repoParam, base: r.worktrees.base),
+        builder: (_) => WorktreeScreen(
+          client: widget.client!,
+          worktree: w,
+          repo: repoParam,
+          mainRepo: r.repo.path,
+          base: r.worktrees.base,
+        ),
       ),
     );
     if (mounted) await _load();
