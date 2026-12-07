@@ -1,6 +1,13 @@
 import 'package:flutter/material.dart';
 
+import '../build_flavor.dart';
+import '../gateway/gateway_settings.dart';
+import '../hub/connect_flow.dart';
 import '../hub/desktop_discovery.dart';
+import '../hub/hub_scan_screen.dart';
+import '../profiles/connection_profile.dart';
+import '../services/assistant_visibility.dart';
+import '../update/update_banner.dart';
 import '../hub/hub_link.dart';
 import '../l10n/app_strings.dart';
 import '../pi/pi_chat_screen.dart';
@@ -51,15 +58,29 @@ class ProjectRecord {
 /// managing a project (terminals, file tree, ...) stays a desktop-only
 /// concern; this just lets the phone see what's there.
 class ProjectsScreen extends StatefulWidget {
-  final YggdrasilClient client;
+  /// The projects connection, handed over by whoever opens the screen. The home has none: it opens
+  /// the saved one itself, and again when that choice changes.
+  final YggdrasilClient? client;
+  final bool home;
+  final Listenable? reload;
+  final VoidCallback? onSettings;
 
-  const ProjectsScreen({super.key, required this.client});
+  const ProjectsScreen({super.key, this.client, this.home = false, this.reload, this.onSettings});
 
   @override
   State<ProjectsScreen> createState() => _ProjectsScreenState();
 }
 
-class _ProjectsScreenState extends State<ProjectsScreen> {
+class _ProjectsScreenState extends State<ProjectsScreen> with WidgetsBindingObserver {
+  static const _timeout = Duration(seconds: 8);
+
+  late YggdrasilClient? _client = widget.client;
+
+  /// Every computer the link knows, for the cards at the top of the home.
+  List<HubDesktop> _computers = [];
+
+  /// Home only: nothing saved to connect to yet.
+  bool _unlinked = false;
   List<ProjectRecord> _projects = [];
   bool _loading = true;
   String? _error;
@@ -75,23 +96,87 @@ class _ProjectsScreenState extends State<ProjectsScreen> {
   @override
   void initState() {
     super.initState();
+    widget.reload?.addListener(_load);
+    if (widget.home) WidgetsBinding.instance.addObserver(this);
     _load();
   }
 
   @override
   void dispose() {
-    widget.client.disconnect();
+    widget.reload?.removeListener(_load);
+    WidgetsBinding.instance.removeObserver(this);
+    _client?.disconnect();
     super.dispose();
   }
 
+  // The home stays up for days: computers and open projects change meanwhile.
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) _load();
+  }
+
+  Future<dynamic> _listProjects() async {
+    Future<dynamic> ask() async {
+      final client = _client;
+      if (client == null) return null;
+      if (widget.home) await client.whenOpen(timeout: _timeout);
+      return client.call('projects.list', {}, timeout: widget.home ? _timeout : null);
+    }
+
+    try {
+      return await ask();
+    } catch (_) {
+      if (!widget.home || !await _followComputer()) rethrow;
+      return ask();
+    }
+  }
+
+  /// A restarted computer comes back on another port: asks the link where it is now.
+  Future<bool> _followComputer() async {
+    try {
+      final connection = (await GatewaySettingsStore.load()).connection;
+      if (connection == null || !await refreshHubProfile(connection)) return false;
+      await _openSaved();
+      return true;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  /// Home: follows the saved projects connection, keeping the open one while it has not changed
+  /// (a project on screen may be using it).
+  Future<void> _openSaved() async {
+    var settings = await GatewaySettingsStore.load();
+    // An address typed in an earlier version without ever turning Proyectos on: it is all this app
+    // shows now. Never with a link, where the saved gateway may be the assistant's server.
+    final typed = settings.connection;
+    if (!settings.enabled && typed?.type == ConnectionProfileType.gateway && await HubStore.saved() == null) {
+      await GatewaySettingsStore.use(typed!.id);
+      settings = await GatewaySettingsStore.load();
+    }
+    // Gone meanwhile: a connection opened now would never be closed.
+    if (!mounted) return;
+    final current = _client;
+    if (!settings.isReady) {
+      current?.disconnect();
+      _client = null;
+    } else if (current == null || current.baseUrl != settings.baseUrl || current.apiKey != (settings.apiKey ?? '')) {
+      current?.disconnect();
+      _client = YggdrasilClient(baseUrl: settings.baseUrl, apiKey: settings.apiKey ?? '')..connectToMirror((_) {});
+    }
+    _unlinked = _client == null && await HubStore.current() == null;
+  }
+
   Future<void> _load() async {
+    if (!mounted) return;
     setState(() {
-      _loading = true;
+      _loading = _projects.isEmpty && _computers.isEmpty;
       _error = null;
     });
-    final desktops = Future.wait([_loadDesktops(), _loadPi()]);
+    if (widget.home) await _openSaved();
+    final desktops = Future.wait([_loadDesktops(), if (AssistantVisibility.showLocalAndHost) _loadPi()]);
     try {
-      final res = await widget.client.call('projects.list', {});
+      final res = await _listProjects();
       final list =
           (res is Map ? res['projects'] : null) as List<dynamic>? ?? [];
       await desktops;
@@ -106,7 +191,8 @@ class _ProjectsScreenState extends State<ProjectsScreen> {
       await desktops;
       if (!mounted) return;
       setState(() {
-        _error = _desktopProjectCount > 0 ? null : '$e';
+        _projects = [];
+        _error = _desktopProjectCount > 0 || (widget.home && _computers.isNotEmpty) ? null : '$e';
         _loading = false;
       });
     }
@@ -115,8 +201,13 @@ class _ProjectsScreenState extends State<ProjectsScreen> {
   Future<void> _loadDesktops() async {
     try {
       final hub = await HubStore.current();
-      if (hub == null) return;
+      if (hub == null) {
+        _computers = [];
+        _desktops = [];
+        return;
+      }
       final desktops = await listHubDesktops(hub);
+      _computers = desktops;
       _hub = hub;
       _desktops = desktops
           .where((d) => d.online && d.projects.isNotEmpty)
@@ -269,7 +360,7 @@ class _ProjectsScreenState extends State<ProjectsScreen> {
       targets.add(
         desktopTarget(
           label: AppStrings.t('newProject.thisComputer'),
-          connect: () async => widget.client,
+          connect: () async => _client!,
           // This screen's own connection: it keeps listing and opening projects afterwards.
           ownsClient: false,
         ),
@@ -290,8 +381,10 @@ class _ProjectsScreenState extends State<ProjectsScreen> {
         ),
       );
     }
-    final pi = await PiSettingsStore.load();
-    if (pi.isReady && mounted) targets.add(piTarget(context, pi));
+    if (AssistantVisibility.showLocalAndHost) {
+      final pi = await PiSettingsStore.load();
+      if (pi.isReady && mounted) targets.add(piTarget(context, pi));
+    }
     return targets;
   }
 
@@ -318,7 +411,7 @@ class _ProjectsScreenState extends State<ProjectsScreen> {
       context,
       MaterialPageRoute(
         builder: (_) =>
-            ProjectDetailScreen(client: widget.client, project: project),
+            ProjectDetailScreen(client: _client!, project: project),
       ),
     );
   }
@@ -361,6 +454,55 @@ class _ProjectsScreenState extends State<ProjectsScreen> {
     );
   }
 
+  Future<void> _openComputers() async {
+    await ConnectFlow.open(context, forProjects: true);
+    if (mounted) _load();
+  }
+
+  Future<void> _scan() async {
+    final linked = await Navigator.push<bool>(context, MaterialPageRoute(builder: (_) => const HubScanScreen()));
+    // Learned a link: the app's connections follow it, then pick a computer.
+    if (linked == true && mounted) await _openComputers();
+  }
+
+  List<Widget> _computerCards() => [
+        if (!isPlayBuild) const UpdateBanner(),
+        if (_computers.isNotEmpty) ...[
+          YggSectionLabel(AppStrings.t('hub.myComputers')),
+          YggListGroup(
+            children: [
+              for (final d in _computers)
+                YggListRow(
+                  leading: const Icon(Icons.computer),
+                  title: d.name,
+                  trailing: d.online
+                      ? YggChip(AppStrings.t('hub.online'), tone: YggChipTone.ready, dot: true)
+                      : YggChip(AppStrings.t('hub.offline')),
+                  onTap: _openComputers,
+                ),
+            ],
+          ),
+          const SizedBox(height: 22),
+        ],
+      ];
+
+  Widget _connectFirst() => YggEmptyState(
+        icon: Icons.computer,
+        message: AppStrings.t('home.connectFirst'),
+        action: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            FilledButton.icon(
+              onPressed: _scan,
+              icon: const Icon(Icons.qr_code_scanner),
+              label: Text(AppStrings.t('hub.scanTitle')),
+            ),
+            const SizedBox(height: 8),
+            TextButton(onPressed: _openComputers, child: Text(AppStrings.t('connect.manual'))),
+          ],
+        ),
+      );
+
   Widget _content() {
     if (_loading) return Center(child: CircularProgressIndicator(color: YggColors.accent));
     if (_error != null) {
@@ -370,7 +512,22 @@ class _ProjectsScreenState extends State<ProjectsScreen> {
         action: OutlinedButton(onPressed: _load, child: Text(AppStrings.t('common.retry'))),
       );
     }
-    if (_projects.isEmpty && _desktops.isEmpty && _piProjects.isEmpty) {
+    if (widget.home && _unlinked) return _connectFirst();
+    final nothing = _projects.isEmpty && _desktops.isEmpty && _piProjects.isEmpty && !(widget.home && _computers.isNotEmpty);
+    if (nothing && widget.home) {
+      return YggEmptyState(
+        icon: Icons.folder_open_outlined,
+        message: AppStrings.t(_client == null ? 'hub.unreachable' : 'projects.empty'),
+        action: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            OutlinedButton(onPressed: _load, child: Text(AppStrings.t('common.retry'))),
+            TextButton(onPressed: _openComputers, child: Text(AppStrings.t('hub.myComputers'))),
+          ],
+        ),
+      );
+    }
+    if (nothing) {
       return YggEmptyState(icon: Icons.folder_open_outlined, message: AppStrings.t('projects.empty'));
     }
 
@@ -383,6 +540,7 @@ class _ProjectsScreenState extends State<ProjectsScreen> {
       child: ListView(
         padding: const EdgeInsets.fromLTRB(16, 8, 16, 96),
         children: [
+          if (widget.home) ..._computerCards(),
           if (_projects.isNotEmpty) ...[
             YggSearchField(hint: AppStrings.t('projects.searchHint'), onChanged: (v) => setState(() => _query = v.trim())),
             const SizedBox(height: 18),
@@ -423,12 +581,18 @@ class _ProjectsScreenState extends State<ProjectsScreen> {
   @override
   Widget build(BuildContext context) {
     return YggScreen(
-      title: AppStrings.t('common.projects'),
-      floatingActionButton: FloatingActionButton.extended(
-        onPressed: _newProject,
-        icon: const Icon(Icons.add),
-        label: Text(AppStrings.t('newProject.fab')),
-      ),
+      title: widget.home ? 'Yggdrasil' : AppStrings.t('common.projects'),
+      actions: [
+        if (widget.onSettings != null)
+          YggIconButton(icon: Icons.settings_outlined, tooltip: AppStrings.t('settings.title'), onTap: widget.onSettings),
+      ],
+      floatingActionButton: widget.home && _unlinked
+          ? null
+          : FloatingActionButton.extended(
+              onPressed: _newProject,
+              icon: const Icon(Icons.add),
+              label: Text(AppStrings.t('newProject.fab')),
+            ),
       body: _content(),
     );
   }

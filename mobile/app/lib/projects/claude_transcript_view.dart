@@ -48,6 +48,24 @@ class TranscriptMessage {
       contextTokens = (j['contextTokens'] as num?)?.toInt() ?? 0;
 }
 
+final _commandRecord = RegExp(r'^<command-(name|message|args)>[\s\S]*</command-(name|message|args)>$');
+final _commandName = RegExp(r'<command-name>([\s\S]*?)</command-name>');
+final _commandArgs = RegExp(r'<command-args>([\s\S]*?)</command-args>');
+final _commandOutput = RegExp(r'^<local-command-(stdout|stderr|caveat)>[\s\S]*</local-command-(stdout|stderr|caveat)>$');
+
+/// What a "user" turn reads as. Claude Code also records slash commands there, wrapped in tags:
+/// shown as typed ("/clear"), and their output not at all (null). A message that only mentions
+/// the tags is left as it is.
+String? userTextShown(String text) {
+  final record = text.trim();
+  if (_commandOutput.hasMatch(record)) return null;
+  if (!_commandRecord.hasMatch(record)) return text;
+  final name = _commandName.firstMatch(record)?.group(1)?.trim() ?? '';
+  if (name.isEmpty) return text;
+  final args = _commandArgs.firstMatch(record)?.group(1)?.trim() ?? '';
+  return args.isEmpty ? name : '$name $args';
+}
+
 /// Renders a `claude` pane's transcript as a chat-like list — same spirit
 /// as https://github.com/daaain/claude-code-log — instead of the raw ANSI
 /// text terminal_view_screen.dart shows for every other harness.
@@ -105,7 +123,8 @@ class ClaudeTranscriptView extends StatelessWidget {
           );
           break;
         case 'user':
-          items.add(_UserBubble(text: m.text ?? ''));
+          final shown = userTextShown(m.text ?? '');
+          if (shown != null) items.add(_UserBubble(text: shown));
           break;
         case 'assistant_text':
           if ((m.text ?? '').isNotEmpty) {

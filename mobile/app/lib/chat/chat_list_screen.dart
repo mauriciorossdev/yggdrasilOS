@@ -1,6 +1,7 @@
 import 'dart:math' as math;
 import 'package:flutter/material.dart';
 
+import '../services/assistant_visibility.dart';
 import '../l10n/app_strings.dart';
 import '../hub/connect_flow.dart';
 import '../services/connection_errors.dart';
@@ -776,7 +777,7 @@ class _ChatListScreenState extends State<ChatListScreen> {
                       _startNewChat();
                     },
                   ),
-                  if (_host != null) ...[
+                  if (AssistantVisibility.showLocalAndHost && _host != null) ...[
                     const SizedBox(height: 8),
                     YggNavButton(
                       icon: Icons.terminal,
@@ -797,16 +798,18 @@ class _ChatListScreenState extends State<ChatListScreen> {
                       _openProjects();
                     },
                   ),
-                  const SizedBox(height: 8),
-                  YggNavButton(
-                    icon: Icons.terminal,
-                    label: AppStrings.t('localProjects.title'),
-                    dimmed: !_localCompanionReady,
-                    onTap: () {
-                      Navigator.pop(context);
-                      _openLocalProjects();
-                    },
-                  ),
+                  if (AssistantVisibility.showLocalAndHost) ...[
+                    const SizedBox(height: 8),
+                    YggNavButton(
+                      icon: Icons.terminal,
+                      label: AppStrings.t('localProjects.title'),
+                      dimmed: !_localCompanionReady,
+                      onTap: () {
+                        Navigator.pop(context);
+                        _openLocalProjects();
+                      },
+                    ),
+                  ],
                 ],
               ),
             ),
