@@ -1,8 +1,8 @@
 // Cross-project reads: the desktop's project list and each project's sessions and Agent Flow, read off disk.
 // projects.create is the exception: it asks the Electron main process through the pane-control bridge.
 
-import { readFile } from "node:fs/promises";
-import { join } from "node:path";
+import { access, readFile } from "node:fs/promises";
+import { isAbsolute, join, resolve } from "node:path";
 import { SessionStore as SessionStoreClass } from "@yggdrasil/sessions";
 import type { GatewayMethodHandler } from "./methods.js";
 
@@ -94,22 +94,48 @@ export function registerProjectMethods(deps: ProjectMethodsDeps): void {
   // dependency (packages/sessions/src/store.ts).
   const PROJECT_SESSION_MAX_MESSAGES = 500;
 
-  register("projects.sessions.list", async (params) => {
-    const projectPath = String(params.projectPath ?? "");
+  // The path comes from the client, so only this gateway's own workspace and the desktop's registered
+  // projects are read. Anything else answers as an empty project: an older phone sends a label
+  // ("computer · address") where the path goes.
+  async function knownProject(raw: unknown, workspaceRoot: string | undefined): Promise<string | null> {
+    const projectPath = String(raw ?? "");
     if (!projectPath) throw new Error("projectPath required");
-    const store = new SessionStoreClass(join(projectPath, ".yggdrasil", "sessions"), PROJECT_SESSION_MAX_MESSAGES);
-    const sessions = await store.list();
-    return { sessions };
+    if (!isAbsolute(projectPath)) return null;
+    const wanted = resolve(projectPath);
+    if (workspaceRoot && resolve(workspaceRoot) === wanted) return wanted;
+    const projectsFile = process.env.YGGDRASIL_PROJECTS_FILE;
+    if (!projectsFile) return null;
+    try {
+      const projects = JSON.parse(await readFile(projectsFile, "utf8")) as ProjectRecord[];
+      return projects.some((p) => resolve(p.path) === wanted) ? wanted : null;
+    } catch {
+      return null;
+    }
+  }
+
+  // SessionStore.list() creates its folder; reading must not write into a project.
+  async function sessionStoreOf(projectPath: string): Promise<SessionStoreClass | null> {
+    const dir = join(projectPath, ".yggdrasil", "sessions");
+    try {
+      await access(dir);
+    } catch {
+      return null;
+    }
+    return new SessionStoreClass(dir, PROJECT_SESSION_MAX_MESSAGES);
+  }
+
+  register("projects.sessions.list", async (params, ctx) => {
+    const projectPath = await knownProject(params.projectPath, ctx.workspaceRoot);
+    const store = projectPath ? await sessionStoreOf(projectPath) : null;
+    return { sessions: store ? await store.list() : [] };
   });
 
-  register("projects.sessions.get", async (params) => {
-    const projectPath = String(params.projectPath ?? "");
+  register("projects.sessions.get", async (params, ctx) => {
     const sessionKey = String(params.sessionKey ?? "");
-    if (!projectPath) throw new Error("projectPath required");
+    const projectPath = await knownProject(params.projectPath, ctx.workspaceRoot);
     if (!sessionKey) throw new Error("sessionKey required");
-    const store = new SessionStoreClass(join(projectPath, ".yggdrasil", "sessions"), PROJECT_SESSION_MAX_MESSAGES);
-    const session = await store.get(sessionKey);
-    return { session };
+    const store = projectPath ? await sessionStoreOf(projectPath) : null;
+    return { session: store ? await store.get(sessionKey) : null };
   });
 
   // Static Agent Flow config for a project — mirrors app-desktop's
@@ -118,9 +144,9 @@ export function registerProjectMethods(deps: ProjectMethodsDeps): void {
   // this package). "Is it currently running" is live, in-process state on
   // that project's own gateway — out of scope here, this only returns the
   // saved shape.
-  register("projects.agentFlow.get", async (params) => {
-    const projectPath = String(params.projectPath ?? "");
-    if (!projectPath) throw new Error("projectPath required");
+  register("projects.agentFlow.get", async (params, ctx) => {
+    const projectPath = await knownProject(params.projectPath, ctx.workspaceRoot);
+    if (!projectPath) return { agentFlow: null };
     try {
       const raw = await readFile(join(projectPath, "agent-flow.json"), "utf8");
       return { agentFlow: JSON.parse(raw) };
@@ -135,9 +161,9 @@ export function registerProjectMethods(deps: ProjectMethodsDeps): void {
   // desktop (AgentFlowView.tsx's "Open Team ▾"/"Save as Team…") — a project
   // can have real Teams with no saved canvas flow at all, so this needs to
   // be checked separately rather than assumed empty when agentFlow is null.
-  register("projects.agentTeams.list", async (params) => {
-    const projectPath = String(params.projectPath ?? "");
-    if (!projectPath) throw new Error("projectPath required");
+  register("projects.agentTeams.list", async (params, ctx) => {
+    const projectPath = await knownProject(params.projectPath, ctx.workspaceRoot);
+    if (!projectPath) return { teams: [] };
     try {
       const raw = await readFile(join(projectPath, "agent-teams.json"), "utf8");
       const parsed = JSON.parse(raw) as { teams?: unknown[] };

@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 
 import '../build_flavor.dart';
@@ -8,6 +10,7 @@ import '../hub/hub_scan_screen.dart';
 import '../profiles/connection_profile.dart';
 import '../services/assistant_visibility.dart';
 import '../update/update_banner.dart';
+import '../update/update_checker.dart';
 import '../hub/hub_link.dart';
 import '../l10n/app_strings.dart';
 import '../pi/pi_chat_screen.dart';
@@ -112,7 +115,10 @@ class _ProjectsScreenState extends State<ProjectsScreen> with WidgetsBindingObse
   // The home stays up for days: computers and open projects change meanwhile.
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state == AppLifecycleState.resumed) _load();
+    if (state != AppLifecycleState.resumed) return;
+    _load();
+    // The banner only asks when it appears; the checker itself holds it to once a day.
+    if (!isPlayBuild) unawaited(UpdateChecker.instance.start());
   }
 
   Future<dynamic> _listProjects() async {
@@ -295,6 +301,10 @@ class _ProjectsScreenState extends State<ProjectsScreen> with WidgetsBindingObse
       client = YggdrasilClient(baseUrl: reached.url, apiKey: reached.key);
       client.connectToMirror((_) {});
       await client.call('health', {});
+      // The link gives no folder: the project's own gateway does. Never a made-up one, as the
+      // project screen sends it back to read sessions and Agent Flow.
+      final info = await client.call('workspace.info', {});
+      final folder = (info is Map ? info['workspaceRoot'] : null)?.toString() ?? '';
       if (!mounted) return;
       setState(() => _connecting = null);
       await Navigator.push(
@@ -306,9 +316,7 @@ class _ProjectsScreenState extends State<ProjectsScreen> with WidgetsBindingObse
             project: ProjectRecord(
               id: project.id,
               name: project.name,
-              path: isTunnelUrl(reached.url)
-                  ? '${desktop.name} · ${AppStrings.t('hub.viaTunnel')}'
-                  : '${desktop.name} · ${reached.url.replaceFirst('http://', '')}',
+              path: folder,
               lastOpenedAt: 0,
               isOpen: true,
               gatewayPort: project.port,
@@ -468,7 +476,6 @@ class _ProjectsScreenState extends State<ProjectsScreen> with WidgetsBindingObse
   }
 
   List<Widget> _computerCards() => [
-        if (!isPlayBuild) const UpdateBanner(),
         if (_computers.isNotEmpty) ...[
           YggSectionLabel(AppStrings.t('hub.myComputers')),
           YggListGroup(
@@ -598,7 +605,10 @@ class _ProjectsScreenState extends State<ProjectsScreen> with WidgetsBindingObse
               icon: const Icon(Icons.add),
               label: Text(AppStrings.t('newProject.fab')),
             ),
-      body: _content(),
+      // Above every state of the home, also the empty and the unreachable ones.
+      body: widget.home && !isPlayBuild
+          ? Column(children: [const UpdateBanner(), Expanded(child: _content())])
+          : _content(),
     );
   }
 }

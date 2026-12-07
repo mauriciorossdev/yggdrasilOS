@@ -10,6 +10,8 @@ import 'package:app/profiles/connection_profile.dart';
 import 'package:app/profiles/profile_store.dart';
 import 'package:app/services/assistant_visibility.dart';
 import 'package:app/services/yggdrasil_client.dart';
+import 'package:app/update/app_update.dart';
+import 'package:app/update/update_checker.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -154,6 +156,7 @@ void main() {
 
       expect(find.text(AppStrings.t('settings.showAssistant')), findsOneWidget);
       expect(find.text(AppStrings.t('settings.language')), findsOneWidget);
+      expect(find.text(AppStrings.t('update.toggleTitle')), findsOneWidget);
       for (final key in [
         'settings.personalityTitle',
         'voice.settings.title',
@@ -246,6 +249,89 @@ void main() {
       await tester.pumpWidget(const SizedBox());
       await tester.runAsync(() => server.close(force: true));
       await tester.pump(const Duration(seconds: 10));
+    },
+  );
+
+  testWidgets('a new version is announced even with nothing to list', (
+    tester,
+  ) async {
+    UpdateChecker.instance.available.value = UpdateInfo(
+      AppVersion.tryParse('9.0.0')!,
+      'https://example.com',
+    );
+    addTearDown(() => UpdateChecker.instance.available.value = null);
+    await tester.pumpWidget(
+      const MaterialApp(home: ProjectsScreen(home: true)),
+    );
+    await tester.pump();
+
+    expect(find.text(AppStrings.t('home.connectFirst')), findsOneWidget);
+    expect(
+      find.text(AppStrings.tp('update.available', {'version': '9.0.0'})),
+      findsOneWidget,
+    );
+  });
+
+  testWidgets(
+    'a project opened from the link asks about its real folder, not a label',
+    (tester) async {
+      late HttpServer server;
+      final asked = <String>[];
+      await tester.runAsync(() async {
+        server = await HttpServer.bind('127.0.0.1', 0);
+        server.listen((request) async {
+          final socket = await WebSocketTransformer.upgrade(request);
+          socket.listen((data) {
+            final msg = jsonDecode(data as String) as Map;
+            final path = (msg['params'] as Map?)?['projectPath'];
+            if (path != null) asked.add(path as String);
+            final result = switch (msg['method']) {
+              'desktops.list' => {
+                'desktops': [
+                  {
+                    'desktopId': 'd1',
+                    'name': 'Mac',
+                    'online': true,
+                    'endpoints': {'lan': '127.0.0.1'},
+                    'gatewayKey': 'k',
+                    'projects': [
+                      {'id': 'p1', 'name': 'harness', 'port': server.port},
+                    ],
+                  },
+                ],
+              },
+              'workspace.info' => {'workspaceRoot': '/Users/me/harness'},
+              _ => {'ok': true},
+            };
+            socket.add(jsonEncode({'id': msg['id'], 'result': result}));
+          });
+        });
+        await HubStore.save(
+          HubLink('http://127.0.0.1:${server.port}', 'k', local: true),
+        );
+      });
+
+      await tester.pumpWidget(
+        const MaterialApp(home: ProjectsScreen(home: true)),
+      );
+      Future<void> until(bool Function() done) async {
+        for (var i = 0; i < 150 && !done(); i++) {
+          await tester.runAsync(
+            () => Future<void>.delayed(const Duration(milliseconds: 20)),
+          );
+          await tester.pump(const Duration(milliseconds: 20));
+        }
+      }
+
+      await until(() => find.text('harness').evaluate().isNotEmpty);
+      await tester.tap(find.text('harness'));
+      await until(() => asked.isNotEmpty);
+
+      expect(asked, isNotEmpty);
+      expect(asked.toSet(), {'/Users/me/harness'});
+      await tester.pumpWidget(const SizedBox());
+      await tester.runAsync(() => server.close(force: true));
+      await tester.pump(const Duration(seconds: 30));
     },
   );
 }
