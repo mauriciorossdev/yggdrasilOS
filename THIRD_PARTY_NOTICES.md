@@ -13,7 +13,7 @@ Models and voices downloaded at runtime (Whisper, Piper) and the agent CLIs a us
 
 | License | Packages |
 |---|---|
-| MIT | 627 |
+| MIT | 626 |
 | ISC | 50 |
 | Apache-2.0 | 32 |
 | BSD-3-Clause | 16 |
@@ -11794,7 +11794,7 @@ THIS IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS" AND ANY EXPRE
 EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 ~~~~
 
-### dompurify@3.4.17
+### dompurify@3.5.1
 
 License: (MPL-2.0 OR Apache-2.0) · https://github.com/cure53/DOMPurify
 
@@ -21919,34 +21919,6 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ~~~~
 
-### react-markdown@9.1.0
-
-License: MIT · remarkjs/react-markdown
-
-~~~~
-The MIT License (MIT)
-
-Copyright (c) Espen Hovlandsdal
-
-Permission is hereby granted, free of charge, to any person obtaining a copy
-of this software and associated documentation files (the "Software"), to deal
-in the Software without restriction, including without limitation the rights
-to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
-copies of the Software, and to permit persons to whom the Software is
-furnished to do so, subject to the following conditions:
-
-The above copyright notice and this permission notice shall be included in all
-copies or substantial portions of the Software.
-
-THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
-IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
-FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
-AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
-LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
-OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
-SOFTWARE.
-~~~~
-
 ### react-reconciler@0.34.0
 
 License: MIT · https://github.com/react/react
@@ -26515,7 +26487,7 @@ ACTION OF CONTRACT, NEGLIGENCE OR OTHER TORTIOUS ACTION, ARISING OUT OF OR
 IN CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE.
 ~~~~
 
-### ws@8.22.0
+### ws@8.23.1
 
 License: MIT · https://github.com/websockets/ws
 
