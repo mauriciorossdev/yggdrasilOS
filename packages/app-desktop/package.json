@@ -43,7 +43,7 @@
     "@yggdrasil/tool-system": "workspace:*",
     "@yggdrasil/tool-weather": "workspace:*",
     "@yggdrasil/tools-sdk": "workspace:*",
-    "chokidar": "^5.0.0",
+    "chokidar": "^6.0.0",
     "electron-updater": "^6.8.11",
     "node-pty": "^1.1.0",
     "pyright": "^1.1.414",

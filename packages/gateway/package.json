@@ -26,7 +26,7 @@
     "@yggdrasil/sessions": "workspace:*",
     "@yggdrasil/tools-runtime": "workspace:*",
     "@yggdrasil/tools-sdk": "workspace:*",
-    "chokidar": "^5.0.0",
+    "chokidar": "^6.0.0",
     "ignore": "^7.0.12",
     "pdfjs-dist": "^4.10.38",
     "ws": "^8.23.1"
