@@ -94,7 +94,7 @@
     "@yggdrasil/ui-kit": "workspace:*",
     "electron": "^45.0.0",
     "electron-builder": "^26.18.0",
-    "electron-vite": "^5.0.0",
+    "electron-vite": "^6.0.0",
     "exceljs": "^4.4.0",
     "monaco-editor": "^0.57.0",
     "react": "^19.3.1",
