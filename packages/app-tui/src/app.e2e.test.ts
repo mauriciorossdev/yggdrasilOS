@@ -92,7 +92,7 @@ describe("TUI against a real gateway", () => {
     expect(frame).toContain("plan");
   });
 
-  it("keeps the input and status bar pinned to the bottom of the terminal", async () => {
+  it("prints each finished message into the terminal's history once, and redraws only a short frame", async () => {
     platform = await createTestPlatform({
       startServer: true,
       workspaceRoot,
@@ -110,6 +110,7 @@ describe("TUI against a real gateway", () => {
         return true;
       },
     });
+    let queued: string | null = null;
     const stdin = Object.assign(new EventEmitter(), {
       isTTY: true,
       setRawMode() {},
@@ -118,8 +119,22 @@ describe("TUI against a real gateway", () => {
       unref() {},
       resume() {},
       pause() {},
-      read: () => null,
+      read() {
+        const data = queued;
+        queued = null;
+        return data;
+      },
     });
+    const press = async (keys: string) => {
+      queued = keys;
+      stdin.emit("readable");
+      await sleep(5);
+    };
+    const type = async (text: string) => {
+      for (const ch of text) await press(ch);
+      await sleep(30);
+      await press("\r");
+    };
     const strip = (s: string) => s.replace(/\u001B\[[0-9;?]*[A-Za-z]/g, "");
     const lastScreen = () => strip(stdout.chunks.filter((c) => c.includes("agent:")).at(-1) ?? "").split("\n");
 
@@ -133,17 +148,20 @@ describe("TUI against a real gateway", () => {
     });
     unmount = () => instance.unmount();
 
+    const written = () => strip(stdout.chunks.join(""));
     await waitForFrame(() => lastScreen().join("\n"), "agent:default");
-    await sleep(100);
-    const lines = lastScreen();
+    await type("unica");
+    await waitForFrame(written, "echo: unica");
+    await sleep(200);
 
-    // The frame fills the whole terminal, and the last lines are the status bar's box, not blank space.
-    expect(lines.length).toBeGreaterThanOrEqual(ROWS);
-    const lastNonEmpty = lines.map((l, i) => [l, i] as const).filter(([l]) => l.trim() !== "").at(-1)!;
-    expect(lastNonEmpty[1]).toBeGreaterThanOrEqual(ROWS - 2);
-    expect(lastNonEmpty[0]).toContain("└");
-    // The input box sits right above the status bar (2 more rows of border + text), not in the middle.
-    const inputRow = lines.findIndex((l) => l.includes("Type a message"));
-    expect(inputRow).toBeGreaterThan(ROWS - 10);
+    // Going to a view and back must not print the conversation again.
+    await type("/turns");
+    await waitForFrame(written, "gateway-wide");
+    await press("\u001B");
+    await sleep(200);
+
+    expect(written().split("▸ You").length - 1).toBe(1);
+    expect(lastScreen().length).toBeLessThan(ROWS);
+    expect(stdout.chunks.join("")).not.toContain("\u001B[?1049h");
   });
 });

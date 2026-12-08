@@ -16,6 +16,7 @@ import {
   type HarnessSupportContext,
 } from "@yggdrasil/sdk";
 import { runToolLoop } from "./tool-loop.js";
+import { createSecretGuard } from "./secrets.js";
 
 export const LLM_HARNESS_ID = "llm";
 
@@ -116,6 +117,7 @@ export function createLlmHarness(options?: { config?: YggdrasilConfig }): AgentH
             void params.events?.emit("loop.guard", { sessionKey: params.sessionKey, ...event });
           },
           getToolDefinition: (name) => getTool(name),
+          secrets: createSecretGuard({ config }),
           // Every tool call goes through here regardless of where it's
           // actually implemented — a server-side tool and a device tool
           // (gateway's tools-runtime device-tool provider hook) both end up

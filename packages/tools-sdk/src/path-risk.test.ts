@@ -1,5 +1,5 @@
 import { mkdir, mkdtemp, rm, symlink, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { pathRisk } from "./path-risk.js";
@@ -34,5 +34,19 @@ describe("pathRisk", () => {
     for (const path of ["../secret.txt", join(base, "secret.txt"), "way-out/secret.txt", join(base, "project-other"), "..", "way-out/missing.txt", "../missing.txt"]) {
       expect(pathRisk(path, root, root), path).toBe("moderate");
     }
+  });
+});
+
+describe("files that hold credentials", () => {
+  it("ask even inside the project", () => {
+    for (const path of [".env", ".env.local", "src/server.pem", "id_ed25519"]) {
+      expect(pathRisk(path, root, root), path).toBe("destructive");
+    }
+    expect(pathRisk(join(homedir(), ".ssh", "config"), root, root)).toBe("destructive");
+  });
+
+  it("leaves example files free", () => {
+    expect(pathRisk(".env.example", root, root)).toBe("safe");
+    expect(pathRisk("environment.ts", root, root)).toBe("safe");
   });
 });

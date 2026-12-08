@@ -519,6 +519,7 @@ export function createGatewayApprovalHandler(events: GatewayContext["events"]): 
       toolName: request.toolName,
       args: request.args,
       riskLevel: request.riskLevel,
+      carriesSecret: request.carriesSecret,
       deviceId: request.deviceId,
     });
 

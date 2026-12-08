@@ -390,7 +390,7 @@ function resolveAdmission(
  * the explicit way to run without approvals.
  */
 export function defaultApprover(config: RunChannelTurnParams["config"]): ToolApprovalHandler | undefined {
-  return config.harness?.toolApproval === "never" ? async () => true : undefined;
+  return config.harness?.toolApproval === "never" ? async (request) => !request.carriesSecret : undefined;
 }
 
 export async function runChannelTurn(params: RunChannelTurnParams): Promise<RunChannelTurnResult> {

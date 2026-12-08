@@ -18,7 +18,7 @@ node packages/cli/dist/index.js tui
 
 | Componente | Descripción |
 |------------|-------------|
-| `MessageList` | Historial de conversación con scroll |
+| `Transcript` / `LiveArea` | Los mensajes terminados quedan en el historial de la terminal (rueda, selección y copiar son los de la terminal); abajo, lo que aún cambia |
 | `InputBox` | Input con historial de comandos (↑↓), multiline (Shift+Enter) |
 | `StreamingMessage` | Respuesta del agente en tiempo real |
 | `ApprovalPrompt` | Diálogo de aprobación para tools destructivas |

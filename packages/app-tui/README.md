@@ -19,13 +19,13 @@ In practice you run it via `yggdrasil tui` (from `@yggdrasil/cli`), not directly
 
 - `src/client/gateway-client.ts` — `GatewayClient`, an `EventEmitter` wrapping a `ws` WebSocket connection to the gateway. `connect()`/`disconnect()`, auto-reconnect with a 2s backoff, `call(method, params, timeoutMs)` for request/response RPC (`{ id, method, params }` → matched by `id`), and emits typed events (`chat.delta`, `chat.final`, `turn.start`, `turn.end`, `tool.execute`, `tool.approval.requested`, `tool.approval.resolved`, `connected`, `disconnected`, `error`) for anything the gateway pushes as `{ type: "event", event, payload }`.
 - `src/client/types.ts` — payload/type definitions for the above.
-- `src/state/store.ts` — `TuiState`, `TuiAction` union, and `tuiReducer` — a single `useReducer` state machine driving the whole app (messages, streaming buffer, active view, agents/providers list, pending tool approval, session list, config, input history, scroll offset).
+- `src/state/store.ts` — `TuiState`, `TuiAction` union, and `tuiReducer` — a single `useReducer` state machine driving the whole app (messages, streaming buffer, active view, agents/providers list, pending tool approval, session list, config, input history).
 - `src/hooks/useGatewayEvents.ts` — subscribes a `GatewayClient` to the reducer, filtering events by the current `sessionKey`.
-- `src/hooks/useKeybinds.ts` — global key handling (Ctrl+C to exit, Ctrl+K to toggle the command palette, Escape to pop the current view, PageUp/PageDown or Shift+Arrow to scroll).
+- `src/hooks/useKeybinds.ts` — global key handling (Ctrl+C to exit, Ctrl+K to toggle the command palette, Escape to pop the current view). Scrolling is the terminal's own.
 - `src/hooks/useTerminalSize.ts` — tracks terminal columns/rows for layout and markdown wrap width.
 - `src/components/App.tsx` — the root component: owns the `GatewayClient` instance, does the initial handshake (`agents.list`, `providers.list`, `config.get`, optionally resuming a session via `sessions.list`/`sessions.get` when `--continue` is passed), builds the `CommandContext` the slash commands run against, and switches between view modes (`chat`, `config`, `sessions`, `agents`, `tools`, `turns`, `command-palette`).
 - `src/commands/` — the slash-command registry (see "Extending" below).
-- `src/components/` — `MessageList`, `MessageItem`, `StreamingMessage`, `ToolCallView`, `InputBox`, `StatusBar`, `ApprovalPrompt`, `CommandPalette`, `SlashAutocomplete`, `SessionList`, and `config/` (`ConfigMenu`, `ProviderMenu`, `ModelMenu`, `ApiKeyForm`) for the settings UI.
+- `src/components/` — `Transcript` (finished messages, printed once into the terminal's scrollback), `LiveArea`, `MessageItem`, `StreamingMessage`, `ToolCallView`, `InputBox`, `StatusBar`, `ApprovalPrompt`, `CommandPalette`, `SlashAutocomplete`, `SessionList`, and `config/` (`ConfigMenu`, `ProviderMenu`, `ModelMenu`, `ApiKeyForm`) for the settings UI.
 - `src/render/` — `markdown.ts` (marked + marked-terminal), `highlight.ts` (cli-highlight), `diff.ts`, `theme.ts` (color palette).
 
 ### Cancelling a turn

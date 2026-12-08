@@ -1,6 +1,8 @@
 import React, { useCallback } from "react";
 import { Box, Text, useInput } from "ink";
 import { theme } from "../render/theme.js";
+import { bothEnds } from "../render/fit.js";
+import { useTerminalSize } from "../hooks/useTerminalSize.js";
 import type { PendingApproval } from "../state/store.js";
 
 type Props = {
@@ -15,6 +17,9 @@ export function ApprovalPrompt({ approval, onRespond }: Props): React.ReactEleme
     },
     [approval.requestId, onRespond],
   );
+
+  const { columns, rows } = useTerminalSize();
+  const args = bothEnds(JSON.stringify(approval.args, null, 2), Math.max(5, rows - 18), Math.max(10, columns - 8));
 
   useInput((input) => {
     if (input === "y" || input === "Y") handleResponse(true);
@@ -51,7 +56,7 @@ export function ApprovalPrompt({ approval, onRespond }: Props): React.ReactEleme
       </Box>
       <Box marginLeft={2}>
         <Text color={theme.dim} wrap="wrap">
-          {JSON.stringify(approval.args, null, 2)}
+          {args}
         </Text>
       </Box>
       <Box marginTop={1} gap={2}>

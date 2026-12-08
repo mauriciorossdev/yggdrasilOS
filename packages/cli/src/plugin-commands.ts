@@ -1,8 +1,10 @@
 import { execSync } from "node:child_process";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
+import { AUTO_PROVIDER_ID, readEffectiveConfig } from "@yggdrasil/config";
 import { PLUGIN_MANIFEST_FILENAME, parsePluginManifest } from "@yggdrasil/sdk";
 import { readConfigFile, uniqueStrings, writeConfigFile } from "./config-io.js";
+import { initProvider } from "./init-provider.js";
 import { resolveWorkspaceRoot } from "./workspace.js";
 
 function detectPackageManager(workspaceRoot: string): "pnpm" | "npm" {
@@ -80,8 +82,12 @@ For Yggdrasil tool details, call \`docs.get("<tool-name>\`) — e.g.:
   await writeFile(join(workspaceRoot, "prompts", "agent.md"), agentMd, "utf8");
   await writeFile(join(workspaceRoot, "prompts", "capabilities.md"), capabilitiesMd, "utf8");
 
+  const { config: known } = await readEffectiveConfig(workspaceRoot);
+  const provider = await initProvider(known);
+
   await writeConfigFile(workspaceRoot, {
-    agents: [{ id: "default", label: "Default Agent", provider: "openai-compat", model: "gpt-4o-mini" }],
+    agents: [{ id: "default", label: "Default Agent", provider: AUTO_PROVIDER_ID }],
+    ...(provider.ollamaModel ? { providers: { ollama: { defaultModel: provider.ollamaModel } } } : {}),
     defaultAgent: "default",
     gateway: { port: 18789, host: "127.0.0.1" },
     channels: {
@@ -99,10 +105,8 @@ For Yggdrasil tool details, call \`docs.get("<tool-name>\`) — e.g.:
   console.log(`Created ${join(workspaceRoot, "extensions")}/`);
   console.log(`Created ${join(workspaceRoot, "prompts")}/agent.md`);
   console.log(`Created ${join(workspaceRoot, "prompts")}/capabilities.md`);
-  console.log("\nNext steps:");
-  console.log("  export OPENAI_API_KEY=...   # the default endpoint is OpenAI");
-  console.log("  yggdrasil plugin install @yggdrasil/tool-weather");
-  console.log("  yggdrasil tui");
+  console.log(`\n${provider.message}`);
+  console.log("\nNext: yggdrasil tui");
 }
 
 export async function cmdPluginList(): Promise<void> {

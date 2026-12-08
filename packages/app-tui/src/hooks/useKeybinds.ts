@@ -36,14 +36,5 @@ export function useKeybinds(
       if (viewMode === "chat") onCycleMode();
       return;
     }
-
-    if (viewMode === "chat") {
-      if (key.pageUp || (key.upArrow && key.shift)) {
-        dispatch({ type: "SCROLL", delta: 5 });
-      }
-      if (key.pageDown || (key.downArrow && key.shift)) {
-        dispatch({ type: "SCROLL", delta: -5 });
-      }
-    }
   });
 }

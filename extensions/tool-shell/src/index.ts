@@ -1,5 +1,5 @@
 import { definePlugin } from "@yggdrasil/sdk";
-import { defineTool } from "@yggdrasil/tools-sdk";
+import { defineTool, pathRisk } from "@yggdrasil/tools-sdk";
 import { runShellInSandbox } from "@yggdrasil/sandbox-runtime";
 import type { YggdrasilConfig } from "@yggdrasil/config";
 
@@ -13,7 +13,6 @@ const SAFE_SEGMENT_PATTERNS: RegExp[] = [
   /^sw_vers\b/,
   /^sysctl\s+-n\s+\S+$/,
   /^system_profiler\s+\S+$/,
-  /^grep\b/,
   /^open\s+-a\s+("[^"]+"|'[^']+'|\S+)$/,
   /^pwd$/,
   /^whoami$/,
@@ -69,10 +68,26 @@ function splitShellSequence(command: string): string[] | null {
   return segments.map((s) => s.trim()).filter(Boolean);
 }
 
-function isSafeShellCommand(command: string): boolean {
+/**
+ * grep reads files, so it is only free over the project's own: no other path, no file of patterns, nothing that the
+ * shell would expand to somewhere else. Filtering another command's output names no file.
+ */
+function isSafeGrep(segment: string, cwd: string, root: string): boolean {
+  const words = (segment.match(/"[^"]*"|'[^']*'|[^\s"']+/g) ?? []).slice(1);
+  if (words.some((w) => /^(-[a-zA-Z]*f|--file)/.test(w))) return false;
+  const operands = words.filter((w) => !w.startsWith("-")).map((w) => w.replace(/^["']|["']$/g, ""));
+  const hasExplicitPattern = words.some((w) => /^(-[a-zA-Z]*e|--regexp)/.test(w));
+  const paths = hasExplicitPattern ? operands : operands.slice(1);
+  if (pathRisk(".", cwd, root) !== "safe") return false;
+  return paths.every((path) => !/^~|\$|`|\.\./.test(path) && pathRisk(path, cwd, root) === "safe");
+}
+
+function isSafeShellCommand(command: string, cwd: string, root: string): boolean {
   const segments = splitShellSequence(command);
   if (!segments || segments.length === 0) return false;
-  return segments.every((seg) => SAFE_SEGMENT_PATTERNS.some((re) => re.test(seg)));
+  return segments.every((seg) =>
+    /^grep\b/.test(seg) ? isSafeGrep(seg, cwd, root) : SAFE_SEGMENT_PATTERNS.some((re) => re.test(seg)),
+  );
 }
 
 const shellExecTool = defineTool({
@@ -82,9 +97,10 @@ const shellExecTool = defineTool({
     "Stdin is closed. Env is restricted to safe variables. " +
     "Returns stdout, stderr, exitCode, and timedOut flag.",
   riskLevel: "destructive",
-  assessRisk(args) {
+  assessRisk(args, context) {
     const command = String(args.command ?? "").trim();
-    return isSafeShellCommand(command) ? "safe" : "destructive";
+    const root = context?.workspaceRoot ?? process.cwd();
+    return isSafeShellCommand(command, args.cwd ? String(args.cwd) : root, root) ? "safe" : "destructive";
   },
   parameters: {
     type: "object",

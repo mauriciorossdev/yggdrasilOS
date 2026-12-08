@@ -1,32 +1,38 @@
-name: Publish npm
+name: CLI package
 
-# Manual only: publishing to npm can't really be undone, so no tag push starts it.
-# It runs as a dry run (pack, no upload) unless "publish" is ticked, and a real
-# publish is only allowed from main. Needs the NPM_TOKEN secret.
+# The npm package `yggdrasil-os` (scripts/pack-cli.mjs). Pull requests build it and
+# install it on the three systems. Publishing is manual only, because it can't be
+# undone and a version number can't be used twice: run the workflow from main with
+# "publish" ticked. Needs the NPM_TOKEN secret.
 on:
   workflow_dispatch:
     inputs:
       publish:
-        description: "Upload to npm (unticked: dry run, nothing leaves the runner)"
+        description: "Upload to npm (unticked: build and install only)"
         type: boolean
         default: false
+  pull_request:
+    paths:
+      - packages/**
+      - extensions/**
+      - scripts/pack-cli.mjs
+      - scripts/smoke-cli.mjs
+      - pnpm-lock.yaml
+      - .github/workflows/publish.yml
 
 permissions:
   contents: read
 
 concurrency:
-  group: publish-npm
-  cancel-in-progress: false
+  group: cli-package-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
-  publish:
+  package:
+    # On pull requests only the public repo runs it: macOS and Windows minutes are free there.
+    if: github.event_name == 'workflow_dispatch' || github.repository == 'mauriciorossdev/yggdrasilOS'
     runs-on: ubuntu-latest
     timeout-minutes: 30
-    env:
-      GIT_AUTHOR_NAME: ci
-      GIT_AUTHOR_EMAIL: ci@example.com
-      GIT_COMMITTER_NAME: ci
-      GIT_COMMITTER_EMAIL: ci@example.com
     steps:
       - name: Refuse a real publish outside main
         if: inputs.publish && github.ref != 'refs/heads/main'
@@ -41,18 +47,61 @@ jobs:
       - uses: actions/setup-node@v7
         with:
           node-version: 22
-          registry-url: https://registry.npmjs.org
 
       - run: pnpm install --frozen-lockfile
-      - run: pnpm build
-      - run: pnpm test
+      - run: pnpm --filter='./packages/**' --filter='./extensions/**' --filter='!@yggdrasil/app-desktop' -r run build
+      - run: node scripts/pack-cli.mjs
 
-      - name: Dry run
-        if: ${{ !inputs.publish }}
-        run: pnpm publish -r --access public --no-git-checks --dry-run
+      - uses: actions/upload-artifact@v7
+        with:
+          name: yggdrasil-os
+          path: dist-cli/*.tgz
+          if-no-files-found: error
 
+  install:
+    needs: package
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+
+      - uses: actions/download-artifact@v8
+        with:
+          name: yggdrasil-os
+          path: dist-cli
+
+      - shell: bash
+        run: node scripts/smoke-cli.mjs dist-cli/*.tgz
+
+  publish:
+    if: inputs.publish
+    needs: install
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          registry-url: https://registry.npmjs.org
+
+      - uses: actions/download-artifact@v8
+        with:
+          name: yggdrasil-os
+          path: dist-cli
+
+      # A prerelease (0.1.0-beta.1) must not become what a plain install gets.
       - name: Publish
-        if: inputs.publish
-        run: pnpm publish -r --access public --no-git-checks
+        run: |
+          tag=latest
+          case "$(basename dist-cli/*.tgz)" in *-*-*-*) tag=beta ;; esac
+          npm publish dist-cli/*.tgz --access public --tag "$tag"
         env:
           NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}

@@ -539,7 +539,9 @@ class YggdrasilClient {
   /// any screen. Falls back to the normal approval card if the answer fails.
   Future<void> _routeApprovalRequest(Map<String, dynamic> response, Function(dynamic) onMessage) async {
     final payload = (response['payload'] as Map?)?.cast<String, dynamic>() ?? {};
-    if (capabilityByName(payload['toolName']?.toString()) != null &&
+    // A call that would send a secret out is always shown to the person.
+    if (payload['carriesSecret'] != true &&
+        capabilityByName(payload['toolName']?.toString()) != null &&
         await PhoneAutoApproveStore.isEnabled()) {
       try {
         await call("tools.approve", {"requestId": payload['requestId'], "approved": true});

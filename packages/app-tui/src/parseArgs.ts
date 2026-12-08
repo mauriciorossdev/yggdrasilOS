@@ -5,7 +5,6 @@ export type CliOptions = {
   apiKey?: string;
   agentId?: string;
   continueSession: boolean;
-  alternateScreen: boolean;
 };
 
 /** Accepts both `--flag value` and `--flag=value`. */
@@ -13,8 +12,6 @@ export function parseArgs(args: string[]): CliOptions {
   const options: CliOptions = {
     gatewayUrl: DEFAULT_GATEWAY_URL,
     continueSession: false,
-    // --no-alt-screen (or YGGDRASIL_TUI_ALT_SCREEN=0) keeps the UI in the normal terminal buffer.
-    alternateScreen: process.env.YGGDRASIL_TUI_ALT_SCREEN !== "0",
   };
   const valueFlags: Record<string, "gatewayUrl" | "apiKey" | "agentId"> = {
     "--connect": "gatewayUrl",
@@ -26,10 +23,6 @@ export function parseArgs(args: string[]): CliOptions {
     const arg = args[i]!;
     if (arg === "--continue" || arg === "-c") {
       options.continueSession = true;
-      continue;
-    }
-    if (arg === "--no-alt-screen") {
-      options.alternateScreen = false;
       continue;
     }
     const eq = arg.indexOf("=");
