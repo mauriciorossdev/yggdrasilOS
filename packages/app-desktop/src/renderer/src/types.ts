@@ -806,6 +806,17 @@ export type PhoneLinkInfo = {
 export type CatalogType = "agent" | "skill" | "mcp" | "hook";
 export type CatalogEntry = { id: string; type: CatalogType; name: string; category: string; description: string; downloads: number };
 export type CatalogFileView = { path: string; text: string | null; previousText: string | null; isNew: boolean; executable: boolean; script: boolean; size: number; merge: boolean };
+export type CatalogProbedTool = { name: string; description: string; readOnly: boolean; destructive: boolean };
+export type CatalogProbeResult =
+  | { status: "ok"; tools: CatalogProbedTool[]; more: boolean }
+  | { status: "account" }
+  | {
+      status: "failed";
+      reason:
+        | "timeout" | "redirect" | "tooBig" | "blocked" | "answer"
+        // The trial in Docker, for a local server.
+        | "noDocker" | "dockerUnavailable" | "noSpace" | "busy" | "download" | "needsBuild" | "didNotStart";
+    };
 export type CatalogPreview = {
   planId: string;
   type: CatalogType;
@@ -821,6 +832,8 @@ export type CatalogPreview = {
   toEdit: string[];
   installed: boolean;
   ownedBy: string | null;
+  probe: { host: string } | "needsSetup" | null;
+  sandbox: { package: string; registry: "npm" | "PyPI"; declaresEnv: boolean } | "needsSetup" | null;
 };
 export type CatalogInstalled = { type: CatalogType; id: string; commit: string; installedAt: string };
 export type CatalogFailure = { ok: false; error: string; code?: string; params?: Record<string, string | number> };

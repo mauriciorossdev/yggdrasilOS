@@ -12038,6 +12038,31 @@ textarea.repo-input.mono { font-family: var(--ygg-font-mono); font-size: 12px; }
   font-size: 12px;
   overflow-wrap: anywhere;
 }
+.catalog-tools {
+  margin-bottom: 12px;
+}
+.catalog-tool-list {
+  max-height: 260px;
+  overflow-y: auto;
+  margin: 0 0 8px;
+  padding: 8px 12px;
+  list-style: none;
+  border: 1px solid var(--ygg-border);
+  border-radius: var(--ygg-radius-md);
+  font-size: 12px;
+}
+.catalog-tool-list li {
+  margin-bottom: 8px;
+  overflow-wrap: anywhere;
+}
+.catalog-tool-list em {
+  margin-left: 8px;
+  color: var(--ygg-text-muted);
+}
+.catalog-tool-list span {
+  display: block;
+  color: var(--ygg-text-muted);
+}
 .catalog-file {
   margin-bottom: 8px;
   border: 1px solid var(--ygg-border);

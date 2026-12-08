@@ -119,6 +119,7 @@ import { registerIdeIpc } from "./ipc/ideIpc.js";
 import { registerPreferencesIpc } from "./ipc/preferencesIpc.js";
 import { registerAgentsIpc } from "./ipc/agentsIpc.js";
 import { registerCatalogIpc } from "./ipc/catalogIpc.js";
+import { killSandbox, sweepSandbox } from "./catalog/sandbox.js";
 import { registerPluginsIpc } from "./ipc/pluginsIpc.js";
 import { registerBrowserIpc } from "./ipc/browserIpc.js";
 
@@ -1324,6 +1325,7 @@ app.whenReady().then(async () => {
   const pathReady = resolveShellPathAsync().then((path) => {
     process.env.PATH = path;
   });
+  void pathReady.then(() => sweepSandbox({ dataDir: app.getPath("userData") })).catch(() => {});
   const savedOnboarding = await loadOnboardingSettings(app.getPath("userData")).catch(() => null);
   setMainLanguage(resolveMainLanguage(savedOnboarding?.language, app.getLocale()));
   installAboutMenu();
@@ -1456,6 +1458,7 @@ app.whenReady().then(async () => {
 });
 
 app.on("will-quit", killShellPathProbes);
+app.on("will-quit", killSandbox);
 
 app.on("window-all-closed", () => {
   if (process.platform !== "darwin") app.quit();

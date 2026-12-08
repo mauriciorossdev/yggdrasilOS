@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useI18n, type MessageKey } from "../i18n/index.js";
 import { Button, Chip, Input, Modal, Select, Tabs } from "../ui/index.js";
 import type { CatalogEntry, CatalogInstalled, CatalogPreview, CatalogType } from "../types.js";
+import { CatalogTools } from "./CatalogTools.js";
 import { CatalogVariables } from "./CatalogVariables.js";
 import { errorText } from "./errorText.js";
 import { ROLES_CHANGED } from "./rolesChanged.js";
@@ -219,6 +220,9 @@ export function CatalogModal({ onClose, onChanged }: { onClose: () => void; onCh
               {preview.toEdit.length > 0 && <p className="catalog-note">{t("catalog.toEdit", { list: preview.toEdit.join(", ") })}</p>}
               {preview.ownedBy && <p className="catalog-warning">{t("catalog.ownedBy", { id: preview.ownedBy })}</p>}
               <p className="catalog-note">{t("catalog.worktrees")}</p>
+              {(preview.probe || preview.sandbox) && (
+              <CatalogTools key={preview.planId} planId={preview.planId} probe={preview.probe} sandbox={preview.sandbox} />
+            )}
 
               <h4>{t("catalog.files", { count: preview.files.length })}</h4>
               {preview.files.map((f, i) => (

@@ -23,6 +23,7 @@ import type {
   CatalogEntry,
   CatalogInstalled,
   CatalogPreview,
+  CatalogProbeResult,
   CatalogResult,
   CatalogType,
   DashboardImportChoices,
@@ -521,6 +522,7 @@ declare global {
         preview: (type: CatalogType, id: string) => Promise<CatalogResult<CatalogPreview>>;
         install: (planId: string, accepted: boolean, replaceExisting: boolean) => Promise<CatalogResult<void>>;
         saveRole: (planId: string, accepted: boolean) => Promise<CatalogResult<void>>;
+        probe: (planId: string) => Promise<CatalogResult<CatalogProbeResult>>;
         variables: () => Promise<CatalogResult<CatalogVariables>>;
         setVariable: (name: string, value: string) => Promise<CatalogResult<void>>;
         installed: () => Promise<CatalogResult<CatalogInstalled[]>>;
