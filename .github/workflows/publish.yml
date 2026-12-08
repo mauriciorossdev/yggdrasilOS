@@ -102,6 +102,6 @@ jobs:
         run: |
           tag=latest
           case "$(basename dist-cli/*.tgz)" in *-*-*-*) tag=beta ;; esac
-          npm publish dist-cli/*.tgz --access public --tag "$tag"
+          npm publish ./dist-cli/*.tgz --access public --tag "$tag"
         env:
           NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
