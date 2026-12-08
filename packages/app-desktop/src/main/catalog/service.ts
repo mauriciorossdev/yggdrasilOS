@@ -6,6 +6,8 @@ import { createHash, randomUUID } from "node:crypto";
 import { join } from "node:path";
 import { applyPlan, listInstalls, ownedBy, removeInstall } from "./install.js";
 import { HOOK_FILE, MCP_FILE, planInstall, type InstallPlan } from "./plan.js";
+import { probeServer, probeTarget, type ProbeOptions, type ProbeResult } from "./probe.js";
+import { probeInSandbox, sandboxTarget, type SandboxOptions, type SandboxResult } from "./sandbox.js";
 import { downloadComponent, listCatalog, resolveCommit, type CatalogEntry, type ComponentType } from "./source.js";
 
 export type CatalogFileView = {
@@ -39,6 +41,10 @@ export type CatalogPreview = {
   installed: boolean;
   /** Another installed component that owns the same files: this one can't be installed until that is removed. */
   ownedBy: string | null;
+  /** For a remote MCP server: where its tools can be asked for before installing, or why they can't. */
+  probe: { host: string } | "needsSetup" | null;
+  /** For a local MCP server: what a trial in Docker would download, or why there is none. */
+  sandbox: { package: string; registry: "npm" | "PyPI"; declaresEnv: boolean } | "needsSetup" | null;
 };
 
 export type CatalogInstalled = { type: ComponentType; id: string; commit: string; installedAt: string };
@@ -86,7 +92,7 @@ function asText(content: Buffer): string | null {
   return Buffer.from(text, "utf8").equals(content) ? text : null;
 }
 
-export function createCatalogService(opts: { dataDir: string; fetchImpl?: typeof fetch }) {
+export function createCatalogService(opts: { dataDir: string; fetchImpl?: typeof fetch; probe?: ProbeOptions; sandbox?: Partial<SandboxOptions> }) {
   const pending = new Map<string, { projectPath: string; plan: InstallPlan }>();
   const source = { fetchImpl: opts.fetchImpl, cacheDir: join(opts.dataDir, "catalog-cache") };
   const recordFile = (projectPath: string): string =>
@@ -112,6 +118,9 @@ export function createCatalogService(opts: { dataDir: string; fetchImpl?: typeof
       const planId = randomUUID();
       pending.set(planId, { projectPath, plan });
       while (pending.size > MAX_PENDING) pending.delete(pending.keys().next().value!);
+
+      const target = type === "mcp" ? probeTarget(component.definition) : null;
+      const local = type === "mcp" ? sandboxTarget(component.definition) : null;
 
       // Every file the component brings, including the ones the project already has unchanged.
       const written = new Map(plan.writes.map((w) => [w.path, w]));
@@ -149,7 +158,28 @@ export function createCatalogService(opts: { dataDir: string; fetchImpl?: typeof
         toEdit: plan.toEdit,
         installed: !!earlier,
         ownedBy: ownedBy(installs, plan),
+        probe: target && target !== "needsSetup" ? { host: target.host } : target,
+        sandbox:
+          local && local !== "needsSetup"
+            ? {
+                package: `${local.name}@${local.version}`,
+                registry: local.runner === "npx" ? "npm" : "PyPI",
+                declaresEnv: Object.values((component.definition?.mcpServers ?? {}) as Record<string, { env?: unknown }>).some((s) => !!s.env),
+              }
+            : local,
       };
+    },
+
+    /** Asks the reviewed server for its tools: over the network when it is remote, inside Docker when it is local. */
+    async probe(projectPath: string, planId: string): Promise<ProbeResult | SandboxResult> {
+      const waiting = pending.get(planId);
+      if (!waiting || waiting.projectPath !== projectPath) throw new CatalogError("expired", "That preview expired; review the component again");
+      const { type, definition } = waiting.plan.component;
+      const target = type === "mcp" ? probeTarget(definition) : null;
+      if (target && target !== "needsSetup") return probeServer(target, opts.probe);
+      const local = type === "mcp" ? sandboxTarget(definition) : null;
+      if (local && local !== "needsSetup") return probeInSandbox(local, { dataDir: opts.dataDir, ...opts.sandbox });
+      throw new CatalogError("shape", "This component has no server that can be asked");
     },
 
     async install(projectPath: string, planId: string, choice: { accepted: boolean; replaceExisting?: boolean }): Promise<void> {

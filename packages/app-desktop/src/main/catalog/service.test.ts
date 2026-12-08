@@ -15,6 +15,7 @@ const fetchImpl = (async (url: string) => {
   if (url.endsWith("/commits/main")) return new Response(COMMIT);
   if (url.endsWith("/agents/x/a.md")) return new Response(body);
   if (url.endsWith("/mcps/x/m.json")) return Response.json({ mcpServers: { m: { command: "run", env: { M_API_KEY: "<your-key>" } } } });
+  if (url.endsWith("/mcps/x/r.json")) return Response.json({ mcpServers: { r: { type: "http", url: "https://mcp.example.com/mcp" } } });
   if (url.endsWith("/skills/x/s/source.json")) return new Response("", { status: 404 });
   if (url.includes("/git/trees/")) return Response.json({ tree: ["SKILL.md", "scripts/audit.mjs"].map((path) => ({ path, type: "blob", mode: "100644", sha: sha("x") })) });
   if (url.includes("/skills/x/s/")) return new Response("x");
@@ -70,4 +71,26 @@ it("takes the front matter out of a role, so its tool list is not mistaken for a
   const service = createCatalogService({ dataDir, fetchImpl });
   const preview = await service.preview(project, "agent", "x/a");
   expect(service.role(project, preview.planId, true).prompt).toBe("You test.\n---\nKeep this rule.");
+});
+
+it("offers to ask a remote server for its tools, only for the project that reviewed it", async () => {
+  const asked: string[] = [];
+  const service = createCatalogService({
+    dataDir,
+    fetchImpl,
+    probe: {
+      lookupImpl: async () => [{ address: "93.184.216.34", family: 4 }],
+      fetchImpl: (async (url: URL) => (asked.push(url.href), new Response("", { status: 401 }))) as unknown as typeof fetch,
+    },
+  });
+  const local = await service.preview(project, "mcp", "x/m");
+  expect(local.probe).toBeNull();
+  await expect(service.probe(project, local.planId)).rejects.toThrow(/no server/);
+
+  const remote = await service.preview(project, "mcp", "x/r");
+  expect(remote.probe).toEqual({ host: "mcp.example.com" });
+  expect(asked).toEqual([]);
+  await expect(service.probe("/another/project", remote.planId)).rejects.toThrow(/expired/);
+  expect(await service.probe(project, remote.planId)).toEqual({ status: "account" });
+  expect(asked).toEqual(["https://mcp.example.com/mcp"]);
 });

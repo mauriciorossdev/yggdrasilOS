@@ -34,6 +34,7 @@ import type {
   CatalogEntry,
   CatalogInstalled,
   CatalogPreview,
+  CatalogProbeResult,
   CatalogResult,
   CatalogType,
   DashboardImportChoices,
@@ -889,6 +890,8 @@ const api = {
     /** Downloads a component and says what installing it would change; main keeps the reviewed copy. */
     preview: (type: CatalogType, id: string): Promise<CatalogResult<CatalogPreview>> =>
       ipcRenderer.invoke("catalog:preview", readArg("--ygg-project-id"), type, id),
+    /** Asks the reviewed remote MCP server for its tool list; no keys are sent and no tool is run. */
+    probe: (planId: string): Promise<CatalogResult<CatalogProbeResult>> => ipcRenderer.invoke("catalog:probe", readArg("--ygg-project-id"), planId),
     install: (planId: string, accepted: boolean, replaceExisting: boolean): Promise<CatalogResult<void>> =>
       ipcRenderer.invoke("catalog:install", readArg("--ygg-project-id"), planId, accepted, replaceExisting),
     /** Keeps a reviewed agent as an Agent Flow role, without installing it. */

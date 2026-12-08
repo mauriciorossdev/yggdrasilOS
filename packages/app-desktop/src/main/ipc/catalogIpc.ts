@@ -52,6 +52,9 @@ export function registerCatalogIpc(): void {
   ipcMain.handle("catalog:preview", (_event, projectId: string, type: ComponentType, id: string) =>
     inProject(projectId, (path) => catalog().preview(path, type, String(id))),
   );
+  ipcMain.handle("catalog:probe", (_event, projectId: string, planId: string) =>
+    inProject(projectId, (path) => catalog().probe(path, String(planId))),
+  );
   ipcMain.handle("catalog:install", (_event, projectId: string, planId: string, accepted: boolean, replaceExisting: boolean) =>
     inProject(projectId, (path) => catalog().install(path, String(planId), { accepted, replaceExisting })),
   );
