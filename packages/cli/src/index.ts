@@ -11,6 +11,7 @@ import type { ToolApprovalHandler } from "@yggdrasil/sdk";
 import { registerBuiltinHarnesses } from "@yggdrasil/harness-runtime";
 import { bootstrapKernel, disposeKernel, hotLoadPlugin, hotUnloadPlugin, startKernel, stopKernel } from "@yggdrasil/kernel";
 import { initSessionStore, resetSessionStoreForTest } from "@yggdrasil/sessions";
+import { withBundledPlugins } from "./bundled-plugins.js";
 import { readConfigFile } from "./config-io.js";
 import {
   createPluginProject,
@@ -41,7 +42,6 @@ Usage:
     --connect <ws-url>                      Connect as client to an existing gateway
     --agent <id>                            Start pinned to a specific agent id
     --api-key <key>                         Gateway API key (default: $YGGDRASIL_API_KEY)
-    --no-alt-screen                         Render in the normal terminal buffer instead of the alternate screen
   yggdrasil gateway                        Start gateway headless (no channels)
   yggdrasil plugin list                    List installed plugins
   yggdrasil plugin install <package>       npm/pnpm add + enable in config
@@ -76,7 +76,7 @@ async function bootstrap(options?: {
     envPort || envHost
       ? { ...(envPort ? { port: Number(envPort) } : {}), ...(envHost ? { host: envHost } : {}) }
       : undefined;
-  const config = mergeConfig(base, { channels: options?.channelConfig, gateway: gatewayOverride });
+  const config = withBundledPlugins(mergeConfig(base, { channels: options?.channelConfig, gateway: gatewayOverride }));
   initSessionStore(config);
   await bootstrapKernel({
     config,
@@ -280,7 +280,6 @@ async function cmdTui(args: string[]): Promise<void> {
   const initialMode = modeArg as (typeof TUI_MODES)[number] | undefined;
   const modelIdx = args.indexOf("--model");
   const model = modelIdx >= 0 ? args[modelIdx + 1] : undefined;
-  const alternateScreen = args.includes("--no-alt-screen") ? false : undefined;
   const apiKeyIdx = args.indexOf("--api-key");
   const apiKey = apiKeyIdx >= 0 ? args[apiKeyIdx + 1] : undefined;
 
@@ -297,7 +296,7 @@ async function cmdTui(args: string[]): Promise<void> {
 
   if (connectUrl) {
     const { launchTui } = await import("@yggdrasil/app-tui");
-    await launchTui({ gatewayUrl: connectUrl, senderIdPrefix, continueSession, agentId, sessionKey, readOnly, initialMode, model, apiKey, alternateScreen });
+    await launchTui({ gatewayUrl: connectUrl, senderIdPrefix, continueSession, agentId, sessionKey, readOnly, initialMode, model, apiKey });
     return;
   }
 
@@ -309,7 +308,7 @@ async function cmdTui(args: string[]): Promise<void> {
   if (await isPortInUse(host, port)) {
     if (await isYggdrasilGateway(host, port)) {
       const { launchTui } = await import("@yggdrasil/app-tui");
-      await launchTui({ gatewayUrl: `ws://${host}:${port}`, senderIdPrefix, continueSession, agentId, sessionKey, readOnly, initialMode, model, apiKey, alternateScreen });
+      await launchTui({ gatewayUrl: `ws://${host}:${port}`, senderIdPrefix, continueSession, agentId, sessionKey, readOnly, initialMode, model, apiKey });
       return;
     }
     // Port in use but not our gateway — fall through to start fresh (EADDRINUSE → clear error)
@@ -327,7 +326,7 @@ async function cmdTui(args: string[]): Promise<void> {
   const gatewayUrl = `ws://${host}:${server.port}`;
 
   const { launchTui } = await import("@yggdrasil/app-tui");
-  const cleanup = await launchTui({ gatewayUrl, senderIdPrefix, continueSession, agentId, sessionKey, readOnly, initialMode, model, apiKey, alternateScreen });
+  const cleanup = await launchTui({ gatewayUrl, senderIdPrefix, continueSession, agentId, sessionKey, readOnly, initialMode, model, apiKey });
 
   const shutdown = async () => {
     if (cleanup) cleanup();

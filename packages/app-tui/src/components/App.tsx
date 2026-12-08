@@ -11,7 +11,8 @@ import { initialState, tuiReducer } from "../state/store.js";
 import { useGatewayEvents } from "../hooks/useGatewayEvents.js";
 import { useKeybinds } from "../hooks/useKeybinds.js";
 import { toChatMessages } from "../state/sessionMessages.js";
-import { MessageList } from "./MessageList.js";
+import { Transcript } from "./Transcript.js";
+import { LiveArea } from "./LiveArea.js";
 import { InputBox } from "./InputBox.js";
 import { StatusBar } from "./StatusBar.js";
 import { ApprovalPrompt } from "./ApprovalPrompt.js";
@@ -394,25 +395,32 @@ export function App({
       });
   }, [client]);
 
+  // Always the first thing rendered, whatever is below it, so it is never mounted twice.
+  const transcript = <Transcript messages={state.messages} epoch={state.transcriptEpoch} />;
+
   if (!state.connected) {
     return (
-      <Box flexDirection="column" paddingX={1} paddingY={1}>
-        {state.connectionError ? (
-          <Text color={theme.error ?? "red"}>
-            Gateway error: {state.connectionError}{"\n"}
-            <Text dimColor>Try: kill $(lsof -t -i:18789) then restart</Text>
-          </Text>
-        ) : (
-          <Text color={theme.warning}>Connecting to gateway at {gatewayUrl}…</Text>
-        )}
-      </Box>
+      <>
+        {transcript}
+        <Box flexDirection="column" paddingX={1} paddingY={1}>
+          {state.connectionError ? (
+            <Text color={theme.error ?? "red"}>
+              Gateway error: {state.connectionError}{"\n"}
+              <Text dimColor>Try: kill $(lsof -t -i:18789) then restart</Text>
+            </Text>
+          ) : (
+            <Text color={theme.warning}>Connecting to gateway at {gatewayUrl}…</Text>
+          )}
+        </Box>
+      </>
     );
   }
 
   return (
-    // Fixed to the terminal height so the message list takes the free space and the input + status bar
-    // stay pinned to the bottom ("100%" gave no height at all: Ink's root has no definite size).
-    <Box flexDirection="column" width="100%" height={termSize.rows}>
+    <>
+      {transcript}
+      {/* Menus are clipped to the screen; the chat takes only what it needs. */}
+      <Box flexDirection="column" width="100%" {...(state.viewMode === "chat" ? {} : { maxHeight: termSize.rows - 1, overflow: "hidden" as const })}>
       {state.viewMode === "command-palette" && (
         <Box justifyContent="center" paddingY={1}>
           <CommandPalette
@@ -527,13 +535,12 @@ export function App({
 
       {(state.viewMode === "chat" || state.viewMode === "command-palette") && (
         <>
-          <MessageList
-            messages={state.messages}
+          <LiveArea
+            isEmpty={state.messages.length === 0}
             streamingText={state.streamingText}
             isStreaming={state.isStreaming}
             isTurnActive={state.isTurnActive}
             toolCalls={state.toolCalls}
-            scrollOffset={state.scrollOffset}
             terminalRows={termSize.rows}
             terminalColumns={termSize.columns}
           />
@@ -574,6 +581,7 @@ export function App({
       )}
 
       <StatusBar state={state} />
-    </Box>
+      </Box>
+    </>
   );
 }

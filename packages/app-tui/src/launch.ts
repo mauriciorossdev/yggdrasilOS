@@ -15,8 +15,6 @@ type LaunchOptions = {
   /** Model id sent as the override on every chat.send, instead of the agent's own. */
   model?: string;
   apiKey?: string;
-  /** Render on the terminal's alternate screen (like vim): the UI owns the whole window and the shell's scrollback is restored on exit. Default true. */
-  alternateScreen?: boolean;
 };
 
 export async function launchTui(options: LaunchOptions): Promise<(() => void) | undefined> {
@@ -32,7 +30,8 @@ export async function launchTui(options: LaunchOptions): Promise<(() => void) | 
       modelOverride: options.model,
       apiKey: options.apiKey,
     }),
-    { exitOnCtrlC: false, alternateScreen: options.alternateScreen ?? process.env.YGGDRASIL_TUI_ALT_SCREEN !== "0" },
+    // The normal terminal screen, not the alternate one: the conversation stays in the terminal's scrollback.
+    { exitOnCtrlC: false },
   );
 
   await waitUntilExit();

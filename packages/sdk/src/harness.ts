@@ -38,6 +38,8 @@ export type ToolApprovalRequest = {
   toolName: string;
   args: Record<string, unknown>;
   riskLevel?: ToolRiskLevel;
+  /** The call would send a secret out: only a person may say yes, whatever is set to answer on its own. */
+  carriesSecret?: boolean;
   /** The requesting connection's registered device id (see gateway's deviceIdByConnectionId), when known — lets the approval UI offer "trust this device" instead of just "approve this one call". Undefined for the desktop app's own loopback connection, or any connection that never registered a device. */
   deviceId?: string;
 };

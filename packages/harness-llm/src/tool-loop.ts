@@ -10,7 +10,7 @@ import type {
   ContentPart,
 } from "@yggdrasil/sdk";
 import type { HarnessAttemptResult } from "@yggdrasil/sdk";
-import type { AgentToolDefinition, ApprovalMode, ToolRiskLevel } from "@yggdrasil/tools-sdk";
+import { isInsideProject, type AgentToolDefinition, type ApprovalMode, type ToolRiskLevel } from "@yggdrasil/tools-sdk";
 import {
   callSignature,
   looksUnfinished,
@@ -23,6 +23,7 @@ import {
   trailingRepeats,
   type LoopGuards,
 } from "./loop-guards.js";
+import { createSecretGuard, type SecretGuard } from "./secrets.js";
 
 export type ToolExecuteEvent = {
   name: string;
@@ -63,6 +64,8 @@ export type ToolLoopOptions = {
   workspaceRoot?: string;
   approveTool?: ToolApprovalHandler;
   getToolDefinition?: (name: string) => AgentToolDefinition | undefined;
+  /** Masks credentials and stops them leaving. Built from the environment when not given: it is never off. */
+  secrets?: SecretGuard;
   onToolExecute?: (event: ToolExecuteEvent) => void;
   onProviderLatency?: (event: ProviderLatencyEvent) => void;
   /**
@@ -215,6 +218,13 @@ export function approvalDecision(mode: ApprovalMode, level: ToolRiskLevel, readO
   }
 }
 
+/** A file tool writing inside the project: its content doesn't leave the computer. */
+function isLocalWrite(name: string, args: Record<string, unknown>, workspaceRoot?: string): boolean {
+  if (name === "write_document") return true;
+  if (name !== "fs_write_file" && name !== "write_file") return false;
+  return typeof args.path === "string" && !!workspaceRoot && isInsideProject(args.path, workspaceRoot, workspaceRoot);
+}
+
 async function executeOneToolCall(
   call: ChatToolCall,
   options: ToolLoopOptions,
@@ -242,27 +252,41 @@ async function executeOneToolCall(
         : (def?.riskLevel ?? "safe");
     const decision = approvalDecision(options.approvalMode ?? "auto", level, def?.readOnly === true, def?.asksInAuto === true);
     const riskLevel = def?.assessRisk ? level : def?.riskLevel;
+    const secrets = options.secrets!;
+
+    const refusal = secrets.refuse(call.name, def?.readOnly === true, args, options.workspaceRoot);
+    if (refusal) {
+      content = `Error: tool execution blocked — ${refusal}`;
+      options.onToolExecute?.({ name: call.name, durationMs: Date.now() - started, ok: false, args: secrets.redactArgs(args), error: content });
+      return { call, content };
+    }
+    // A secret on its way out asks in every mode, "yolo" included. Writing a file of the project stays on the computer.
+    const leaving = isLocalWrite(call.name, args, options.workspaceRoot) ? [] : secrets.find(args);
+    // What gets shown and recorded never carries the value: the mark names which secret it is.
+    const shown = leaving.length ? secrets.redactArgs(args) : args;
 
     if (decision === "auto-deny") {
       content = `Error: tool execution blocked — plan mode is read-only investigation; "${call.name}" would require approval (risk: ${riskLevel ?? "unknown"}). Investigate further and present a plan instead of attempting to act.`;
-      options.onToolExecute?.({ name: call.name, durationMs: Date.now() - started, ok: false, args, error: content });
+      options.onToolExecute?.({ name: call.name, durationMs: Date.now() - started, ok: false, args: shown, error: content });
       return { call, content };
     }
 
     // Nobody to ask (a channel, a scheduled job): refuse rather than run unattended.
-    if (decision === "ask" && !options.approveTool) {
+    const mustAsk = decision === "ask" || leaving.length > 0;
+    if (mustAsk && !options.approveTool) {
       content = "Error: tool execution denied — this conversation has no way to ask the user for permission";
-      options.onToolExecute?.({ name: call.name, durationMs: Date.now() - started, ok: false, args, error: content });
+      options.onToolExecute?.({ name: call.name, durationMs: Date.now() - started, ok: false, args: shown, error: content });
       return { call, content };
     }
 
-    if (decision === "ask" && options.approveTool) {
+    if (mustAsk && options.approveTool) {
       const answer = await raceAbort(
         options.approveTool({
           sessionKey,
           toolName: call.name,
-          args,
-          riskLevel,
+          args: shown,
+          riskLevel: leaving.length ? "destructive" : riskLevel,
+          ...(leaving.length ? { carriesSecret: true } : {}),
         }),
         options.signal,
       );
@@ -270,7 +294,7 @@ async function executeOneToolCall(
       const approved = answer !== CANCELLED && answer;
       if (!approved) {
         content = "Error: tool execution denied by user";
-        options.onToolExecute?.({ name: call.name, durationMs: Date.now() - started, ok: false, args, error: content });
+        options.onToolExecute?.({ name: call.name, durationMs: Date.now() - started, ok: false, args: shown, error: content });
         return { call, content };
       }
     }
@@ -287,23 +311,24 @@ async function executeOneToolCall(
         name: call.name,
         durationMs: Date.now() - started,
         ok: true,
-        args,
+        args: shown,
         result: content,
         image: { base64: output.base64, mimeType: output.mimeType, path: output.path },
       });
       return { call, content, imagePart };
     }
-    content = typeof output === "string" ? output : JSON.stringify(output);
+    // Masked here, once: the same text goes to the model, the history and every screen.
+    content = secrets.redact(typeof output === "string" ? output : JSON.stringify(output));
   } catch (err) {
     ok = false;
-    content = `Error: ${err instanceof Error ? err.message : String(err)}`;
+    content = options.secrets!.redact(`Error: ${err instanceof Error ? err.message : String(err)}`);
   }
 
   options.onToolExecute?.({
     name: call.name,
     durationMs: Date.now() - started,
     ok,
-    args,
+    args: options.secrets!.redactArgs(args),
     ...(ok ? { result: content } : { error: content }),
   });
   return { call, content };
@@ -331,6 +356,7 @@ export async function runToolLoop(options: ToolLoopOptions): Promise<HarnessAtte
   const baseOnDelta = options.onDelta;
   options = {
     ...options,
+    secrets: options.secrets ?? createSecretGuard(),
     onDelta: baseOnDelta
       ? (text) => {
           streamed += text;
@@ -419,7 +445,7 @@ export async function runToolLoop(options: ToolLoopOptions): Promise<HarnessAtte
           refusedRepeats++;
           const content = repeatRefusal(call.name, count - 1);
           options.onGuard?.({ kind: "repeat-refused", detail: call.name });
-          options.onToolExecute?.({ name: call.name, durationMs: 0, ok: false, args: parseToolArgs(call.arguments), error: content });
+          options.onToolExecute?.({ name: call.name, durationMs: 0, ok: false, args: options.secrets!.redactArgs(parseToolArgs(call.arguments)), error: content });
           return Promise.resolve({ call, content });
         }
         return executeOneToolCall(call, options, options.sessionKey);

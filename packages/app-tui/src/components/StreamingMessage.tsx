@@ -3,27 +3,21 @@ import { Box, Text } from "ink";
 import Spinner from "ink-spinner";
 import { theme } from "../render/theme.js";
 import { renderMarkdown } from "../render/markdown.js";
+import { lastRows } from "../render/fit.js";
 
 type Props = {
   text: string;
   isActive: boolean;
-  maxLines?: number;
+  maxRows: number;
+  width: number;
 };
 
-export function StreamingMessage({ text, isActive, maxLines }: Props): React.ReactElement | null {
+export function StreamingMessage({ text, isActive, maxRows, width }: Props): React.ReactElement | null {
   if (!isActive && !text) return null;
 
   const rendered = text ? renderMarkdown(text) : "";
-  let display = rendered;
-  let hiddenAbove = 0;
-
-  if (isActive && maxLines && maxLines > 0) {
-    const lines = rendered.split("\n");
-    if (lines.length > maxLines) {
-      hiddenAbove = lines.length - maxLines;
-      display = lines.slice(-maxLines).join("\n");
-    }
-  }
+  // Only its end while it is being written; the whole reply goes to the history when it finishes.
+  const { text: display, hidden: hiddenAbove } = lastRows(rendered, maxRows, width);
 
   return (
     <Box flexDirection="column" marginBottom={1}>

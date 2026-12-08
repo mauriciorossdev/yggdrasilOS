@@ -46,3 +46,4 @@ coverage/
 # Firebase client config: create your own project (see mobile/app/README.md)
 google-services.json
 GoogleService-Info.plist
+dist-cli

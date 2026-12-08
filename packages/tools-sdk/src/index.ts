@@ -6,4 +6,5 @@ export {
   type ToolParameterSchema,
   type ToolRiskLevel,
 } from "./types.js";
-export { pathRisk } from "./path-risk.js";
+export { isInsideProject, pathRisk } from "./path-risk.js";
+export { isEnvFile, isSensitivePath } from "./sensitive-path.js";

@@ -16,7 +16,6 @@ const diffKindColor: Record<string, string> = {
 
 type Props = {
   message: ChatMessage;
-  maxLines?: number;
 };
 
 const roleConfig: Record<string, { label: string; color: string; icon: string }> = {
@@ -26,7 +25,7 @@ const roleConfig: Record<string, { label: string; color: string; icon: string }>
   tool: { label: "Tool", color: theme.tool, icon: "⚡" },
 };
 
-function MessageItemImpl({ message, maxLines }: Props): React.ReactElement {
+function MessageItemImpl({ message }: Props): React.ReactElement {
   const cfg = roleConfig[message.role] ?? roleConfig.system!;
 
   if (message.role === "tool") {
@@ -72,17 +71,7 @@ function MessageItemImpl({ message, maxLines }: Props): React.ReactElement {
     );
   }
 
-  const rendered = message.role === "assistant" ? renderMarkdown(message.text) : message.text;
-  let content = rendered;
-  let hiddenBelow = 0;
-
-  if (maxLines && maxLines > 0) {
-    const lines = rendered.split("\n");
-    if (lines.length > maxLines) {
-      hiddenBelow = lines.length - maxLines;
-      content = lines.slice(0, maxLines).join("\n");
-    }
-  }
+  const content = message.role === "assistant" ? renderMarkdown(message.text) : message.text;
 
   return (
     <Box flexDirection="column" marginBottom={1}>
@@ -97,11 +86,6 @@ function MessageItemImpl({ message, maxLines }: Props): React.ReactElement {
       <Box marginLeft={2}>
         <Text wrap="wrap">{content}</Text>
       </Box>
-      {hiddenBelow > 0 && (
-        <Box marginLeft={2}>
-          <Text color={theme.dim}>… {hiddenBelow} more lines (use /export for full transcript)</Text>
-        </Box>
-      )}
     </Box>
   );
 }

@@ -8,13 +8,12 @@ function fresh(): TuiState {
 describe("tuiReducer", () => {
   it("ADD_USER_MESSAGE pushes user message and resets scroll", () => {
     const s = tuiReducer(
-      { ...fresh(), scrollOffset: 5 },
+      { ...fresh() },
       { type: "ADD_USER_MESSAGE", text: "hello" },
     );
     expect(s.messages).toHaveLength(1);
     expect(s.messages[0]!.role).toBe("user");
     expect(s.messages[0]!.text).toBe("hello");
-    expect(s.scrollOffset).toBe(0);
   });
 
   it("CHAT_DELTA accumulates streaming text", () => {
@@ -130,26 +129,39 @@ describe("tuiReducer", () => {
         messages: [{ id: "1", role: "user", text: "hi", timestamp: 0 }],
         streamingText: "partial",
         isStreaming: true,
-        scrollOffset: 3,
       },
       { type: "RESET_MESSAGES" },
     );
     expect(s.messages).toHaveLength(0);
     expect(s.streamingText).toBe("");
     expect(s.isStreaming).toBe(false);
-    expect(s.scrollOffset).toBe(0);
   });
 
-  it("SCROLL clamps at 0", () => {
-    let s = fresh();
-    s = tuiReducer(s, { type: "SCROLL", delta: -5 });
-    expect(s.scrollOffset).toBe(0);
+  const said = (id: string, role: "user" | "assistant", text: string) => ({ id, role, text, timestamp: 0 });
+  const onScreen = () => ({
+    ...initialState(),
+    sessionKey: "k",
+    messages: [said("1", "user", "hola"), said("2", "assistant", "echo: hola")],
+  });
 
-    s = tuiReducer(s, { type: "SCROLL", delta: 10 });
-    expect(s.scrollOffset).toBe(10);
+  it("adds nothing when the conversation on screen is loaded again", () => {
+    const s = tuiReducer(onScreen(), { type: "LOAD_SESSION", sessionKey: "k", messages: [said("a", "user", "hola"), said("b", "assistant", "echo: hola")] });
+    expect(s.transcriptEpoch).toBe(0);
+    expect(s.messages.map((m) => m.id)).toEqual(["1", "2"]);
+  });
 
-    s = tuiReducer(s, { type: "SCROLL", delta: -3 });
-    expect(s.scrollOffset).toBe(7);
+  it("adds only what was missed after reconnecting", () => {
+    const saved = [said("a", "user", "hola"), said("b", "assistant", "echo: hola"), said("c", "assistant", "late reply")];
+    const s = tuiReducer(onScreen(), { type: "RESYNC_SESSION", messages: saved, notice: "back" });
+    expect(s.transcriptEpoch).toBe(0);
+    expect(s.messages.map((m) => m.text)).toEqual(["hola", "echo: hola", "late reply", "back"]);
+  });
+
+  it("starts a new transcript when another conversation replaces it", () => {
+    expect(tuiReducer(onScreen(), { type: "RESET_MESSAGES" }).transcriptEpoch).toBe(1);
+    const other = tuiReducer(onScreen(), { type: "LOAD_SESSION", sessionKey: "other", messages: [said("a", "user", "hola")] });
+    expect(other.transcriptEpoch).toBe(1);
+    expect(other.messages).toHaveLength(1);
   });
 
   it("PUSH_INPUT_HISTORY appends and resets historyIndex", () => {
@@ -165,7 +177,7 @@ describe("tuiReducer", () => {
       { id: "l2", role: "assistant" as const, text: "hello", timestamp: 200 },
     ];
     const s = tuiReducer(
-      { ...fresh(), viewMode: "sessions", streamingText: "partial", isStreaming: true, scrollOffset: 5 },
+      { ...fresh(), viewMode: "sessions", streamingText: "partial", isStreaming: true },
       { type: "LOAD_SESSION", sessionKey: "new-key", messages: msgs },
     );
     expect(s.sessionKey).toBe("new-key");
@@ -173,6 +185,5 @@ describe("tuiReducer", () => {
     expect(s.viewMode).toBe("chat");
     expect(s.streamingText).toBe("");
     expect(s.isStreaming).toBe(false);
-    expect(s.scrollOffset).toBe(0);
   });
 });

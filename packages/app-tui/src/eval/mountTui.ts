@@ -8,7 +8,7 @@ export type TuiHandle = {
   submit: (text: string) => Promise<void>;
   /** Writes raw keys, e.g. "y", "\u001B" for Esc. */
   press: (keys: string) => void;
-  /** The most recent full frame, ANSI stripped, one string per terminal row. */
+  /** The conversation so far and the current frame, ANSI stripped, one string per row. */
   screen: () => string[];
   unmount: () => void;
 };
@@ -69,9 +69,9 @@ export function mountTui(options: MountOptions): TuiHandle {
       stdin: stdin as never,
       exitOnCtrlC: false,
       patchConsole: false,
-      // Ink treats CI=1 as non-interactive and then only draws the last frame at unmount, which would leave a
-      // driver reading an empty screen (the Docker sandbox sets CI=1). This fake terminal is always interactive.
-      interactive: true,
+      // Each write is then the whole picture: the finished messages and what is below them. A terminal keeps the
+      // former in its history, which this fake one doesn't have. It also draws under CI=1 (the Docker sandbox sets it).
+      debug: true,
     },
   );
 

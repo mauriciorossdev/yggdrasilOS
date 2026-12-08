@@ -68,7 +68,8 @@ export type TuiState = {
 
   viewMode: ViewMode;
   viewStack: ViewMode[];
-  scrollOffset: number;
+  /** Goes up when the messages are replaced rather than extended. */
+  transcriptEpoch: number;
   inputHistory: string[];
   historyIndex: number;
 
@@ -104,7 +105,7 @@ export function initialState(): TuiState {
     lastUsage: null,
     viewMode: "chat",
     viewStack: [],
-    scrollOffset: 0,
+    transcriptEpoch: 0,
     inputHistory: [],
     historyIndex: -1,
     config: null,
@@ -133,7 +134,6 @@ export type TuiAction =
   | { type: "SET_VIEW_MODE"; mode: ViewMode }
   | { type: "PUSH_VIEW"; mode: ViewMode }
   | { type: "POP_VIEW" }
-  | { type: "SCROLL"; delta: number }
   | { type: "RESET_MESSAGES" }
   | { type: "PUSH_INPUT_HISTORY"; text: string }
   | { type: "SET_HISTORY_INDEX"; index: number }
@@ -153,6 +153,21 @@ export type TuiAction =
 let messageCounter = 0;
 function nextMessageId(): string {
   return `msg-${++messageCounter}`;
+}
+
+/**
+ * The screen after reading a conversation from the gateway. What is already printed can't be taken back, so when it is
+ * the one on screen only what comes after the last thing both have is added; otherwise it is printed from the start.
+ */
+function reconcile(state: TuiState, incoming: ChatMessage[], sameSession: boolean): Pick<TuiState, "messages" | "transcriptEpoch"> {
+  if (state.messages.length === 0) return { messages: incoming, transcriptEpoch: state.transcriptEpoch };
+  // Tool and system lines on screen are not all saved with the session: compare what was said.
+  const said = [...state.messages].reverse().find((m) => m.role === "user" || m.role === "assistant");
+  let at = sameSession && said ? incoming.length - 1 : -1;
+  while (at >= 0 && (incoming[at]!.role !== said!.role || incoming[at]!.text !== said!.text)) at--;
+  return at < 0
+    ? { messages: incoming, transcriptEpoch: state.transcriptEpoch + 1 }
+    : { messages: [...state.messages, ...incoming.slice(at + 1)], transcriptEpoch: state.transcriptEpoch };
 }
 
 export function tuiReducer(state: TuiState, action: TuiAction): TuiState {
@@ -178,7 +193,6 @@ export function tuiReducer(state: TuiState, action: TuiAction): TuiState {
             timestamp: Date.now(),
           },
         ],
-        scrollOffset: 0,
       };
 
     case "ADD_SYSTEM_MESSAGE":
@@ -193,7 +207,6 @@ export function tuiReducer(state: TuiState, action: TuiAction): TuiState {
             timestamp: Date.now(),
           },
         ],
-        scrollOffset: 0,
       };
 
     case "CHAT_DELTA":
@@ -220,7 +233,6 @@ export function tuiReducer(state: TuiState, action: TuiAction): TuiState {
         isStreaming: false,
         isCancelling: false,
         retryNotice: null,
-        scrollOffset: 0,
         lastUsage: action.payload.usage ?? state.lastUsage,
       };
 
@@ -247,20 +259,19 @@ export function tuiReducer(state: TuiState, action: TuiAction): TuiState {
     case "CANCEL_SETTLED":
       return { ...state, isCancelling: false };
 
-    case "RESYNC_SESSION":
+    case "RESYNC_SESSION": {
+      const next = reconcile(state, action.messages, true);
       return {
         ...state,
-        messages: [
-          ...action.messages,
-          { id: nextMessageId(), role: "system", text: action.notice, timestamp: Date.now() },
-        ],
+        transcriptEpoch: next.transcriptEpoch,
+        messages: [...next.messages, { id: nextMessageId(), role: "system", text: action.notice, timestamp: Date.now() }],
         streamingText: "",
         isStreaming: false,
         isTurnActive: false,
         isCancelling: false,
         pendingApproval: null,
-        scrollOffset: 0,
       };
+    }
 
     case "TOOL_EXECUTE": {
       const toolCalls = new Map(state.toolCalls);
@@ -284,7 +295,6 @@ export function tuiReducer(state: TuiState, action: TuiAction): TuiState {
               toolArgs: action.payload.args,
             },
           ],
-          scrollOffset: 0,
         };
       }
       return { ...state, toolCalls };
@@ -342,19 +352,13 @@ export function tuiReducer(state: TuiState, action: TuiAction): TuiState {
       return { ...state, viewStack: nextStack, viewMode: prevMode };
     }
 
-    case "SCROLL":
-      return {
-        ...state,
-        scrollOffset: Math.max(0, state.scrollOffset + action.delta),
-      };
-
     case "RESET_MESSAGES":
       return {
         ...state,
+        transcriptEpoch: state.transcriptEpoch + 1,
         messages: [],
         streamingText: "",
         isStreaming: false,
-        scrollOffset: 0,
       };
 
     case "PUSH_INPUT_HISTORY":
@@ -393,12 +397,11 @@ export function tuiReducer(state: TuiState, action: TuiAction): TuiState {
     case "LOAD_SESSION":
       return {
         ...state,
+        ...reconcile(state, action.messages, action.sessionKey === state.sessionKey),
         sessionKey: action.sessionKey,
         sessionTitle: action.title ?? null,
-        messages: action.messages,
         streamingText: "",
         isStreaming: false,
-        scrollOffset: 0,
         viewMode: "chat",
         viewStack: [],
       };
