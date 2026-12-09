@@ -160,7 +160,8 @@ describe("TUI against a real gateway", () => {
     await press("\u001B");
     await sleep(200);
 
-    expect(written().split("▸ You").length - 1).toBe(1);
+    // The reply only ever lives in the printed history, so seeing it once means nothing was printed again.
+    expect(written().split("echo: unica").length - 1).toBe(1);
     expect(lastScreen().length).toBeLessThan(ROWS);
     expect(stdout.chunks.join("")).not.toContain("\u001B[?1049h");
   });

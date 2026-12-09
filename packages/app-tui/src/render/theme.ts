@@ -16,9 +16,13 @@ export const theme = {
   system: "#FBBF24",
   tool: "#F472B6",
 
+  /** Background of the messages the user sent, a shade lighter than the pane. */
+  userBg: "#464C55",
+
   statusBar: {
     bg: "#1F2937",
     fg: "#9CA3AF",
-    accent: "#7C3AED",
+    // Same as the desktop app's --ygg-accent.
+    accent: "#D97757",
   },
 } as const;

@@ -27,13 +27,14 @@ import {
   listPlugins,
   listHarnesses,
 } from "@yggdrasil/kernel";
-import { ingestInboundMessage, runChannelTurn, compactSessionNow } from "@yggdrasil/pipeline";
+import { ingestInboundMessage, runChannelTurn, compactSessionNow, setPaneDelegate } from "@yggdrasil/pipeline";
 import type { SessionStore } from "@yggdrasil/sessions";
 import { getSessionStore } from "@yggdrasil/sessions";
 import { listTools, resolveTools, setDeviceToolProvider } from "@yggdrasil/tools-runtime";
 import type { AgentToolDefinition, ApprovalMode, ToolParameterSchema, ToolRiskLevel } from "@yggdrasil/tools-sdk";
 import { pushTurnLog, getTurnLogSnapshot } from "./turn-log.js";
 import { createActiveTurnTracker, type ActiveTurnTracker } from "./activeTurns.js";
+import { PaneRegistry, SessionQueue, createPaneDelegate } from "./pane-delegation.js";
 
 export type GatewayContext = {
   config: YggdrasilConfig;
@@ -83,6 +84,10 @@ const turnControllers = new Map<string, AbortController>();
 function getApprovalMode(sessionKey: string): ApprovalMode {
   return approvalModes.get(sessionKey) ?? "auto";
 }
+// Terminals attached to this gateway, and one-turn-at-a-time per attached conversation (see pane-delegation.ts).
+const paneRegistry = new PaneRegistry();
+const sessionQueue = new SessionQueue();
+let paneDelegateInstalled = false;
 
 // How much each mode lets run without asking, from least to most (tool-loop.ts approvalDecision):
 // plan runs only what is safe or read-only and refuses the rest, restrict asks for everything,
@@ -478,6 +483,7 @@ export function handleGatewayConnectionClosed(connectionId: string): void {
   verifiedDeviceByConnectionId.delete(connectionId);
   // A phone that vanished must not leave a desktop pane "focused on mobile" and widened.
   releaseTerminalExpansions(connectionId);
+  paneRegistry.detach(connectionId);
   deviceToolsByConnection.delete(connectionId);
   connectionRemoteAddress.delete(connectionId);
   const deviceId = deviceIdByConnectionId.get(connectionId);
@@ -925,6 +931,9 @@ function registerBuiltinMethods(): void {
 
     const approvalHandler = createGatewayApprovalHandler(ctx.events);
 
+    // A terminal's conversation also takes tasks from other agents: they take turns instead of interleaving.
+    const releaseQueue = paneRegistry.has(sessionKey) ? await sessionQueue.acquire(sessionKey) : undefined;
+
     // One in-flight turn per session: chat.cancel aborts it through this controller.
     const controller = new AbortController();
     turnControllers.set(sessionKey, controller);
@@ -951,6 +960,7 @@ function registerBuiltinMethods(): void {
     } finally {
       // A newer turn on the same session may have replaced the entry; only drop our own.
       if (turnControllers.get(sessionKey) === controller) turnControllers.delete(sessionKey);
+      releaseQueue?.();
     }
 
     pushTurnLog({
@@ -973,6 +983,42 @@ function registerBuiltinMethods(): void {
       harnessId: result.harnessId,
       usage: result.usage,
     };
+  });
+
+  // A terminal (TUI) says which conversation and agent it shows, so other agents can hand it tasks. Only terminals
+  // on this computer count; the entry goes away when the connection closes.
+  registerCoreMethod("tui.attach", async (params, ctx, connectionId) => {
+    const sessionKey = String(params.sessionKey ?? "");
+    const agentId = String(params.agentId ?? "");
+    if (!sessionKey || !agentId) throw new Error("tui.attach: sessionKey and agentId required");
+    if (!connectionId || !isLoopbackConnection(connectionId)) return { attached: false };
+    paneRegistry.attach({
+      connectionId,
+      sessionKey,
+      agentId,
+      ...(typeof params.model === "string" && params.model ? { model: params.model } : {}),
+      ...(typeof params.provider === "string" && params.provider ? { provider: params.provider } : {}),
+    });
+    if (!paneDelegateInstalled) {
+      paneDelegateInstalled = true;
+      setPaneDelegate(
+        createPaneDelegate({
+          registry: paneRegistry,
+          queue: sessionQueue,
+          turnControllers,
+          getApprovalMode,
+          permissiveness: APPROVAL_PERMISSIVENESS,
+          runTurn: runChannelTurn,
+          approveTool: createGatewayApprovalHandler(ctx.events),
+          events: ctx.events,
+          config: ctx.config,
+          workspaceRoot: ctx.workspaceRoot ?? undefined,
+          sessionStore: ctx.sessionStore,
+          logTurn: (entry) => pushTurnLog(entry as Parameters<typeof pushTurnLog>[0]),
+        }),
+      );
+    }
+    return { attached: true };
   });
 
   registerCoreMethod("chat.cancel", async (params) => {

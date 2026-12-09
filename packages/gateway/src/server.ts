@@ -388,6 +388,10 @@ export async function startGatewayServer(options: GatewayServerOptions): Promise
     const unsubDelegateStart = context.events.on("agentflow.delegate.start", (payload) => {
       sendEvent({ type: "event", event: "agentflow.delegate.start", payload });
     });
+    // A task another agent handed to the terminal showing this conversation (see pane-delegation.ts).
+    const unsubChatIncoming = context.events.on("chat.incoming", (payload) => {
+      sendEvent({ type: "event", event: "chat.incoming", payload });
+    });
     // Device-tools protocol (notes/yggdrasil-mobile/phone-gateway-connectivity-design.md
     // section 3) — broadcast to every connected client same as the approval
     // events above; only the phone connection that actually owns the named
@@ -558,6 +562,7 @@ export async function startGatewayServer(options: GatewayServerOptions): Promise
       unsubProviderRetry();
       unsubApprovalModeChanged();
       unsubDelegateStart();
+      unsubChatIncoming();
       unsubDeviceInvokeReq();
       unsubDeviceInvokeProgress();
       unsubDeviceInvokeCancel();

@@ -2,6 +2,7 @@ import React from "react";
 import { render } from "ink";
 import { App } from "./components/App.js";
 import type { ApprovalMode } from "./client/types.js";
+import { bottomPadding } from "./render/bottomAnchor.js";
 
 type LaunchOptions = {
   gatewayUrl: string;
@@ -18,6 +19,9 @@ type LaunchOptions = {
 };
 
 export async function launchTui(options: LaunchOptions): Promise<(() => void) | undefined> {
+  // Start with the input at the bottom of the pane instead of right under the shell prompt.
+  if (process.stdout.isTTY && process.stdout.rows) process.stdout.write(bottomPadding(process.stdout.rows));
+
   const { waitUntilExit, unmount } = render(
     React.createElement(App, {
       gatewayUrl: options.gatewayUrl,

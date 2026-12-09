@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 const turn = vi.hoisted(() => ({ params: undefined as undefined | Record<string, any> }));
 
 vi.mock("@yggdrasil/pipeline", () => ({
+  getPaneDelegate: () => undefined,
   runChannelTurn: async (params: Record<string, any>) => {
     turn.params = params;
     return { replyText: "ok", harnessId: "fake" };
