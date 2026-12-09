@@ -1,6 +1,9 @@
 import { contextBridge, ipcRenderer, webUtils, type IpcRendererEvent } from "electron";
 import type { UpdateState } from "../main/updateFlow.js";
 import type { TelemetryView } from "../main/telemetry.js";
+import type { InstallChoices as PackageInstallChoices, InstallEntry as PackageInstallEntry } from "../main/complementoPackage.js";
+import type { CommunityEntry } from "../main/catalog/community.js";
+import type { CommunityReview, PackageExportResult, PackageOpenResult } from "../main/ipc/packageIpc.js";
 import { release } from "node:os";
 import type {
   AgentFlow,
@@ -837,6 +840,17 @@ const api = {
       dashboard: DashboardImportPreview | null;
     } | null> => ipcRenderer.invoke("settings:import"),
   },
+  /** Sharing a complemento as a file (main/complementoPackage.ts). The window only sees summaries. */
+  packages: {
+    exportComplemento: (scope: PluginScope, id: string): Promise<PackageExportResult> =>
+      ipcRenderer.invoke("package:export", readArg("--ygg-project-id"), scope, id),
+    open: (): Promise<PackageOpenResult> => ipcRenderer.invoke("package:open", readArg("--ygg-project-id")),
+    install: (planId: string, choices: PackageInstallChoices): Promise<PackageInstallResult> => ipcRenderer.invoke("package:install", planId, choices),
+    installs: (): Promise<PackageInstallEntry[]> => ipcRenderer.invoke("package:installs"),
+    communityList: (): Promise<PackageAnswer<CommunityEntry[]>> => ipcRenderer.invoke("package:communityList"),
+    communityReview: (id: string): Promise<PackageAnswer<CommunityReview>> => ipcRenderer.invoke("package:communityReview", readArg("--ygg-project-id"), id),
+    uninstall: (dir: string, force: boolean): Promise<PackageUninstallResult> => ipcRenderer.invoke("package:uninstall", dir, force),
+  },
   roles: {
     listCustom: (): Promise<CustomRole[]> => ipcRenderer.invoke("roles:listCustom"),
     saveCustom: (role: { label: string; summary?: string; systemPrompt: string }): Promise<CustomRole[]> =>
@@ -904,6 +918,14 @@ const api = {
     installed: (): Promise<CatalogResult<CatalogInstalled[]>> => ipcRenderer.invoke("catalog:installed", readArg("--ygg-project-id")),
     remove: (type: CatalogType, id: string): Promise<CatalogResult<{ kept: string[] }>> =>
       ipcRenderer.invoke("catalog:remove", readArg("--ygg-project-id"), type, id),
+    /** A `yggdrasil://catalog/<id>` link asked this window to show that community complemento (main/catalogDeepLink.ts). */
+    onOpenRequest: (handler: (id: string) => void): (() => void) => {
+      const listener = (_event: IpcRendererEvent, payload: { id: string }) => handler(payload.id);
+      ipcRenderer.on("catalog:openRequest", listener);
+      return () => ipcRenderer.removeListener("catalog:openRequest", listener);
+    },
+    /** The link that arrived while this window was still loading, once. */
+    takePendingOpen: (): Promise<string | null> => ipcRenderer.invoke("catalog:takePendingOpen"),
   },
   skills: {
     /** Project, user and installed-plugin skills Claude Code would see for this project window. */
@@ -965,3 +987,6 @@ const api = {
 contextBridge.exposeInMainWorld("yggdrasil", api);
 
 export type YggdrasilPreloadApi = typeof api;
+export type PackageInstallResult = { ok: true; entry: PackageInstallEntry } | { ok: false; error: string };
+export type PackageUninstallResult = { removed: true } | { removed: false; changed: string[]; unknown?: true };
+export type PackageAnswer<T> = { ok: true; value: T } | { ok: false; error: string; code?: string; params?: Record<string, string | number> };

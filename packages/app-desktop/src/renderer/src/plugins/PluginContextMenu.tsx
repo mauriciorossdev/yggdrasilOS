@@ -13,10 +13,13 @@ type Props = {
   onReload: () => void;
   onReveal: () => void;
   onShare?: () => void;
+  onExport?: () => void;
+  /** Set when this complemento came from a package. */
+  onUninstall?: () => void;
 };
 
 /** Same outside-click/Escape-to-close shell as SessionContextMenu.tsx, no rename/delete — a complemento's identity lives in its own manifest.json, not something this menu edits. */
-export function PluginContextMenu({ plugin, x, y, onClose, onOpenTab, onOpenPanel, onReload, onReveal, onShare }: Props) {
+export function PluginContextMenu({ plugin, x, y, onClose, onOpenTab, onOpenPanel, onReload, onReveal, onShare, onExport, onUninstall }: Props) {
   const { t } = useI18n();
   const ref = useRef<HTMLDivElement>(null);
 
@@ -78,6 +81,30 @@ export function PluginContextMenu({ plugin, x, y, onClose, onOpenTab, onOpenPane
           }}
         >
           {t("plugins.menu.shareBoard")}
+        </button>
+      )}
+      {onExport && (
+        <button
+          type="button"
+          className="context-menu-item"
+          onClick={() => {
+            onExport();
+            onClose();
+          }}
+        >
+          {t("plugins.menu.export")}
+        </button>
+      )}
+      {onUninstall && (
+        <button
+          type="button"
+          className="context-menu-item"
+          onClick={() => {
+            onUninstall();
+            onClose();
+          }}
+        >
+          {t("plugins.menu.uninstall")}
         </button>
       )}
     </div>

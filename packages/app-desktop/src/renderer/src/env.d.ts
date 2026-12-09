@@ -89,6 +89,14 @@ import type {
   PhoneLinkInfo,
   HubTestResult,
   HubUrlCheck,
+  PackageExportResult,
+  PackageInstallChoices,
+  PackageInstallEntry,
+  PackageInstallResult,
+  PackageOpenResult,
+  PackageUninstallResult,
+  CommunityEntry,
+  CommunityReview,
 } from "./types.js";
 import type { ThemeSettings } from "@yggdrasil/ui-kit";
 
@@ -483,6 +491,15 @@ declare global {
           dashboard: DashboardImportPreview | null;
         } | null>;
       };
+      packages: {
+        exportComplemento: (scope: "global" | "project", id: string) => Promise<PackageExportResult>;
+        open: () => Promise<PackageOpenResult>;
+        install: (planId: string, choices: PackageInstallChoices) => Promise<PackageInstallResult>;
+        installs: () => Promise<PackageInstallEntry[]>;
+        communityList: () => Promise<CatalogResult<CommunityEntry[]>>;
+        communityReview: (id: string) => Promise<CatalogResult<CommunityReview>>;
+        uninstall: (dir: string, force: boolean) => Promise<PackageUninstallResult>;
+      };
       roles: {
         listCustom: () => Promise<CustomRole[]>;
         saveCustom: (role: { label: string; summary?: string; systemPrompt: string }) => Promise<CustomRole[]>;
@@ -527,6 +544,8 @@ declare global {
         setVariable: (name: string, value: string) => Promise<CatalogResult<void>>;
         installed: () => Promise<CatalogResult<CatalogInstalled[]>>;
         remove: (type: CatalogType, id: string) => Promise<CatalogResult<{ kept: string[] }>>;
+        onOpenRequest: (handler: (id: string) => void) => () => void;
+        takePendingOpen: () => Promise<string | null>;
       };
       skills: {
         list: () => Promise<SkillInfo[]>;

@@ -10,8 +10,8 @@ import { PLUGIN_ID_RE, readManifest } from "./plugins.js";
 
 export const DASHBOARD_HEADING = "## Dashboard";
 
-const MAX_FILES = 100;
-const MAX_PLUGIN_BYTES = 5 * 1024 * 1024;
+export const MAX_FILES = 100;
+export const MAX_PLUGIN_BYTES = 5 * 1024 * 1024;
 const MAX_TOTAL_BYTES = 20 * 1024 * 1024;
 const MAX_INSTANCES = 100;
 /** A Dashboard widget has no access to projects; an imported one doesn't get to ask for it. */
@@ -52,13 +52,13 @@ export type ImportResult = { addedWidgets: string[]; replacedWidgets: string[]; 
 
 const pluginIdOf = (pluginKey: string): string => pluginKey.slice("global:".length);
 
-function isSafePath(path: string): boolean {
+export function isSafePath(path: string): boolean {
   if (!path || path.startsWith("/") || path.includes("\\") || path.includes("\0") || /^[A-Za-z]:/.test(path)) return false;
   return path.split("/").every((s) => s !== "" && s !== "." && s !== "..");
 }
 
 /** The files of an installed plugin; links, version control and dependencies stay behind. */
-async function readPlugin(dir: string): Promise<BundleFile[] | null> {
+export async function readPlugin(dir: string): Promise<BundleFile[] | null> {
   const files: BundleFile[] = [];
   let total = 0;
   const walk = async (rel: string): Promise<void> => {
@@ -160,7 +160,7 @@ export function parseDashboard(markdown: string): DashboardBundle | null {
   return { version: 1, instances, plugins };
 }
 
-async function writeFiles(dir: string, files: BundleFile[]): Promise<void> {
+export async function writeFiles(dir: string, files: BundleFile[]): Promise<void> {
   for (const file of files) {
     const target = join(dir, file.path);
     await mkdir(dirname(target), { recursive: true });
@@ -168,7 +168,7 @@ async function writeFiles(dir: string, files: BundleFile[]): Promise<void> {
   }
 }
 
-function asText(content: Buffer): string | null {
+export function asText(content: Buffer): string | null {
   if (content.includes(0)) return null;
   const text = content.toString("utf8");
   return Buffer.from(text, "utf8").equals(content) ? text : null;
