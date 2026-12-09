@@ -194,6 +194,9 @@ function AgentDock({ launchClis, bodyRef }: DockProps) {
   );
 }
 
+/** How long to wait for the still image before hiding the native page view anyway. */
+const SNAPSHOT_HIDE_AFTER_MS = 400;
+
 export function BrowserTabView() {
   const { t } = useI18n();
   const placeholderRef = useRef<HTMLDivElement>(null);
@@ -264,11 +267,21 @@ export function BrowserTabView() {
           if (!visibleRef.current) return;
           // Read now: the panel may already have moved by the time the snapshot arrives.
           const width = cropWidthRef.current;
+          // Hide the view even if the capture is slow: capturePage can hang on a heavy page, and until the
+          // view is hidden it stays painted over whatever the app draws there.
+          let hidden = false;
+          const hideView = () => {
+            // Uncovered (or tab switched) meanwhile: leave the view alone.
+            if (hidden || token !== coverToken.current || !visibleRef.current) return;
+            hidden = true;
+            void window.yggdrasil.browserTab.hide();
+          };
+          const timer = setTimeout(hideView, SNAPSHOT_HIDE_AFTER_MS);
           void window.yggdrasil.browserTab.snapshot().then((shot) => {
-            // Uncovered (or tab switched) while the snapshot was being taken: leave the view alone.
+            clearTimeout(timer);
             if (token !== coverToken.current || !visibleRef.current) return;
             if (shot) setFrozen({ src: `data:${shot.mimeType};base64,${shot.base64}`, width });
-            void window.yggdrasil.browserTab.hide();
+            hideView();
           });
         } else {
           if (visibleRef.current) void window.yggdrasil.browserTab.show();
