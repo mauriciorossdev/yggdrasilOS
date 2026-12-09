@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { defineTool } from "@yggdrasil/tools-sdk";
 import { getKernelContext } from "@yggdrasil/kernel";
-import { runChannelTurn } from "@yggdrasil/pipeline";
+import { getPaneDelegate, runChannelTurn } from "@yggdrasil/pipeline";
 import { getSessionStore } from "@yggdrasil/sessions";
 
 const MAX_DELEGATION_DEPTH = 3;
@@ -25,7 +25,10 @@ export const invokeAgentTool = defineTool({
     "reply. Use this to hand off work to a specialized agent (e.g. an orchestrator calling a " +
     '"code-reviewer" or "researcher" agent) instead of trying to do everything yourself. The other agent ' +
     "runs its own full turn — its own system prompt, tools, provider/model — against the message you " +
-    "give it, in a fresh sub-conversation; it does not see this conversation's history. Delegation is " +
+    "give it, in a fresh sub-conversation; it does not see this conversation's history. When that agent " +
+    "has a terminal open next to yours, the task is typed into that terminal instead: its user sees the " +
+    "request, the agent keeps its own history there, and its permissions are asked in that terminal. " +
+    "If the terminal is busy the task waits its turn. Delegation is " +
     `capped at ${MAX_DELEGATION_DEPTH} levels deep to prevent runaway chains — a chain that hits the cap ` +
     "is refused rather than looping forever. See agents.list for available agent ids.",
   parameters: {
@@ -75,6 +78,15 @@ export const invokeAgentTool = defineTool({
 
     if (!kernelContext.config.agents?.some((a) => a.id === agentId)) {
       return { delegated: false, error: `No agent with id "${agentId}" found. Check agents.list.` };
+    }
+
+    // When that agent has a terminal open next to this one, the task goes into that terminal's own conversation:
+    // its pane shows the request, works on it there and asks for permissions there. The answer comes back here.
+    const delegate = getPaneDelegate();
+    const inPane = delegate ? await delegate({ agentId, message, fromSessionKey: ctx.sessionKey, metadata: ctx.metadata }) : undefined;
+    if (inPane) {
+      if (inPane.error) return { delegated: false, error: inPane.error };
+      return { delegated: true, agentId, reply: inPane.reply, harnessId: inPane.harnessId, inPane: true };
     }
 
     const subSessionKey = `${ctx.sessionKey}${DEPTH_MARKER}${agentId}:${randomUUID()}`;

@@ -4,6 +4,7 @@ import type {
   ApprovalModeChangedPayload,
   ChatDeltaPayload,
   ChatFinalPayload,
+  ChatIncomingPayload,
   ProviderRetryPayload,
   RpcResponse,
   ToolApprovalRequestedPayload,
@@ -18,6 +19,7 @@ import type {
 export interface GatewayClientEvents {
   "chat.delta": [ChatDeltaPayload];
   "chat.final": [ChatFinalPayload];
+  "chat.incoming": [ChatIncomingPayload];
   "provider.retry": [ProviderRetryPayload];
   "turn.start": [TurnStartPayload];
   "turn.end": [TurnEndPayload];

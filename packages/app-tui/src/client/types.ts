@@ -47,6 +47,13 @@ export type ChatFinalPayload = {
   usage?: { inputTokens?: number; outputTokens?: number };
 };
 
+/** A task another agent handed to this conversation: it shows as a message from that agent. */
+export type ChatIncomingPayload = {
+  sessionKey: string;
+  from: string;
+  text: string;
+};
+
 export type TurnStartPayload = {
   sessionKey: string;
   agentId: string;

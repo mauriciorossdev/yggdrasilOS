@@ -71,7 +71,29 @@ function MessageItemImpl({ message }: Props): React.ReactElement {
     );
   }
 
-  const content = message.role === "assistant" ? renderMarkdown(message.text) : message.text;
+  const time = <Text color={theme.dim}>{new Date(message.timestamp).toLocaleTimeString()}</Text>;
+
+  // What the user sent: no label, on a lighter background, with the time under it.
+  if (message.role === "user") {
+    return (
+      <Box flexDirection="column" marginBottom={1}>
+        <Box backgroundColor={theme.userBg} paddingX={1}>
+          <Text wrap="wrap">{message.text}</Text>
+        </Box>
+        <Box paddingX={1}>{time}</Box>
+      </Box>
+    );
+  }
+
+  // The reply: no label either, the time under it.
+  if (message.role === "assistant") {
+    return (
+      <Box flexDirection="column" marginBottom={1}>
+        <Text wrap="wrap">{renderMarkdown(message.text)}</Text>
+        {time}
+      </Box>
+    );
+  }
 
   return (
     <Box flexDirection="column" marginBottom={1}>
@@ -79,12 +101,10 @@ function MessageItemImpl({ message }: Props): React.ReactElement {
         <Text color={cfg.color} bold>
           {cfg.icon} {cfg.label}
         </Text>
-        <Text color={theme.dim}>
-          {new Date(message.timestamp).toLocaleTimeString()}
-        </Text>
+        {time}
       </Box>
       <Box marginLeft={2}>
-        <Text wrap="wrap">{content}</Text>
+        <Text wrap="wrap">{message.text}</Text>
       </Box>
     </Box>
   );

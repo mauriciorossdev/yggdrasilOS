@@ -2,7 +2,6 @@ import React, { useState, useRef, useEffect } from "react";
 import { Box, Text, useInput } from "ink";
 import { theme } from "../render/theme.js";
 import type { Command } from "./CommandPalette.js";
-import { BlinkingCursor } from "./BlinkingCursor.js";
 
 type Props = {
   onSubmit: (text: string) => void;
@@ -125,13 +124,15 @@ export function InputBox({
   const isMultiline = lines.length > 1;
   const showPlaceholder = !value && placeholder;
   const isShellCommand = value.startsWith("!");
-  const promptColor = disabled ? theme.muted : isShellCommand ? theme.warning : theme.primary;
+  const promptColor = disabled ? theme.border : isShellCommand ? theme.warning : theme.muted;
 
   return (
     <Box
       flexDirection="column"
-      borderStyle="round"
-      borderColor={disabled ? theme.muted : theme.primary}
+      borderStyle="single"
+      borderLeft={false}
+      borderRight={false}
+      borderColor={disabled ? theme.border : theme.muted}
       paddingX={1}
     >
       <Box>
@@ -139,26 +140,17 @@ export function InputBox({
           {"❯ "}
         </Text>
         {showPlaceholder ? (
-          <>
-            <BlinkingCursor active={!disabled} resetKey={value} />
-            <Text color={theme.dim}>{placeholder}</Text>
-          </>
+          <Text color={theme.dim}>{placeholder}</Text>
         ) : isMultiline ? (
           <Text color={isShellCommand ? theme.warning : undefined}>{lines[0]}</Text>
         ) : (
-          <Text color={isShellCommand ? theme.warning : undefined}>
-            {value}
-            <BlinkingCursor active={!disabled} resetKey={value} />
-          </Text>
+          <Text color={isShellCommand ? theme.warning : undefined}>{value}</Text>
         )}
       </Box>
       {isMultiline &&
         lines.slice(1).map((line, i) => (
           <Box key={i} marginLeft={2}>
-            <Text color={isShellCommand ? theme.warning : undefined}>
-              {line}
-              {i === lines.length - 2 && <BlinkingCursor active={!disabled} resetKey={value} />}
-            </Text>
+            <Text color={isShellCommand ? theme.warning : undefined}>{line}</Text>
           </Box>
         ))}
       {isMultiline && (

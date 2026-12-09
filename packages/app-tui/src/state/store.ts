@@ -70,6 +70,8 @@ export type TuiState = {
   viewStack: ViewMode[];
   /** Goes up when the messages are replaced rather than extended. */
   transcriptEpoch: number;
+  /** Bumped when the terminal changed size: the transcript is printed again at the new width. */
+  redrawCount: number;
   inputHistory: string[];
   historyIndex: number;
 
@@ -106,6 +108,7 @@ export function initialState(): TuiState {
     viewMode: "chat",
     viewStack: [],
     transcriptEpoch: 0,
+    redrawCount: 0,
     inputHistory: [],
     historyIndex: -1,
     config: null,
@@ -148,7 +151,8 @@ export type TuiAction =
   | { type: "PROVIDER_RETRY"; payload: ProviderRetryPayload }
   | { type: "CANCEL_REQUESTED" }
   | { type: "CANCEL_SETTLED" }
-  | { type: "RESYNC_SESSION"; messages: ChatMessage[]; notice: string };
+  | { type: "RESYNC_SESSION"; messages: ChatMessage[]; notice: string }
+  | { type: "REDRAW" };
 
 let messageCounter = 0;
 function nextMessageId(): string {
@@ -258,6 +262,9 @@ export function tuiReducer(state: TuiState, action: TuiAction): TuiState {
 
     case "CANCEL_SETTLED":
       return { ...state, isCancelling: false };
+
+    case "REDRAW":
+      return { ...state, redrawCount: state.redrawCount + 1 };
 
     case "RESYNC_SESSION": {
       const next = reconcile(state, action.messages, true);

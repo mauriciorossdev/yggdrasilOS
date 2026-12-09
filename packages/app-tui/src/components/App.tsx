@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
-import React, { useCallback, useEffect, useMemo, useReducer, useRef, useState } from "react";
-import { Box, Text, useApp } from "ink";
+import React, { useCallback, useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState } from "react";
+import { Box, Text, useApp, useStdout } from "ink";
 import { buildSessionKey } from "@yggdrasil/config";
 import { theme } from "../render/theme.js";
 import { ConnectionLostError, GatewayClient } from "../client/gateway-client.js";
@@ -26,6 +26,7 @@ import { loadInputHistory, saveInputHistory } from "../state/inputHistoryStore.j
 import { AgentsList } from "./AgentsList.js";
 import { AgentForm } from "./AgentForm.js";
 import { useTerminalSize } from "../hooks/useTerminalSize.js";
+import { bottomPadding, CHAT_FRAME_ROWS, EMPTY_FRAME_ROWS } from "../render/bottomAnchor.js";
 import { setMarkdownWidth } from "../render/markdown.js";
 import { SlashAutocomplete, getSlashSuggestions } from "./SlashAutocomplete.js";
 import type { ChatMessage } from "../state/store.js";
@@ -83,6 +84,35 @@ export function App({
   setMarkdownWidth(termSize.columns - 4);
 
   useGatewayEvents(client, dispatch, state.sessionKey);
+
+  // Resizing wraps what is already on screen, so the terminal's rows no longer match what Ink thinks it drew and old
+  // frames are left behind as stray lines. Wipe the screen on every size change, while the user is still dragging, and
+  // print the conversation again at the new width, so the stray lines never show.
+  const { write: writeToTerminal } = useStdout();
+  const sizeKey = `${termSize.columns}x${termSize.rows}`;
+  const lastSizeKey = useRef(sizeKey);
+  const conversationEmpty = useRef(true);
+  conversationEmpty.current = state.messages.length === 0;
+  useLayoutEffect(() => {
+    if (lastSizeKey.current === sizeKey) return;
+    lastSizeKey.current = sizeKey;
+    // Through Ink, so it forgets the frame it drew and paints the live area again on the cleared screen.
+    // The input stays at the bottom of the pane, with the conversation growing up from it.
+    const frameRows = conversationEmpty.current ? EMPTY_FRAME_ROWS : CHAT_FRAME_ROWS;
+    writeToTerminal("\x1b[2J\x1b[3J\x1b[H" + bottomPadding(termSize.rows, frameRows));
+    dispatch({ type: "REDRAW" });
+  }, [sizeKey, writeToTerminal, termSize.rows]);
+
+  // Tell the gateway which conversation and agent this terminal shows, so another agent can hand it a task and
+  // the task appears here. Repeated whenever any of them changes or the socket comes back; a read-only mirror
+  // never takes tasks. Older gateways do not know the method, which is fine.
+  const attachedAgentId = state.activeAgentId ?? state.defaultAgent;
+  useEffect(() => {
+    if (readOnly || !state.connected || !state.sessionKey || !attachedAgentId) return;
+    client
+      .call("tui.attach", { sessionKey: state.sessionKey, agentId: attachedAgentId, ...(modelOverride ? { model: modelOverride } : {}) })
+      .catch(() => {});
+  }, [client, readOnly, state.connected, state.sessionKey, attachedAgentId, modelOverride]);
   useReconnectRecovery(client, dispatch, state.sessionKey, state.mode);
 
   const handleCycleMode = useCallback(() => {
@@ -396,7 +426,7 @@ export function App({
   }, [client]);
 
   // Always the first thing rendered, whatever is below it, so it is never mounted twice.
-  const transcript = <Transcript messages={state.messages} epoch={state.transcriptEpoch} />;
+  const transcript = <Transcript messages={state.messages} epoch={state.transcriptEpoch} redraw={state.redrawCount} />;
 
   if (!state.connected) {
     return (
@@ -580,7 +610,7 @@ export function App({
         </>
       )}
 
-      <StatusBar state={state} />
+      <StatusBar state={state} modelOverride={modelOverride} />
       </Box>
     </>
   );
