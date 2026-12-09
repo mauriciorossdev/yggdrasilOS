@@ -861,3 +861,56 @@ export type DashboardImportChoices = { accepted: boolean; plugins: Record<string
 export type DashboardImportResult =
   | { ok: true; result: { addedWidgets: string[]; replacedWidgets: string[]; addedCards: number; replacedCards: number } }
   | { ok: false; error: string };
+
+// Sharing a complemento as a file (main/complementoPackage.ts, main/ipc/packageIpc.ts).
+export type PackageFinding = { path: string; line: number; label: string };
+export type PackagePlan = {
+  id: string;
+  name: string;
+  packageVersion: string;
+  description: string;
+  scope: "global" | "project";
+  rejected?: string;
+  needsProject: boolean;
+  status: "new" | "same" | "different";
+  permissions: string[];
+  warnings: string[];
+  findings: PackageFinding[];
+  files: Array<{ path: string; text: string | null; size: number }>;
+};
+export type PackageExportResult =
+  | { ok: true; path: string }
+  | { ok: false; canceled: true }
+  | { ok: false; canceled?: false; problems: string[]; findings: PackageFinding[] };
+export type PackageOpenResult = { ok: true; planId: string; plan: PackagePlan } | { ok: false; canceled?: true; error?: string };
+export type PackageInstallChoices = { accepted: boolean; replace?: boolean };
+export type PackageInstallEntry = {
+  id: string;
+  scope: "global" | "project";
+  dir: string;
+  packageVersion: string;
+  installedAt: string;
+  source?: { repo: string; commit: string; author: string };
+  files: Array<{ path: string; sha256: string }>;
+};
+export type PackageInstallResult = { ok: true; entry: PackageInstallEntry } | { ok: false; error: string };
+export type PackageUninstallResult = { removed: true } | { removed: false; changed: string[]; unknown?: true };
+
+// The Yggdrasil community catalog (main/catalog/community.ts).
+export type CommunityEntry = {
+  id: string;
+  name: string;
+  version: string;
+  description: string;
+  author: string;
+  tags: string[];
+  views: string[];
+  permissions: string[];
+  warnings: string[];
+  commit: string;
+  sha256: string;
+  size: number;
+  updatedAt: string;
+};
+export type CommunityReview = { planId: string; plan: PackagePlan; sourceUrl: string; commit: string; author: string };
+

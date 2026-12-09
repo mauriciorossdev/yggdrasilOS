@@ -1,6 +1,8 @@
-import { useState } from "react";
-import { ArrowPathIcon } from "@heroicons/react/20/solid";
-import type { PluginRecord } from "../types.js";
+import { useEffect, useState } from "react";
+import { ArrowDownTrayIcon, ArrowPathIcon, Squares2X2Icon } from "@heroicons/react/20/solid";
+import type { PackageExportResult, PackageInstallEntry, PackageOpenResult, PluginRecord } from "../types.js";
+import { CatalogModal } from "../catalog/CatalogModal.js";
+import { PackageExportBlocked, PackageImportReview } from "./PackageDialogs.js";
 import { CollapsibleSection } from "../components/CollapsibleSection.js";
 import { PluginContextMenu } from "./PluginContextMenu.js";
 import { ShareDialog } from "../sync/ShareDialog.js";
@@ -21,6 +23,51 @@ export function PluginsSection({ plugins, onOpen, onOpenTab, onOpenPanel, onRelo
   const { t } = useI18n();
   const [menu, setMenu] = useState<MenuState | null>(null);
   const [shareTarget, setShareTarget] = useState<{ ref: ResourceRef; label: string } | null>(null);
+  const [review, setReview] = useState<Extract<PackageOpenResult, { ok: true }> | null>(null);
+  const [blocked, setBlocked] = useState<Extract<PackageExportResult, { ok: false; problems: string[] }> | null>(null);
+  const [installs, setInstalls] = useState<PackageInstallEntry[]>([]);
+  const [notice, setNotice] = useState<string | null>(null);
+  const [catalogOpen, setCatalogOpen] = useState(false);
+  const [catalogFocus, setCatalogFocus] = useState<string | null>(null);
+
+  // A yggdrasil://catalog/<id> link from the website: open the community catalog on that item. A link that came
+  // while this window was loading is waiting in main.
+  useEffect(() => {
+    const show = (id: string) => {
+      setCatalogFocus(id);
+      setCatalogOpen(true);
+    };
+    void window.yggdrasil.catalog.takePendingOpen().then((id) => id && show(id));
+    return window.yggdrasil.catalog.onOpenRequest(show);
+  }, []);
+
+  // What came from a package can be uninstalled; the list is read again whenever the complementos change.
+  useEffect(() => {
+    void window.yggdrasil.packages.installs().then(setInstalls);
+  }, [plugins]);
+
+  const importPackage = async () => {
+    setNotice(null);
+    const res = await window.yggdrasil.packages.open();
+    if (res.ok) setReview(res);
+    else if (!res.canceled && res.error) setNotice(res.error);
+  };
+  const exportPackage = async (plugin: PluginRecord) => {
+    setNotice(null);
+    const res = await window.yggdrasil.packages.exportComplemento(plugin.scope, plugin.manifest.id);
+    if (res.ok) setNotice(t("pkg.export.done", { path: res.path }));
+    else if (!res.canceled) setBlocked(res);
+  };
+  const uninstallPackage = async (entry: PackageInstallEntry) => {
+    let res = await window.yggdrasil.packages.uninstall(entry.dir, false);
+    if (!res.removed && !res.unknown && window.confirm(t("pkg.uninstall.confirm", { list: res.changed.join(", ") }))) {
+      res = await window.yggdrasil.packages.uninstall(entry.dir, true);
+    }
+    if (res.removed) {
+      onReload();
+      setInstalls(await window.yggdrasil.packages.installs());
+    }
+  };
 
   // v1: only kanban's board is offered a "Compartir…" affordance — the host
   // chrome doesn't generally know which of a plugin's storage keys holds
@@ -49,9 +96,17 @@ export function PluginsSection({ plugins, onOpen, onOpenTab, onOpenPanel, onRelo
       count={visible.length}
       defaultOpen
       actions={
-        <button type="button" className="icon-btn" title={t("plugins.section.reload")} onClick={onReload}>
-          <ArrowPathIcon className="hero-icon" />
-        </button>
+        <>
+          <button type="button" className="icon-btn" title={t("plugins.section.catalog")} onClick={() => setCatalogOpen(true)}>
+            <Squares2X2Icon className="hero-icon" />
+          </button>
+          <button type="button" className="icon-btn" title={t("plugins.section.import")} onClick={() => void importPackage()}>
+            <ArrowDownTrayIcon className="hero-icon" />
+          </button>
+          <button type="button" className="icon-btn" title={t("plugins.section.reload")} onClick={onReload}>
+            <ArrowPathIcon className="hero-icon" />
+          </button>
+        </>
       }
     >
       {visible.length > 0 ? (
@@ -82,6 +137,8 @@ export function PluginsSection({ plugins, onOpen, onOpenTab, onOpenPanel, onRelo
         <p className="muted plugin-empty">{t("plugins.section.empty")}</p>
       )}
 
+      {notice && <p className="catalog-note">{notice}</p>}
+
       {menu && (
         <PluginContextMenu
           plugin={menu.plugin}
@@ -92,6 +149,11 @@ export function PluginsSection({ plugins, onOpen, onOpenTab, onOpenPanel, onRelo
           onOpenPanel={() => onOpenPanel(menu.plugin.key)}
           onReload={onReload}
           onReveal={() => void window.yggdrasil.plugins.reveal(menu.plugin.dir)}
+          onExport={menu.plugin.error ? undefined : () => void exportPackage(menu.plugin)}
+          onUninstall={(() => {
+            const entry = installs.find((e) => e.dir === menu.plugin.dir);
+            return entry ? () => void uninstallPackage(entry) : undefined;
+          })()}
           onShare={
             shareRefFor(menu.plugin)
               ? () => setShareTarget({ ref: shareRefFor(menu.plugin)!, label: menu.plugin.manifest.name })
@@ -99,6 +161,31 @@ export function PluginsSection({ plugins, onOpen, onOpenTab, onOpenPanel, onRelo
           }
         />
       )}
+
+      {review && (
+        <PackageImportReview
+          planId={review.planId}
+          plan={review.plan}
+          onClose={() => setReview(null)}
+          onInstalled={(message) => {
+            setReview(null);
+            setNotice(message);
+            onReload();
+          }}
+        />
+      )}
+      {catalogOpen && (
+        <CatalogModal
+          initialSource="yggdrasil"
+          focusId={catalogFocus}
+          onClose={() => {
+            setCatalogOpen(false);
+            setCatalogFocus(null);
+          }}
+          onChanged={onReload}
+        />
+      )}
+      {blocked && <PackageExportBlocked result={blocked} onClose={() => setBlocked(null)} />}
 
       {shareTarget && (
         <ShareDialog

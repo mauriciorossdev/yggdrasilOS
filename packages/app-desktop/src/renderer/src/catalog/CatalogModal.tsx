@@ -4,6 +4,7 @@ import { Button, Chip, Input, Modal, Select, Tabs } from "../ui/index.js";
 import type { CatalogEntry, CatalogInstalled, CatalogPreview, CatalogType } from "../types.js";
 import { CatalogTools } from "./CatalogTools.js";
 import { CatalogVariables } from "./CatalogVariables.js";
+import { CommunityCatalog } from "./CommunityCatalog.js";
 import { errorText } from "./errorText.js";
 import { ROLES_CHANGED } from "./rolesChanged.js";
 import { filterCatalog, readableDescription } from "./filterCatalog.js";
@@ -20,8 +21,9 @@ const MAX_ROWS = 100;
  * Search the aitmpl catalogue, read everything a component brings and install it in this project. Nothing is
  * installed without ticking the notice, and the files come from main, which kept the reviewed copy.
  */
-export function CatalogModal({ onClose, onChanged }: { onClose: () => void; onChanged?: () => void }) {
+export function CatalogModal({ onClose, onChanged, initialSource = "aitmpl", focusId }: { onClose: () => void; onChanged?: () => void; initialSource?: "aitmpl" | "yggdrasil"; focusId?: string | null }) {
   const { t } = useI18n();
+  const [source, setSource] = useState<"aitmpl" | "yggdrasil">(initialSource);
   const tr = useRef(t);
   tr.current = t;
   const [type, setType] = useState<CatalogType>("agent");
@@ -51,6 +53,7 @@ export function CatalogModal({ onClose, onChanged }: { onClose: () => void; onCh
   };
 
   useEffect(() => {
+    if (source !== "aitmpl") return;
     let stale = false;
     setEntries(null);
     setSelected(null);
@@ -68,7 +71,7 @@ export function CatalogModal({ onClose, onChanged }: { onClose: () => void; onCh
     return () => {
       stale = true;
     };
-  }, [type, reloadInstalled]);
+  }, [type, reloadInstalled, source]);
 
   const categories = useMemo(() => [...new Set((entries ?? []).map((e) => e.category))].sort(), [entries]);
   const matches = useMemo(() => filterCatalog(entries ?? [], query, category), [entries, query, category]);
@@ -131,6 +134,18 @@ export function CatalogModal({ onClose, onChanged }: { onClose: () => void; onCh
 
   return (
     <Modal title={t("catalog.title")} onClose={onClose} className="catalog-modal">
+      <Tabs
+        tabs={[
+          { id: "aitmpl", label: t("catalog.sourceAitmpl") },
+          { id: "yggdrasil", label: t("catalog.sourceYggdrasil") },
+        ]}
+        active={source}
+        onSelect={(id) => setSource(id as "aitmpl" | "yggdrasil")}
+      />
+      {source === "yggdrasil" ? (
+        <CommunityCatalog onChanged={onChanged} focusId={focusId} />
+      ) : (
+        <>
       <p className="catalog-intro">{t("catalog.intro")}</p>
       <Tabs tabs={TYPES.map((x) => ({ id: x.type, label: t(x.label) }))} active={type} onSelect={(id) => setType(id as CatalogType)} />
       <div className="catalog-filters">
@@ -280,6 +295,8 @@ export function CatalogModal({ onClose, onChanged }: { onClose: () => void; onCh
           )}
         </div>
       </div>
+        </>
+      )}
     </Modal>
   );
 }
