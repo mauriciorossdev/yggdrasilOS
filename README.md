@@ -42,6 +42,18 @@ Quit Yggdrasil and run the command again to update. Read the scripts first ([ins
 this repository's releases. On macOS this is the recommended way: Gatekeeper doesn't check files fetched like this,
 and it blocks the `.dmg` on first launch (open **System Settings → Privacy & Security** and click **Open Anyway**).
 
+### Terminal only
+
+If you want the terminal interface or a headless gateway without the desktop app, install the CLI from npm (beta,
+needs Node 22 or later):
+
+```sh
+npm install -g yggdrasil-os
+cd your-project
+yggdrasil init   # finds an Anthropic key, a local Ollama or an OpenAI key
+yggdrasil tui
+```
+
 ## What you can do
 
 ### Run agents in parallel
@@ -107,8 +119,8 @@ The app sits on a platform you can also use without it:
   harnesses, tools and LLM providers.
 - **Plugin system** — channels, tools, harnesses and providers are plugins loaded from `extensions/`, without modifying
   the core.
-- **CLI** — `init`, `run`, `tui`, `gateway` and plugin scaffolding. The packages are not published to npm yet, so run
-  it from the repository:
+- **CLI** — `init`, `run`, `tui`, `gateway` and plugin scaffolding. It is on npm as
+  [`yggdrasil-os`](#terminal-only). To run it from the repository after building:
 
 ```bash
 node packages/cli/dist/index.js tui
