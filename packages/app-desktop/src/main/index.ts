@@ -96,7 +96,7 @@ import {
   updateBrowserComment,
 } from "./browserCommentsStore.js";
 import { ensurePluginDirs, globalPluginsDir, projectPluginsDir, scaffoldPlugin, scanPlugins, watchPluginsDir } from "./plugins.js";
-import { forwardPluginFrameErrors, registerPluginProtocol } from "./pluginProtocol.js";
+import { blockPluginFrameNavigation, forwardPluginFrameErrors, registerPluginProtocol } from "./pluginProtocol.js";
 import { registerFileProtocol } from "./fileProtocol.js";
 import { PLUGIN_API_DOCS } from "./pluginApiDocs.js";
 import { installCrashLogging, logCaughtError, logPath } from "./crashLogging.js";
@@ -503,6 +503,7 @@ function createProjectBrowserWindow(project: ProjectRecord): BrowserWindow {
   });
   win.once("ready-to-show", () => win.show());
   forwardPluginFrameErrors(win.webContents);
+  blockPluginFrameNavigation(win.webContents);
   // The renderer's static <title> would otherwise clobber our project-scoped
   // title as soon as the page loads. (Frameless, so nothing shows this
   // title visually — it still matters for the OS taskbar/Alt-Tab/Dock.)
