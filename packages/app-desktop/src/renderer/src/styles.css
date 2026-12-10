@@ -5305,6 +5305,23 @@ body {
   white-space: nowrap;
 }
 
+/* Title and the Send task button side by side, so the button sits next to the name. */
+.terminal-pane-title-group {
+  flex: 1 1 0;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.terminal-pane-title-group .terminal-pane-title {
+  flex: 0 1 auto;
+}
+
+.terminal-pane-title-group .send-task-btn {
+  flex-shrink: 0;
+}
+
 .terminal-pane-branch {
   display: inline-flex;
   align-items: center;

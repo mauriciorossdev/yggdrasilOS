@@ -184,7 +184,15 @@ export function NodeConfigDrawer({
                   {t("flow.drawer.continueConv")}
                 </label>
                 <label>
-                  {t("flow.drawer.initialPrompt")}
+                  {t("flow.drawer.yggTask")}
+                  <textarea
+                    value={ygg.task ?? ""}
+                    onChange={(e) => setHarness({ ...ygg, task: e.target.value || undefined })}
+                    rows={3}
+                  />
+                </label>
+                <label>
+                  {t("flow.drawer.yggContext")}
                   <textarea
                     value={ygg.initialPrompt ?? ""}
                     onChange={(e) => setHarness({ ...ygg, initialPrompt: e.target.value || undefined })}

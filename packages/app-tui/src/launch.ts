@@ -17,6 +17,8 @@ type LaunchOptions = {
   model?: string;
   /** Extra system context sent with every chat.send, after the agent's own system prompt. */
   system?: string;
+  /** This terminal's node in an Agent Flow, so teammates can hand it tasks by that name. */
+  node?: string;
   apiKey?: string;
 };
 
@@ -35,6 +37,7 @@ export async function launchTui(options: LaunchOptions): Promise<(() => void) | 
       initialMode: options.initialMode,
       modelOverride: options.model,
       systemAppend: options.system,
+      nodeHandle: options.node,
       apiKey: options.apiKey,
     }),
     // The normal terminal screen, not the alternate one: the conversation stays in the terminal's scrollback.

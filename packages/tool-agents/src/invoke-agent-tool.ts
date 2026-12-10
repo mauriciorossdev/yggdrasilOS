@@ -30,7 +30,8 @@ export const invokeAgentTool = defineTool({
     "request, the agent keeps its own history there, and its permissions are asked in that terminal. " +
     "If the terminal is busy the task waits its turn. Delegation is " +
     `capped at ${MAX_DELEGATION_DEPTH} levels deep to prevent runaway chains — a chain that hits the cap ` +
-    "is refused rather than looping forever. See agents.list for available agent ids.",
+    "is refused rather than looping forever. See agents.list for available agent ids. In an Agent Flow your " +
+    "context lists your teammates by handle: pass a teammate's handle as agentId to hand work to that node's terminal.",
   parameters: {
     type: "object",
     properties: {
@@ -76,17 +77,18 @@ export const invokeAgentTool = defineTool({
     const kernelContext = getKernelContext();
     if (!kernelContext) throw new Error("invoke_agent: kernel not bootstrapped");
 
-    if (!kernelContext.config.agents?.some((a) => a.id === agentId)) {
-      return { delegated: false, error: `No agent with id "${agentId}" found. Check agents.list.` };
-    }
-
     // When that agent has a terminal open next to this one, the task goes into that terminal's own conversation:
     // its pane shows the request, works on it there and asks for permissions there. The answer comes back here.
+    // Asked before the config check: the id may be a teammate's node handle in an Agent Flow, which no config lists.
     const delegate = getPaneDelegate();
     const inPane = delegate ? await delegate({ agentId, message, fromSessionKey: ctx.sessionKey, metadata: ctx.metadata }) : undefined;
     if (inPane) {
       if (inPane.error) return { delegated: false, error: inPane.error };
       return { delegated: true, agentId, reply: inPane.reply, harnessId: inPane.harnessId, inPane: true };
+    }
+
+    if (!kernelContext.config.agents?.some((a) => a.id === agentId)) {
+      return { delegated: false, error: `No agent or teammate with id "${agentId}" found. Check agents.list, or use a handle from your team list.` };
     }
 
     const subSessionKey = `${ctx.sessionKey}${DEPTH_MARKER}${agentId}:${randomUUID()}`;

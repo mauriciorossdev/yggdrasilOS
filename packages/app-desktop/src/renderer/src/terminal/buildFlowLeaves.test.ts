@@ -21,6 +21,42 @@ describe("buildFlowLeaves — yggdrasil session key", () => {
   });
 });
 
+describe("buildFlowLeaves — yggdrasil task and context", () => {
+  it("offers only the task through the pane's Send task button", () => {
+    const leaf = buildFlowLeaves([yggNode({ task: "Fix the bug", initialPrompt: "You are a backend engineer." })], "/p").leaves[0]!;
+    expect(leaf.initialPrompt).toBe("Fix the bug");
+    expect(leaf.args).toEqual(["--system", "You are a backend engineer.", "--node", "local"]);
+  });
+
+  it("has no task to send when the node only carries roles", () => {
+    expect(buildFlowLeaves([yggNode({ initialPrompt: "You are a backend engineer." })], "/p").leaves[0]!.initialPrompt).toBeUndefined();
+  });
+});
+
+describe("buildFlowLeaves — yggdrasil orchestration", () => {
+  const lead = { id: "l", name: "Agent 1", position: { x: 0, y: 0 }, harness: { type: "yggdrasil", agentId: "", initialPrompt: "Lead the team." } } as AgentFlowNode;
+  const front = { id: "f", name: "Frontend Dev", position: { x: 0, y: 0 }, harness: { type: "yggdrasil", agentId: "", task: "Build the UI" } } as AgentFlowNode;
+  const edges = [{ from: "l", to: "f" }];
+  const argOf = (args: string[] | undefined, flag: string) => args?.[args.indexOf(flag) + 1];
+
+  it("names each pane by its node and lists the teammates in its context", () => {
+    const { leaves } = buildFlowLeaves([lead, front], "/p", edges);
+    const [l, f] = leaves;
+    expect(argOf(l!.args, "--node")).toBe("agent-1");
+    expect(argOf(f!.args, "--node")).toBe("frontend-dev");
+    const system = argOf(l!.args, "--system")!;
+    expect(system).toContain("Lead the team.");
+    expect(system).toContain("- frontend-dev (you lead): Build the UI");
+    expect(argOf(f!.args, "--system")).toContain("- agent-1 (leads you)");
+  });
+
+  it("still names a lone node, with no team in its context", () => {
+    const leaf = buildFlowLeaves([lead], "/p").leaves[0]!;
+    expect(argOf(leaf.args, "--node")).toBe("agent-1");
+    expect(argOf(leaf.args, "--system")).toBe("Lead the team.");
+  });
+});
+
 describe("buildFlowLeaves — claude user MCP", () => {
   const claudeNode = (harness: object = {}): AgentFlowNode =>
     ({ id: "c1", name: "Worker", position: { x: 0, y: 0 }, harness: { type: "claude", ...harness } }) as AgentFlowNode;

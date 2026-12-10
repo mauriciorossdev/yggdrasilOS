@@ -11,6 +11,10 @@ export type AttachedPane = {
   connectionId: string;
   sessionKey: string;
   agentId: string;
+  /** Name of this terminal's node in an Agent Flow (`yggdrasil tui --node`), by which teammates address it. */
+  nodeHandle?: string;
+  /** The node's own context (`--system`), so a task handed to this pane runs with it, as the pane's own turns do. */
+  systemAppend?: string;
   model?: string;
   provider?: string;
   /** Order of attaching; a later one is a newer terminal. */
@@ -39,9 +43,16 @@ export class PaneRegistry {
     return this.forSession(sessionKey) !== undefined;
   }
 
-  /** Panes running this agent, most recently attached first. */
-  receivers(agentId: string): AttachedPane[] {
-    return [...this.byConnection.values()].filter((p) => p.agentId === agentId).sort((a, b) => b.attachedAt - a.attachedAt);
+  /**
+   * Panes a task for `target` can go to, most recently attached first. A node handle names one pane in a flow, so it
+   * wins over an agent id: every node without an agent of its own runs "default", which would be ambiguous.
+   */
+  receivers(target: string): AttachedPane[] {
+    const newestFirst = (a: AttachedPane, b: AttachedPane) => b.attachedAt - a.attachedAt;
+    const all = [...this.byConnection.values()];
+    const byNode = all.filter((p) => p.nodeHandle === target).sort(newestFirst);
+    if (byNode.length > 0) return byNode;
+    return all.filter((p) => p.agentId === target).sort(newestFirst);
   }
 }
 
@@ -146,19 +157,22 @@ export function createPaneDelegate(deps: PaneDelegateDeps): PaneDelegate {
 
     try {
       const mode = stricter(deps.getApprovalMode(receiver.sessionKey), deps.getApprovalMode(task.fromSessionKey), deps.permissiveness);
-      const body = `Message from ${caller.agentId}:\n${task.message}`;
-      await deps.events.emit("chat.incoming", { sessionKey: receiver.sessionKey, from: caller.agentId, text: body });
+      // Every node without an agent of its own runs "default", so name the sender by its node when it has one.
+      const from = caller.nodeHandle ?? caller.agentId;
+      const body = `Message from ${from}:\n${task.message}`;
+      await deps.events.emit("chat.incoming", { sessionKey: receiver.sessionKey, from, text: body });
 
       const result = await deps.runTurn({
         message: {
           channelId: "tui",
           accountId: "default",
           sessionKey: receiver.sessionKey,
-          senderId: `agent:${caller.agentId}`,
+          senderId: `agent:${from}`,
           body,
           metadata: {
             ...(task.metadata?.agentFlowEdges ? { agentFlowEdges: task.metadata.agentFlowEdges } : {}),
             agentId: receiver.agentId,
+            ...(receiver.systemAppend ? { systemAppend: receiver.systemAppend } : {}),
             ...(receiver.model ? { model: receiver.model } : {}),
             ...(receiver.provider ? { provider: receiver.provider } : {}),
             delegationChain: trail,

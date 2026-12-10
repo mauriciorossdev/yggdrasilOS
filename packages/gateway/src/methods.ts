@@ -1007,6 +1007,8 @@ function registerBuiltinMethods(): void {
       connectionId,
       sessionKey,
       agentId,
+      ...(typeof params.nodeHandle === "string" && params.nodeHandle.trim() ? { nodeHandle: params.nodeHandle.trim() } : {}),
+      ...(typeof params.systemAppend === "string" && params.systemAppend.trim() ? { systemAppend: params.systemAppend } : {}),
       ...(typeof params.model === "string" && params.model ? { model: params.model } : {}),
       ...(typeof params.provider === "string" && params.provider ? { provider: params.provider } : {}),
     });
