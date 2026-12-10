@@ -11,6 +11,7 @@ import type {
   ToolExecutePayload,
   TurnEndPayload,
   TurnStartPayload,
+  TuiNoticePayload,
 } from "../client/types.js";
 import type { TuiAction } from "../state/store.js";
 
@@ -18,7 +19,11 @@ export function useGatewayEvents(
   client: GatewayClient,
   dispatch: React.Dispatch<TuiAction>,
   sessionKey: string | null,
+  /** A line for the event bar, sent to this terminal's own conversation (`tui.notice`). */
+  onNotice?: (text: string) => void,
 ): void {
+  const onNoticeRef = useRef(onNotice);
+  onNoticeRef.current = onNotice;
   const sessionKeyRef = useRef(sessionKey);
   useEffect(() => {
     sessionKeyRef.current = sessionKey;
@@ -45,7 +50,13 @@ export function useGatewayEvents(
     const onModeChanged = (p: ApprovalModeChangedPayload) =>
       matchesSession(p) && dispatch({ type: "SET_MODE", mode: p.mode });
 
+    // Unlike the chat events, a notice names its session and is dropped when it is not ours.
+    const onNoticeEvent = (p: TuiNoticePayload) => {
+      if (p.sessionKey === sessionKeyRef.current) onNoticeRef.current?.(p.text);
+    };
+
     client.on("connected", onConnected);
+    client.on("tui.notice", onNoticeEvent);
     client.on("disconnected", onDisconnected);
     client.on("chat.delta", onDelta);
     client.on("chat.final", onFinal);
@@ -60,6 +71,7 @@ export function useGatewayEvents(
 
     return () => {
       client.off("connected", onConnected);
+      client.off("tui.notice", onNoticeEvent);
       client.off("disconnected", onDisconnected);
       client.off("chat.delta", onDelta);
       client.off("chat.final", onFinal);

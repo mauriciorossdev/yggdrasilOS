@@ -2,6 +2,8 @@ import React, { useState, useRef, useEffect } from "react";
 import { Box, Text, useInput } from "ink";
 import { theme } from "../render/theme.js";
 import type { Command } from "./CommandPalette.js";
+import { useTerminalFocus } from "../hooks/useTerminalFocus.js";
+import { isFocusReportInput } from "../hooks/terminalFocus.js";
 
 type Props = {
   onSubmit: (text: string) => void;
@@ -31,6 +33,7 @@ export function InputBox({
   const [value, setValue] = useState("");
   const savedInput = useRef("");
   const slashActive = value.startsWith("/") && slashSuggestions.length > 0;
+  const { focused, markFocused } = useTerminalFocus();
 
   const updateValue = (newVal: string | ((prev: string) => string)) => {
     setValue((prev) => typeof newVal === "function" ? newVal(prev) : newVal);
@@ -41,6 +44,10 @@ export function InputBox({
   }, [value]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useInput((input, key) => {
+    // The terminal's focus reports are not typing (ink would hand them over as "[I" / "[O").
+    if (isFocusReportInput(input)) return;
+    // Keys only reach a pane that has focus.
+    markFocused();
     if (disabled) return;
 
     if (slashActive && key.upArrow && !key.shift) {
@@ -124,6 +131,7 @@ export function InputBox({
   const isMultiline = lines.length > 1;
   const showPlaceholder = !value && placeholder;
   const isShellCommand = value.startsWith("!");
+  const cursor = focused && !disabled ? <Text inverse> </Text> : null;
   const promptColor = disabled ? theme.border : isShellCommand ? theme.warning : theme.muted;
 
   return (
@@ -140,17 +148,24 @@ export function InputBox({
           {"❯ "}
         </Text>
         {showPlaceholder ? (
-          <Text color={theme.dim}>{placeholder}</Text>
+          <>
+            {cursor}
+            <Text color={theme.dim}>{placeholder}</Text>
+          </>
         ) : isMultiline ? (
           <Text color={isShellCommand ? theme.warning : undefined}>{lines[0]}</Text>
         ) : (
-          <Text color={isShellCommand ? theme.warning : undefined}>{value}</Text>
+          <>
+            <Text color={isShellCommand ? theme.warning : undefined}>{value}</Text>
+            {cursor}
+          </>
         )}
       </Box>
       {isMultiline &&
         lines.slice(1).map((line, i) => (
           <Box key={i} marginLeft={2}>
             <Text color={isShellCommand ? theme.warning : undefined}>{line}</Text>
+            {i === lines.length - 2 ? cursor : null}
           </Box>
         ))}
       {isMultiline && (

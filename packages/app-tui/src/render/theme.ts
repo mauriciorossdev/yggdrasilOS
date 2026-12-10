@@ -19,6 +19,16 @@ export const theme = {
   /** Background of the messages the user sent, a shade lighter than the pane. */
   userBg: "#464C55",
 
+  /**
+   * The event bar between the conversation and the input: cyan on a deep teal, apart from the other roles (user blue,
+   * assistant green, system amber, tool pink) and from the status bar's grey and orange.
+   */
+  eventBar: {
+    bg: "#0E3B47",
+    fg: "#67E8F9",
+    accent: "#22D3EE",
+  },
+
   statusBar: {
     bg: "#1F2937",
     fg: "#9CA3AF",

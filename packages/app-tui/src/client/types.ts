@@ -34,6 +34,11 @@ export type ChatSendResult = {
   harnessId: string;
 };
 
+export type TuiNoticePayload = {
+  sessionKey: string;
+  text: string;
+};
+
 export type ChatDeltaPayload = {
   sessionKey: string;
   text: string;

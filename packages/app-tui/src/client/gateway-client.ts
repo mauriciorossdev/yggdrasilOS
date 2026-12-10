@@ -12,12 +12,14 @@ import type {
   ToolExecutePayload,
   TurnEndPayload,
   TurnStartPayload,
+  TuiNoticePayload,
   WsEvent,
   WsIncoming,
 } from "./types.js";
 
 export interface GatewayClientEvents {
   "chat.delta": [ChatDeltaPayload];
+  "tui.notice": [TuiNoticePayload];
   "chat.final": [ChatFinalPayload];
   "chat.incoming": [ChatIncomingPayload];
   "provider.retry": [ProviderRetryPayload];

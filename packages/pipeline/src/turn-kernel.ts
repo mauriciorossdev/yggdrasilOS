@@ -163,6 +163,13 @@ export class ReplyDispatcher {
       contextMessages.push({ role: "system", content: agent.systemPrompt });
     }
 
+    // Per-message extra context (a terminal started with `--system`, e.g. an Agent Flow node's role): added after the
+    // agent's own prompt, like the provider/model override, without touching the agent's stored config.
+    const systemAppend = message.metadata?.systemAppend;
+    if (typeof systemAppend === "string" && systemAppend.trim()) {
+      contextMessages.push({ role: "system", content: systemAppend });
+    }
+
     // Project-wide preference (Settings), layered on top of every agent's
     // own system prompt rather than replacing it — set once, applies to
     // every agent's turns in this project.

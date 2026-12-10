@@ -59,6 +59,14 @@ describe("buildLaunchCommand — yggdrasil", () => {
       "gpt-oss:120b",
     ]);
   });
+
+  it("sends the node's prompt as --system context, not as a message", () => {
+    expect(buildLaunchCommand(yggNode({ initialPrompt: "--- Role: Tester ---\nyou test" })).args).toEqual([
+      "--system",
+      "--- Role: Tester ---\nyou test",
+    ]);
+    expect(buildLaunchCommand(yggNode({ initialPrompt: "  " })).args).toEqual([]);
+  });
 });
 
 describe("buildLaunchCommand — claude sessions", () => {

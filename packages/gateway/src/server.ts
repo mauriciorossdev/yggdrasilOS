@@ -379,6 +379,9 @@ export async function startGatewayServer(options: GatewayServerOptions): Promise
     const unsubProviderRetry = context.events.on("provider.retry", (payload) => {
       sendEvent({ type: "event", event: "provider.retry", payload });
     });
+    const unsubTuiNotice = context.events.on("tui.notice", (payload) => {
+      sendEvent({ type: "event", event: "tui.notice", payload });
+    });
     const unsubApprovalModeChanged = context.events.on("tools.approvalMode.changed", (payload) => {
       sendEvent({ type: "event", event: "tools.approvalMode.changed", payload });
     });
@@ -561,6 +564,7 @@ export async function startGatewayServer(options: GatewayServerOptions): Promise
       unsubLoopGuard();
       unsubProviderRetry();
       unsubApprovalModeChanged();
+      unsubTuiNotice();
       unsubDelegateStart();
       unsubChatIncoming();
       unsubDeviceInvokeReq();

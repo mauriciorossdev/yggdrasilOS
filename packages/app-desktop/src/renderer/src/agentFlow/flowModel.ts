@@ -187,10 +187,28 @@ export function addRoleNode(current: AgentFlow, sourceId: string, role: { label:
       // task even was. Leaving initialPrompt unset also means "Start
       // Task" simply doesn't show until someone gives this node a real
       // task, same as any other freshly added node.
-      { id: childId, name: role.label, position, harness: { type: "claude", systemPromptAppend: role.prompt } },
+      // A node made from a yggdrasil node is a yggdrasil node too (default agent; the role goes in its prompt, which has
+      // no system-prompt field to take it).
+      {
+        id: childId,
+        name: role.label,
+        position,
+        harness:
+          source.harness.type === "yggdrasil"
+            ? { type: "yggdrasil", agentId: "", initialPrompt: role.prompt }
+            : { type: "claude", systemPromptAppend: role.prompt },
+      },
     ],
     edges: [...current.edges, { id: crypto.randomUUID(), from: source.id, to: childId }],
   };
+}
+
+/** Undoes addRoleNode: removes the node `sourceId` has for that role (named like it, connected from it), with its connections. Same object when there is none. */
+export function removeRoleNode(current: AgentFlow, sourceId: string, label: string): AgentFlow {
+  const child = current.nodes.find(
+    (n) => n.name === label && current.edges.some((e) => e.from === sourceId && e.to === n.id),
+  );
+  return child ? removeNodeFromFlow(current, child.id) : current;
 }
 
 /** Removes a node and every connection that touched it, so none is left pointing at a node that no longer exists. */

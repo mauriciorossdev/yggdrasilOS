@@ -5,7 +5,7 @@ export type AgentFlowHarness =
   | {
       type: "yggdrasil";
       agentId: string;
-      /** Metadata only, like the other harnesses' initialPrompt: never auto-submitted (see main/terminals.ts). */
+      /** Context for the agent (roles, brief), passed as `yggdrasil tui --system`: never auto-submitted as a message. */
       initialPrompt?: string;
       /** `yggdrasil tui --model`: override for the agent's own model on every message. */
       model?: string;

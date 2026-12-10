@@ -14,7 +14,7 @@ import { terminalLinkHandler } from "./terminalLinks.js";
  * its box. With `interactive`, keystrokes are forwarded to the pty (still never its size, which
  * stays the pane's), so a second view can be typed into.
  */
-export function TerminalMirror({ id, interactive = false }: { id: string; interactive?: boolean }) {
+export function TerminalMirror({ id, interactive = false, pinBottom = false }: { id: string; interactive?: boolean; pinBottom?: boolean }) {
   const ref = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -35,6 +35,7 @@ export function TerminalMirror({ id, interactive = false }: { id: string; intera
     const scroller = container.parentElement;
     let stick = true;
     const onScroll = () => {
+      if (pinBottom) return;
       if (scroller) stick = scroller.scrollTop + scroller.clientHeight >= scroller.scrollHeight - 8;
     };
     scroller?.addEventListener("scroll", onScroll);

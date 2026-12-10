@@ -200,6 +200,32 @@ describe("pipeline", () => {
     expect(result.replyText).toContain("Tool-approval mode: Manual.");
   });
 
+  it("adds a per-message systemAppend after the agent's own system prompt, without storing it", async () => {
+    registerHarness({
+      id: "mock-history-echo-harness-3",
+      label: "Mock History Echo Harness 3",
+      supports: (ctx) => ({ supported: ctx.provider === "history-echo-provider-3", priority: 50 }),
+      runAttempt: async ({ history }) => ({
+        text: (history ?? []).filter((m) => m.role === "system").map((m) => m.content).join(" ||| "),
+        classification: "ok",
+      }),
+    });
+
+    const config = mergeConfig(DEFAULT_CONFIG, {
+      agents: [{ id: "default", provider: "history-echo-provider-3", model: "x", systemPrompt: "You are helpful." }],
+    });
+    const send = (metadata?: Record<string, unknown>) =>
+      runChannelTurn({
+        config,
+        message: { channelId: "test", accountId: "default", sessionKey: "test:default:append", senderId: "user", body: "hi", metadata },
+      });
+
+    const withRole = (await send({ systemAppend: "Role: Tester." })).replyText;
+    expect(withRole.indexOf("You are helpful.")).toBeLessThan(withRole.indexOf("Role: Tester."));
+    expect((await send()).replyText).not.toContain("Role: Tester.");
+    expect((await send({ systemAppend: "   " })).replyText).not.toContain("   |||");
+  });
+
   const turn = (config: ReturnType<typeof mergeConfig>, sessionKey: string) =>
     runChannelTurn({ config, message: { channelId: "test", accountId: "default", sessionKey, senderId: "user", body: "hi" } });
 

@@ -17,6 +17,8 @@ type Props = {
   onClose: () => void;
   /** Picking a role template in AgentTemplatePicker also drops a connected node for it onto the canvas. */
   onCreateRoleNode: (role: { label: string; prompt: string }) => void;
+  /** Un-picking a role in a linked picker takes its node out again. */
+  onRemoveRoleNode: (role: { label: string; prompt: string }) => void;
 };
 
 const EFFORT_5 = ["low", "medium", "high", "xhigh", "max"] as const;
@@ -80,6 +82,7 @@ export function NodeConfigDrawer({
   onDeleteAgent,
   onClose,
   onCreateRoleNode,
+  onRemoveRoleNode,
 }: Props) {
   const { t } = useI18n();
   const [showNewAgent, setShowNewAgent] = useState(false);
@@ -188,6 +191,13 @@ export function NodeConfigDrawer({
                     rows={3}
                   />
                 </label>
+                <AgentTemplatePicker
+                  value={ygg.initialPrompt ?? ""}
+                  onChange={(v) => setHarness({ ...ygg, initialPrompt: v || undefined })}
+                  onCreateRoleNode={onCreateRoleNode}
+                  onRemoveRoleNode={onRemoveRoleNode}
+                  linked
+                />
                 <label>
                   {t("flow.drawer.model")}
                   <input
