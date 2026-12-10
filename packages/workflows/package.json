@@ -12,7 +12,7 @@
     "prepublishOnly": "pnpm run build"
   },
   "dependencies": {
-    "cron-parser": "^5.10.2"
+    "cron-parser": "^5.10.7"
   },
   "files": [
     "dist"
