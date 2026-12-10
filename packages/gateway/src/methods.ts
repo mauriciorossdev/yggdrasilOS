@@ -919,6 +919,7 @@ function registerBuiltinMethods(): void {
     if (agentId) metadata.agentId = agentId;
     if (provider) metadata.provider = provider;
     if (model) metadata.model = model;
+    if (typeof params.systemAppend === "string" && params.systemAppend.trim()) metadata.systemAppend = params.systemAppend;
 
     const message = ingestInboundMessage({
       channelId,
@@ -983,6 +984,16 @@ function registerBuiltinMethods(): void {
       harnessId: result.harnessId,
       usage: result.usage,
     };
+  });
+
+  // Something to tell the terminal showing a conversation (e.g. the desktop app copied its selection): the TUI shows
+  // it in its event bar. Sent as an event; the TUI keeps only the ones for its own session.
+  registerCoreMethod("tui.notice", async (params, ctx) => {
+    const sessionKey = String(params.sessionKey ?? "");
+    const text = String(params.text ?? "").trim().slice(0, 200);
+    if (!sessionKey || !text) throw new Error("tui.notice: sessionKey and text required");
+    await ctx.events.emit("tui.notice", { sessionKey, text });
+    return { ok: true };
   });
 
   // A terminal (TUI) says which conversation and agent it shows, so other agents can hand it tasks. Only terminals

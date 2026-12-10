@@ -1,4 +1,4 @@
-import { useCallback, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { usePaneBranch } from "./paneBranchContext.js";
 import { PaneBranchChip } from "./PaneBranchChip.js";
 import { AttentionBadge } from "./AttentionBadge.js";
@@ -26,6 +26,8 @@ import { FILE_DRAG_MIME, type FileDragPayload } from "../files/dragMimeType.js";
 import { requestOpenDocument } from "../chat/documentsBridge.js";
 import { requestTab } from "../chat/mainTabsBridge.js";
 import { usePaneSpec } from "./usePaneSpec.js";
+import { TerminalMirror } from "./TerminalMirror.js";
+import { useTuiDock } from "./useTuiDock.js";
 import { IconButton } from "../ui/index.js";
 import { useElementWidth } from "@yggdrasil/ui-kit";
 import { DelegateModal } from "./DelegateModal.js";
@@ -115,6 +117,14 @@ export function TerminalPane({
   const delegateDraftTouchedRef = useRef(false);
 
   useXtermPane({ leaf, registry, projectPath, isExpanded, containerRef, checkCwdFallback, setExited, setTaskSent });
+  // After useXtermPane: it creates the terminal this reads.
+  const dock = useTuiDock(registry, leaf);
+  // The mirror inside only follows its bottom while it renders, and it did not while hidden: line it up when shown.
+  const dockRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const el = dockRef.current;
+    if (dock.scrolledUp && el) el.scrollTop = el.scrollHeight;
+  }, [dock.scrolledUp, dock.height]);
 
   const restart = () => {
     const entry = registry.get(leaf.id);
@@ -385,7 +395,16 @@ export function TerminalPane({
           )}
         </div>
         <div className="terminal-pane-body-wrapper">
-          <div className={`terminal-pane-body${exited ? " terminal-pane-exited" : ""}`} ref={containerRef} />
+          <div className={`terminal-pane-body${exited ? " terminal-pane-exited" : ""}`} ref={containerRef}>
+            {leaf.yggdrasilAgentId && (
+              // Mounted only while scrolled back: a mirror created inside a hidden box paints blank.
+              dock.scrolledUp && (
+                <div className="terminal-tui-dock" ref={dockRef} style={{ height: dock.height }}>
+                  <TerminalMirror id={leaf.id} pinBottom />
+                </div>
+              )
+            )}
+          </div>
           <PaneStatusBars
             cwdFallback={cwdFallback}
             onDismissCwdFallback={() => setCwdFallback(undefined)}

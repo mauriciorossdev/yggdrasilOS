@@ -86,12 +86,16 @@ function withTeamRosterNote(
  * that's already proven to work.
  */
 export function selectTeamRootNodes(nodes: AgentFlowNode[], edges: AgentTeamEdge[]): AgentFlowNode[] {
+  let roots: AgentFlowNode[] = [];
   if (edges.length > 0) {
     const childIds = new Set(edges.map((e) => e.to));
-    const roots = nodes.filter((n) => !childIds.has(n.id));
-    if (roots.length > 0) return roots;
+    roots = nodes.filter((n) => !childIds.has(n.id));
   }
-  return nodes.length > 0 ? [nodes[0]!] : [];
+  if (roots.length === 0 && nodes.length > 0) roots = [nodes[0]!];
+  // A yggdrasil node is never created by an orchestrator's create_pane (that only opens a shell or a claude pane),
+  // so leaving it out would mean it never exists: it always gets its own pane.
+  const own = new Set(roots.map((n) => n.id));
+  return nodes.filter((n) => own.has(n.id) || n.harness.type === "yggdrasil");
 }
 
 /**
@@ -136,7 +140,8 @@ export function buildFlowLeaves(
         id,
         title: node.name,
         cwd,
-        yggdrasilAgentId: node.harness.agentId,
+        // No agent chosen = the built-in default agent (config/index.ts), so a bare node still opens a TUI.
+        yggdrasilAgentId: node.harness.agentId || "default",
         args,
         initialPrompt: node.harness.initialPrompt,
         flowNodeId: node.id,

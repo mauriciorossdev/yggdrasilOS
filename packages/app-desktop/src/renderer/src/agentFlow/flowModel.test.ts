@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { AgentFlow, AgentFlowNode } from "../types.js";
-import { addRoleNode, applyAutoCapture, connectCommunication, emptyFlow, forgetAgent, pruneDanglingEdges, removeNodeFromFlow, snapshotFlow, teamEdges, teamSaveTarget } from "./flowModel.js";
+import { addRoleNode, removeRoleNode, applyAutoCapture, connectCommunication, emptyFlow, forgetAgent, pruneDanglingEdges, removeNodeFromFlow, snapshotFlow, teamEdges, teamSaveTarget } from "./flowModel.js";
 
 const claude = (id: string, name: string): AgentFlowNode => ({ id, name, position: { x: 0, y: 0 }, harness: { type: "claude" } });
 const flowOf = (nodes: AgentFlowNode[], edges: AgentFlow["edges"] = []): AgentFlow => ({ ...emptyFlow(), nodes, edges });
@@ -64,6 +64,22 @@ describe("addRoleNode", () => {
     const once = addRoleNode(flowOf([claude("s", "Boss")]), "s", role);
     expect(once.nodes[1]!.harness).toEqual({ type: "claude", systemPromptAppend: "you test" });
     expect(addRoleNode(once, "s", role)).toBe(once);
+  });
+
+  it("makes a yggdrasil child (default agent, role in its prompt) from a yggdrasil node", () => {
+    const ygg: AgentFlowNode = { id: "s", name: "Boss", position: { x: 0, y: 0 }, harness: { type: "yggdrasil", agentId: "reviewer" } };
+    const next = addRoleNode(flowOf([ygg]), "s", role);
+    expect(next.nodes[1]!.harness).toEqual({ type: "yggdrasil", agentId: "", initialPrompt: "you test" });
+    expect(links(next)).toEqual([`s>${next.nodes[1]!.id}`]);
+  });
+
+  it("removeRoleNode takes out that role's child and its link, only", () => {
+    const withTester = addRoleNode(flowOf([claude("s", "Boss")]), "s", role);
+    const both = addRoleNode(withTester, "s", { label: "Writer", prompt: "you write" });
+    const next = removeRoleNode(both, "s", "Tester");
+    expect(names(next)).toEqual(["Boss", "Writer"]);
+    expect(next.edges).toHaveLength(1);
+    expect(removeRoleNode(next, "s", "Tester")).toBe(next);
   });
 
   it("ignores an unknown source", () => {

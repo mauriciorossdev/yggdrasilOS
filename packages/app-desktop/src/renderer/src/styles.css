@@ -5419,6 +5419,23 @@ body {
   min-height: 0;
   min-width: 0;
   padding: 4px;
+  position: relative;
+}
+
+/* The Yggdrasil TUI's input and status rows, pinned to the pane's bottom edge while its history is scrolled back. */
+.terminal-tui-dock {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  /* Clicks and the wheel go to the real terminal underneath. */
+  pointer-events: none;
+  background: var(--ygg-bg);
+  border-top: 1px solid var(--ygg-border);
+  z-index: 2;
 }
 
 .terminal-pane-actions .terminal-mic-button.recording {
@@ -12400,4 +12417,11 @@ textarea.repo-input.mono { font-family: var(--ygg-font-mono); font-size: 12px; }
 }
 .ygg-modal.dash-import > * {
   flex-shrink: 0;
+}
+
+.terminal-tui-dock .wt-mirror {
+  padding: 0 4px;
+  background: transparent;
+  /* The dock never takes the wheel or a scrollbar of its own; TerminalMirror pins it to the bottom in code. */
+  overflow: hidden;
 }

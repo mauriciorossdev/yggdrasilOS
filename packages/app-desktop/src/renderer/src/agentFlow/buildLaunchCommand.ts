@@ -64,6 +64,9 @@ export function buildLaunchCommand(
       const args: string[] = [];
       if (h.approvalMode) args.push("--mode", h.approvalMode);
       if (h.model) args.push("--model", h.model);
+      // The node's prompt is context, never an auto-submitted message: it goes to the agent as extra system text on
+      // every turn (`yggdrasil tui --system`). Unlike a baked-in first message, a restart can't re-fire it.
+      if (h.initialPrompt?.trim()) args.push("--system", h.initialPrompt);
       return { args };
     }
 

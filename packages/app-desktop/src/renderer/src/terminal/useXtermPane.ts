@@ -1,4 +1,5 @@
-import { useEffect, type RefObject } from "react";
+import { useEffect, useRef, type RefObject } from "react";
+import { useGateway } from "@yggdrasil/client-web";
 import { Terminal } from "@xterm/xterm";
 import { FitAddon } from "@xterm/addon-fit";
 import { WebLinksAddon } from "@xterm/addon-web-links";
@@ -6,6 +7,7 @@ import { openTerminalUrl, terminalLinkHandler } from "./terminalLinks.js";
 import { getThemeColors, onThemeApplied, terminalColors } from "@yggdrasil/ui-kit";
 import { t as tStandalone } from "../i18n/index.js";
 import type { LeafPane } from "./paneTree.js";
+import { attachCopyOnSelect, copiedNotice } from "./copyOnSelect.js";
 import { PathLinkProvider } from "./pathLinkProvider.js";
 import { openTerminalPath, resolveTerminalPathCached } from "./terminalPaths.js";
 import type { TerminalRegistry } from "./terminalRegistry.js";
@@ -25,6 +27,10 @@ type Params = {
 /** Creates the pane's xterm and pty on first mount and attaches that same terminal to whatever container is current. */
 export function useXtermPane(params: Params): void {
   const { leaf, registry, projectPath, isExpanded, containerRef, checkCwdFallback, setExited, setTaskSent } = params;
+  const { call } = useGateway();
+  // The copy handler is wired once, when the terminal opens; it reads the current call from here.
+  const callRef = useRef(call);
+  callRef.current = call;
   useEffect(() => {
     const container = containerRef.current;
     if (!container) return;
@@ -135,6 +141,17 @@ export function useXtermPane(params: Params): void {
     if (!entry.opened) {
       entry.term.open(container);
       entry.opened = true;
+      // The Yggdrasil TUI doesn't copy by itself: selecting text in its pane puts it on the clipboard, as other TUIs do.
+      // Plain shells and claude panes keep the usual select-then-copy.
+      // The TUI, which cannot see the mouse, is told through the gateway so its event bar can say how much was copied.
+      if (leaf.yggdrasilAgentId) {
+        attachCopyOnSelect(entry.term, async (text) => {
+          await navigator.clipboard.writeText(text);
+          if (leaf.sessionKey) {
+            void callRef.current("tui.notice", { sessionKey: leaf.sessionKey, text: copiedNotice(text) }).catch(() => {});
+          }
+        });
+      }
     } else {
       container.appendChild(entry.term.element!);
     }

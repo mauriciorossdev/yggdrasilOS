@@ -14,7 +14,7 @@ import { buildFlowLinks, setFlowLinks } from "../terminal/flowLinks.js";
 import { buildFlowLeaves } from "../terminal/buildFlowLeaves.js";
 import { createNodeWorktrees } from "../worktrees/nodeWorktrees.js";
 import { AgentFlowToolbar } from "./AgentFlowToolbar.js";
-import { addRoleNode, emptyFlow, forgetAgent, newNode, pruneDanglingEdges, removeNodeFromFlow, snapshotFlow, teamEdges, teamSaveTarget } from "./flowModel.js";
+import { addRoleNode, emptyFlow, forgetAgent, newNode, pruneDanglingEdges, removeNodeFromFlow, removeRoleNode, snapshotFlow, teamEdges, teamSaveTarget } from "./flowModel.js";
 import { useFlowLiveEvents } from "./useFlowLiveEvents.js";
 import { createAgentChanges } from "./agentChanges.js";
 import { useFlowRun } from "./useFlowRun.js";
@@ -126,6 +126,10 @@ export function AgentFlowView() {
   // a second node.
   const createRoleNode = (sourceId: string, role: { label: string; prompt: string }) => {
     setFlow((current) => (current ? addRoleNode(current, sourceId, role) : current));
+  };
+
+  const dropRoleNode = (sourceId: string, label: string) => {
+    setFlow((current) => (current ? removeRoleNode(current, sourceId, label) : current));
   };
 
   const updateEdges = (edges: AgentFlowEdge[]) => setFlow({ ...flow, edges });
@@ -356,6 +360,7 @@ export function AgentFlowView() {
                   onCreateAgent={createAgentInline}
                   onDeleteAgent={deleteAgentInline}
                   onCreateRoleNode={(role) => createRoleNode(selected.id, role)}
+                  onRemoveRoleNode={(role) => dropRoleNode(selected.id, role.label)}
                   onClose={() => setSelectedNodeId(null)}
                 />
               );

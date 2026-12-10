@@ -15,6 +15,10 @@ type Props = {
    * into the prompt like the rest.
    */
   system?: { value: string; onChange: (next: string) => void };
+  /** Called when a linked chip is switched off, to take that role's node out again. */
+  onRemoveRoleNode?: (role: { label: string; prompt: string }) => void;
+  /** Chip and "+" both do both things: the role goes into the text and a connected node is added (needs `onCreateRoleNode`); switching a chip off undoes both. */
+  linked?: boolean;
 };
 
 /**
@@ -33,7 +37,7 @@ type Props = {
  * drop a connected node for that role onto the canvas; nothing a chip does
  * creates or deletes a node.
  */
-export function AgentTemplatePicker({ value, onChange, onCreateRoleNode, system }: Props) {
+export function AgentTemplatePicker({ value, onChange, onCreateRoleNode, onRemoveRoleNode, system, linked }: Props) {
   const { t: tr } = useI18n();
   const [customTemplates, setCustomTemplates] = useState<CustomFlowTemplate[]>([]);
   const [savingCustom, setSavingCustom] = useState(false);
@@ -53,10 +57,24 @@ export function AgentTemplatePicker({ value, onChange, onCreateRoleNode, system 
   type PickableTemplate = { id: string; label: string; summaryKey?: MessageKey; prompt: string };
   const allTemplates: PickableTemplate[] = [...AGENT_TEMPLATES, ...GAME_DEV_TEMPLATES, ...customTemplates];
 
+  // In linked mode a chip is one switch for both: on adds the text and its node, off takes both out; "+" adds the node
+  // and makes sure the text is there too.
+  const pickRole = (role: { label: string; prompt: string }, current: string, set: (next: string) => void) => {
+    const wasActive = current.includes(roleMarker(role.label));
+    set(toggleRole(current, role.label, role.prompt));
+    if (!linked) return;
+    if (wasActive) onRemoveRoleNode?.(role);
+    else onCreateRoleNode?.(role);
+  };
+  const addNodeFor = (role: { label: string; prompt: string }, current: string, set: (next: string) => void) => {
+    if (linked && !current.includes(roleMarker(role.label))) set(toggleRole(current, role.label, role.prompt));
+    onCreateRoleNode?.(role);
+  };
+
   const toggle = (id: string) => {
     const template = allTemplates.find((t) => t.id === id);
     if (!template) return;
-    onChange(toggleRole(value, template.label, template.prompt));
+    pickRole(template, value, onChange);
   };
 
   const remove = async (role: CustomFlowTemplate) => {
@@ -112,7 +130,7 @@ export function AgentTemplatePicker({ value, onChange, onCreateRoleNode, system 
                     className="agent-template-chip-node"
                     title={tr("flow.picker.addNode", { name: t.label })}
                     aria-label={tr("flow.picker.addNode", { name: t.label })}
-                    onClick={() => onCreateRoleNode({ label: t.label, prompt: t.prompt })}
+                    onClick={() => addNodeFor(t, value, onChange)}
                   >
                     +
                   </button>
@@ -144,7 +162,7 @@ export function AgentTemplatePicker({ value, onChange, onCreateRoleNode, system 
                     className={`agent-template-chip${active ? " active" : ""}`}
                     aria-pressed={active}
                     title={`${role.source!.id} · ${role.source!.commit.slice(0, 7)}`}
-                    onClick={() => target.onChange(toggleRole(target.value, role.label, role.prompt))}
+                    onClick={() => pickRole(role, target.value, target.onChange)}
                   >
                     {role.label}
                   </button>

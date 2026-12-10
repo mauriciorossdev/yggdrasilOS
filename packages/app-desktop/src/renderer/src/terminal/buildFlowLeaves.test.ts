@@ -77,3 +77,26 @@ describe("buildFlowLeaves — team roster note", () => {
     expect(buildFlowLeaves([front], "/p", edges, team).leaves[0]!.initialPrompt).toBe("Implementa la UI.");
   });
 });
+
+describe("selectTeamRootNodes — yggdrasil nodes", () => {
+  const ygg = (id: string): AgentFlowNode => ({ ...yggNode(), id, name: id });
+  const claude = (id: string): AgentFlowNode =>
+    ({ id, name: id, position: { x: 0, y: 0 }, harness: { type: "claude" } }) as AgentFlowNode;
+
+  it("spawns every yggdrasil node, connected or not", () => {
+    const nodes = [ygg("lead"), ygg("backend"), ygg("frontend")];
+    const edges = [
+      { from: "lead", to: "backend" },
+      { from: "lead", to: "frontend" },
+    ];
+    expect(selectTeamRootNodes(nodes, edges).map((n) => n.id)).toEqual(["lead", "backend", "frontend"]);
+    expect(selectTeamRootNodes(nodes, []).map((n) => n.id)).toEqual(["lead", "backend", "frontend"]);
+  });
+
+  it("still leaves a claude orchestrator's workers to it", () => {
+    const nodes = [claude("boss"), claude("worker"), ygg("local")];
+    const edges = [{ from: "boss", to: "worker" }];
+    expect(selectTeamRootNodes(nodes, edges).map((n) => n.id)).toEqual(["boss", "local"]);
+    expect(selectTeamRootNodes([claude("a"), claude("b")], []).map((n) => n.id)).toEqual(["a"]);
+  });
+});

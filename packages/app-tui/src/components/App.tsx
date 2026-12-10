@@ -9,6 +9,8 @@ import { useReconnectRecovery } from "../hooks/useReconnectRecovery.js";
 import type { AgentInfo, ApprovalMode, ConfigGetResult, ProviderInfo, SessionInfo } from "../client/types.js";
 import { initialState, tuiReducer } from "../state/store.js";
 import { useGatewayEvents } from "../hooks/useGatewayEvents.js";
+import { useEventBar } from "../hooks/useEventBar.js";
+import { EventBar } from "./EventBar.js";
 import { useKeybinds } from "../hooks/useKeybinds.js";
 import { toChatMessages } from "../state/sessionMessages.js";
 import { Transcript } from "./Transcript.js";
@@ -47,6 +49,8 @@ type Props = {
   initialMode?: ApprovalMode;
   /** Model id sent with every chat.send as the override for the agent's own. */
   modelOverride?: string;
+  /** Extra system context sent with every chat.send, after the agent's own system prompt. */
+  systemAppend?: string;
   /** Gateway API key; falls back to YGGDRASIL_API_KEY. */
   apiKey?: string;
 };
@@ -60,6 +64,7 @@ export function App({
   readOnly,
   initialMode,
   modelOverride,
+  systemAppend,
   apiKey,
 }: Props): React.ReactElement {
   const { exit } = useApp();
@@ -83,7 +88,8 @@ export function App({
   const termSize = useTerminalSize();
   setMarkdownWidth(termSize.columns - 4);
 
-  useGatewayEvents(client, dispatch, state.sessionKey);
+  const eventBar = useEventBar();
+  useGatewayEvents(client, dispatch, state.sessionKey, eventBar.show);
 
   // Resizing wraps what is already on screen, so the terminal's rows no longer match what Ink thinks it drew and old
   // frames are left behind as stray lines. Wipe the screen on every size change, while the user is still dragging, and
@@ -301,6 +307,7 @@ export function App({
             agentId: state.activeAgentId,
             channelId: "tui",
             ...(modelOverride ? { model: modelOverride } : {}),
+            ...(systemAppend ? { systemAppend } : {}),
           },
           // Local/slow models can take minutes per turn — the RPC ack just
           // confirms the gateway accepted the message; the actual reply
@@ -320,7 +327,7 @@ export function App({
         });
       }
     },
-    [client, state.sessionKey, state.activeAgentId, modelOverride],
+    [client, state.sessionKey, state.activeAgentId, modelOverride, systemAppend],
   );
 
   const renameSession = useCallback(
@@ -581,6 +588,8 @@ export function App({
               onRespond={handleApprovalResponse}
             />
           )}
+
+          <EventBar text={eventBar.text} />
 
           {slashSuggestions.length > 0 && (
             <SlashAutocomplete

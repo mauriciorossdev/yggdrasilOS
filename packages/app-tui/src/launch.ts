@@ -15,6 +15,8 @@ type LaunchOptions = {
   initialMode?: ApprovalMode;
   /** Model id sent as the override on every chat.send, instead of the agent's own. */
   model?: string;
+  /** Extra system context sent with every chat.send, after the agent's own system prompt. */
+  system?: string;
   apiKey?: string;
 };
 
@@ -32,6 +34,7 @@ export async function launchTui(options: LaunchOptions): Promise<(() => void) | 
       readOnly: options.readOnly,
       initialMode: options.initialMode,
       modelOverride: options.model,
+      systemAppend: options.system,
       apiKey: options.apiKey,
     }),
     // The normal terminal screen, not the alternate one: the conversation stays in the terminal's scrollback.
