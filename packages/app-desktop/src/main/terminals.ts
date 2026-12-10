@@ -17,6 +17,11 @@ let promptDir: string | undefined;
 export function setPanePromptDir(dir: string): void {
   promptDir = dir;
 }
+/** The panesCli.js bundle an Antigravity pane's agent runs to reach the panes — set by main/index.ts. */
+let paneCliPath: string | undefined;
+export function setPaneCliPath(path: string): void {
+  paneCliPath = path;
+}
 /** Extra environment for a project's claude panes: the keys saved from the catalogue (ipc/catalogIpc.ts). */
 let paneVariables: ((projectId: string) => Record<string, string>) | undefined;
 export function setPaneVariables(provider: typeof paneVariables): void {
@@ -292,6 +297,13 @@ function resolveYggdrasilTuiCommand(
   return { command: process.execPath, args, env: { ELECTRON_RUN_AS_NODE: "1" } };
 }
 
+/** "agy", "agy.exe", "/path/to/agy" — the Antigravity CLI. */
+export function isAgyCommand(command: string | undefined): boolean {
+  if (!command) return false;
+  const base = command.split(/[\\/]/).pop()!.toLowerCase();
+  return base === "agy" || base === "agy.exe" || base === "agy.cmd";
+}
+
 /** "claude", "claude.exe", "/path/to/claude" — the command before Windows resolution. */
 function isClaudeCommand(command: string | undefined): boolean {
   if (!command) return false;
@@ -343,6 +355,20 @@ export function createTerminal(
     }
   }
 
+  // `agy` (Antigravity) only reads MCP servers from the user's global config,
+  // so it can't get the panes tools the way claude does (the project's
+  // .mcp.json). Give it the pane-control endpoint through its environment
+  // instead; the Agent Flow team note (buildFlowLeaves.ts) tells it to call
+  // /panes (or run the YGG_PANE_CLI helper). Skipped for cloud nodes, which have no local server.
+  let agyEnv: Record<string, string> = {};
+  if (!params.yggdrasilAgentId && isAgyCommand(params.command)) {
+    const target = attentionTarget?.(params.projectId);
+    if (target) {
+      agyEnv = { YGG_PANE_URL: target.url, YGG_PANE_TOKEN: target.token, YGG_PANE_ID: params.id };
+      if (paneCliPath) agyEnv.YGG_PANE_CLI = paneCliPath;
+    }
+  }
+
   // Deliberately NOT appended to resolved.args: instantiating a pane must
   // never auto-submit work on its own — only an explicit action (the human
   // typing into an orchestrator, or the orchestrator's own write_pane call
@@ -361,7 +387,7 @@ export function createTerminal(
     cols: params.cols,
     rows: params.rows,
     cwd: spawnCwd.cwd,
-    env: { ...process.env, ...savedVariables, ...claudeEnv, ...resolved.env } as Record<string, string>,
+    env: { ...process.env, ...savedVariables, ...claudeEnv, ...agyEnv, ...resolved.env } as Record<string, string>,
   });
 
   const handle: TerminalHandle = {

@@ -92,6 +92,18 @@ describe("buildFlowLeaves — team roster note", () => {
     expect(prompt).not.toContain("not started yet");
   });
 
+  it("gives an antigravity lead curl pane tools instead of MCP tool names", () => {
+    const agyLead: AgentFlowNode = { ...lead, harness: { type: "antigravity", initialPrompt: "Reparte el trabajo." } };
+    const prompt = buildFlowLeaves([agyLead, front, qa], "/p", edges, [agyLead, front, qa]).leaves.find(
+      (l) => l.title === "Orquestador",
+    )!.initialPrompt!;
+    expect(prompt).toContain("spawned alongside you");
+    expect(prompt).toContain('node "$YGG_PANE_CLI" write');
+    expect(prompt).not.toContain("curl");
+    expect(prompt).not.toContain("write_pane/read_pane");
+    expect(prompt).not.toContain("create_pane");
+  });
+
   it("asks the root to create members that a saved-team load doesn't spawn", () => {
     const prompt = leadPrompt(selectTeamRootNodes(team, edges));
     expect(prompt).toMatch(/^Reparte el trabajo\./);

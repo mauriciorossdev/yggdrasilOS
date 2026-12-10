@@ -41,6 +41,7 @@ function withTeamRosterNote(
   const live = children.filter((c) => spawned.has(c.id));
   const missing = children.filter((c) => !spawned.has(c.id));
 
+  const agy = node.harness.type === "antigravity";
   const note: string[] = [""];
   if (live.length > 0) {
     note.push(
@@ -49,24 +50,48 @@ function withTeamRosterNote(
       "These are separate live terminal panes being started in this same batch — not something you need to create:",
       live.map(line).join("\n"),
       "",
-      "Use write_pane/read_pane to coordinate them directly, or list_panes to confirm their current live ids. " +
-        "Only call create_pane if you need members beyond these.",
+      agy
+        ? "Coordinate them with the pane tools below (list their live ids first)."
+        : "Use write_pane/read_pane to coordinate them directly, or list_panes to confirm their current live ids. " +
+            "Only call create_pane if you need members beyond these.",
     );
   }
   if (missing.length > 0) {
     note.push(
       "",
       "--- Your team (not started yet) ---",
-      "These members are part of your saved team but have no pane yet — create each one with create_pane " +
-        '(command "claude", title = the name below, purpose = its role) before handing it work:',
+      agy
+        ? "These members are part of your saved team but have no pane yet, and the pane tools below cannot create one — " +
+            "ask the user to start them before handing them work:"
+        : "These members are part of your saved team but have no pane yet — create each one with create_pane " +
+            '(command "claude", title = the name below, purpose = its role) before handing it work:',
       missing.map(line).join("\n"),
       "",
-      "Use exactly these names as titles so the saved team keeps one node per member. Then use write_pane/read_pane to coordinate them.",
+      agy
+        ? "Once they are running, message and read them with the pane tools below."
+        : "Use exactly these names as titles so the saved team keeps one node per member. Then use write_pane/read_pane to coordinate them.",
     );
   }
 
+  if (agy) note.push("", AGY_PANE_TOOLS);
+
   return { ...node, harness: { ...node.harness, initialPrompt: (node.harness.initialPrompt ?? "") + note.join("\n") } };
 }
+
+/**
+ * Antigravity has no MCP access to the app (it only reads its own global MCP
+ * config), so its pane tools are a small CLI (main/panesCli.ts) that calls the
+ * pane-control HTTP API the claude `panes` MCP tool proxies to. The app puts
+ * its path and the endpoint in the pane's environment (main/terminals.ts).
+ */
+export const AGY_PANE_TOOLS = [
+  "--- Pane tools (shell) ---",
+  "You have no panes MCP tools; use these shell commands instead. They only work inside this pane.",
+  '- list panes (id + title): node "$YGG_PANE_CLI" list',
+  '- message a pane (submitted to it as a prompt): node "$YGG_PANE_CLI" write <pane title or id> <message>',
+  '- read a pane\'s output: node "$YGG_PANE_CLI" read <pane title or id> [maxChars]',
+  'The message is the rest of the line: no JSON and no quotes needed, e.g. node "$YGG_PANE_CLI" write Agent 2 hola, ¿listo?',
+].join("\n");
 
 /**
  * Which nodes a saved Team should actually spawn as real panes on load —
