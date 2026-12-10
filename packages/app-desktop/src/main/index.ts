@@ -25,6 +25,7 @@ import {
   setSubmitGate,
   submitToTerminal,
   setPanePromptDir,
+  setPaneCliPath,
 } from "./terminals.js";
 import { openGatewaysPath, registerOpenGateway, resetOpenGateways, unregisterOpenGateway } from "./openGateways.js";
 import { gatewayAuthForNewProject, notifyPhoneLinkChanged, registerPhoneLinkIpc, startPhoneLink, stopPhoneLink } from "./phoneLink.js";
@@ -437,6 +438,11 @@ function statuslineBridgePath(): string {
 function attentionBridgePath(): string {
   // Same: its own bundle, run by the attention hooks of every claude pane (claudePaneSettings.ts).
   return join(__dirname, "attentionBridge.js");
+}
+
+function panesCliPath(): string {
+  // Its own bundle: what an Antigravity pane's agent runs to reach the panes (panesCli.ts).
+  return join(__dirname, "panesCli.js");
 }
 
 function pushBoot(b: BootingProject): void {
@@ -1337,6 +1343,7 @@ function registerIpc(): void {
     return id;
   });
   setPanePromptDir(join(app.getPath("userData"), "pane-prompts"));
+  setPaneCliPath(panesCliPath());
   registerPluginsIpc({ pendingPluginToolCalls });
   registerPackageIpc();
   registerBrowserIpc({ resolveBrowserTab, projectWindows, commentPaneTitles, commentProviders, codeCommentsHostFor });

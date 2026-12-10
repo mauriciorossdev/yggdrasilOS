@@ -24,6 +24,8 @@ export default defineConfig({
           statuslineBridge: resolve(__dirname, "src/main/statuslineBridge.ts"),
           // Run by the attention hooks of every claude pane — see attentionBridge.ts.
           attentionBridge: resolve(__dirname, "src/main/attentionBridge.ts"),
+          // Run from the shell by an Antigravity pane's agent to list/write/read panes — see panesCli.ts.
+          panesCli: resolve(__dirname, "src/main/panesCli.ts"),
         },
       },
     },
