@@ -68,6 +68,8 @@ export const enGroupI = {
   "flow.drawer.deleteAgent": "Delete agent",
   "flow.drawer.continueConv": "Continue this node's previous conversation",
   "flow.drawer.initialPrompt": "Initial prompt",
+  "flow.drawer.yggTask": "Task (sent with the pane's Send task button)",
+  "flow.drawer.yggContext": "Context and roles (system prompt)",
   "flow.drawer.model": "Model",
   "flow.drawer.modelOwn": "(the agent's own)",
   "flow.drawer.approvalMode": "Approval mode",

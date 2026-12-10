@@ -1,5 +1,6 @@
 import type { AgentFlowNode, AgentTeamEdge } from "../types.js";
 import type { LeafPane } from "./paneTree.js";
+import { nodeHandles, yggdrasilTeamNote } from "./yggdrasilTeam.js";
 import { buildLaunchCommand } from "../agentFlow/buildLaunchCommand.js";
 
 /**
@@ -124,12 +125,21 @@ export function buildFlowLeaves(
   const projectCwd = projectPath ?? ".";
   const nodeIdToLeafId = new Map<string, string>(nodes.map((node) => [node.id, crypto.randomUUID()]));
   const spawned = new Set(nodes.map((n) => n.id));
+  // What each yggdrasil pane is called for its teammates (invoke_agent's agentId), unique within this batch.
+  const handles = nodeHandles(nodes);
 
   const leaves: LeafPane[] = nodes.map((node) => {
     const id = nodeIdToLeafId.get(node.id)!;
     const cwd = cwdByNode.get(node.id) ?? projectCwd;
     if (node.harness.type === "yggdrasil") {
-      const { args } = buildLaunchCommand(node);
+      // Its teammates (who they are, how to reach them) join the node's own context, which the TUI sends as --system.
+      const teamNote = yggdrasilTeamNote(node, handles, allNodes, edges);
+      const withTeam: AgentFlowNode =
+        teamNote && node.harness.type === "yggdrasil"
+          ? { ...node, harness: { ...node.harness, initialPrompt: [node.harness.initialPrompt?.trim(), teamNote].filter(Boolean).join("\n\n") } }
+          : node;
+      const { args: launchArgs } = buildLaunchCommand(withTeam);
+      const args = [...(launchArgs ?? []), "--node", handles.get(node.id) ?? "node"];
       // Assigned up front (not left for the TUI to mint internally) so
       // this pane's real conversation is always resolvable via
       // sessions.get — Delegate (TerminalPane.tsx) needs a known
@@ -143,7 +153,8 @@ export function buildFlowLeaves(
         // No agent chosen = the built-in default agent (config/index.ts), so a bare node still opens a TUI.
         yggdrasilAgentId: node.harness.agentId || "default",
         args,
-        initialPrompt: node.harness.initialPrompt,
+        // The task, for the pane's Send task button. The node's context goes to the TUI as --system (args), never here.
+        initialPrompt: node.harness.task,
         flowNodeId: node.id,
         // A stable key per node when it should reopen its conversation: the TUI joins it
         // and hydrates whatever history the gateway still has for it.

@@ -8,6 +8,7 @@ import { usePaneAttention } from "./attentionStore.js";
 import { createPortal } from "react-dom";
 import {
   EllipsisHorizontalIcon,
+  PlayIcon,
 } from "@heroicons/react/20/solid";
 import "@xterm/xterm/css/xterm.css";
 import { useGateway } from "@yggdrasil/client-web";
@@ -241,7 +242,7 @@ export function TerminalPane({
   // mode too, since there's no transformed ancestor there to begin with.
   // A narrow pane can't fit six icon buttons next to its title: below this width
   // (wider when text buttons like "Start task" are also showing) they fold into one "…" menu.
-  const hasTextActions = Boolean((leaf.initialPrompt && !taskSent) || (flowLink && flowLink.targets.length > 0));
+  const hasTextActions = Boolean(flowLink && flowLink.targets.length > 0);
   const compactHeader = headerWidth > 0 && headerWidth < (hasTextActions ? 560 : 400);
   const toggleExpanded = () => {
     if (isExpanded) collapseExpanded();
@@ -343,9 +344,23 @@ export function TerminalPane({
               onKeyDown={(e) => e.key === "Enter" && commitTitle()}
             />
           ) : (
-            <span className="terminal-pane-title" title={leaf.title} onDoubleClick={() => setEditingTitle(true)}>
-              {leaf.title}
-            </span>
+            (() => {
+              const title = (
+                <span className="terminal-pane-title" title={leaf.title} onDoubleClick={() => setEditingTitle(true)}>
+                  {leaf.title}
+                </span>
+              );
+              // The node's task is the pane's main action: right by the name, whatever the header's width (not in the "…" menu).
+              if (!leaf.initialPrompt || taskSent) return title;
+              return (
+                <div className="terminal-pane-title-group">
+                  {title}
+                  <button type="button" className="send-task-btn" title={leaf.initialPrompt} onClick={sendInitialTask}>
+                    {t("term.pane.startTask")} <PlayIcon className="hero-icon" />
+                  </button>
+                </div>
+              );
+            })()
           )}
           <AttentionBadge paneId={leaf.id} />
           <QueueChip paneId={leaf.id} />
@@ -376,14 +391,12 @@ export function TerminalPane({
           ) : (
           <PaneHeaderActions
             leaf={leaf}
-            taskSent={taskSent}
             flowLink={flowLink}
             dictation={dictation}
             speakLastResponse={speakLastResponse}
             exited={exited}
             isExpanded={isExpanded}
             docked={docked}
-            sendInitialTask={sendInitialTask}
             openDelegate={openDelegate}
             setSplitMenu={setSplitMenu}
             setIsExpanded={setIsExpanded}
@@ -429,14 +442,12 @@ export function TerminalPane({
       {actionsMenu && (
         <PaneActionsMenu
           leaf={leaf}
-          taskSent={taskSent}
           flowLink={flowLink}
           dictation={dictation}
           speakLastResponse={speakLastResponse}
           exited={exited}
           isExpanded={isExpanded}
           docked={docked}
-          sendInitialTask={sendInitialTask}
           openDelegate={openDelegate}
           setSplitMenu={setSplitMenu}
           setIsExpanded={setIsExpanded}

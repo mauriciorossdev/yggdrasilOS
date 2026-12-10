@@ -282,6 +282,8 @@ async function cmdTui(args: string[]): Promise<void> {
   const model = modelIdx >= 0 ? args[modelIdx + 1] : undefined;
   const systemIdx = args.indexOf("--system");
   const system = systemIdx >= 0 ? args[systemIdx + 1] : undefined;
+  const nodeIdx = args.indexOf("--node");
+  const node = nodeIdx >= 0 ? args[nodeIdx + 1] : undefined;
   const apiKeyIdx = args.indexOf("--api-key");
   const apiKey = apiKeyIdx >= 0 ? args[apiKeyIdx + 1] : undefined;
 
@@ -298,7 +300,7 @@ async function cmdTui(args: string[]): Promise<void> {
 
   if (connectUrl) {
     const { launchTui } = await import("@yggdrasil/app-tui");
-    await launchTui({ gatewayUrl: connectUrl, senderIdPrefix, continueSession, agentId, sessionKey, readOnly, initialMode, model, system, apiKey });
+    await launchTui({ gatewayUrl: connectUrl, senderIdPrefix, continueSession, agentId, sessionKey, readOnly, initialMode, model, system, node, apiKey });
     return;
   }
 
@@ -310,7 +312,7 @@ async function cmdTui(args: string[]): Promise<void> {
   if (await isPortInUse(host, port)) {
     if (await isYggdrasilGateway(host, port)) {
       const { launchTui } = await import("@yggdrasil/app-tui");
-      await launchTui({ gatewayUrl: `ws://${host}:${port}`, senderIdPrefix, continueSession, agentId, sessionKey, readOnly, initialMode, model, system, apiKey });
+      await launchTui({ gatewayUrl: `ws://${host}:${port}`, senderIdPrefix, continueSession, agentId, sessionKey, readOnly, initialMode, model, system, node, apiKey });
       return;
     }
     // Port in use but not our gateway — fall through to start fresh (EADDRINUSE → clear error)
@@ -328,7 +330,7 @@ async function cmdTui(args: string[]): Promise<void> {
   const gatewayUrl = `ws://${host}:${server.port}`;
 
   const { launchTui } = await import("@yggdrasil/app-tui");
-  const cleanup = await launchTui({ gatewayUrl, senderIdPrefix, continueSession, agentId, sessionKey, readOnly, initialMode, model, system, apiKey });
+  const cleanup = await launchTui({ gatewayUrl, senderIdPrefix, continueSession, agentId, sessionKey, readOnly, initialMode, model, system, node, apiKey });
 
   const shutdown = async () => {
     if (cleanup) cleanup();

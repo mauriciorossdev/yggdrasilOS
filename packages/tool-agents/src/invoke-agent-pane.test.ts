@@ -48,3 +48,21 @@ describe("invoke_agent with an open terminal", () => {
     expect(state.subTurns).toBe(1);
   });
 });
+
+describe("invoke_agent with a teammate's node handle", () => {
+  it("reaches a terminal by a handle that is not a configured agent", async () => {
+    state.delegate = async (task) => (task.agentId === "frontend" ? { reply: "page built", harnessId: "llm" } : undefined);
+    const result = (await invokeAgentTool.execute(ctx, { agentId: "frontend", message: "build it" })) as Record<string, unknown>;
+    expect(result).toMatchObject({ delegated: true, agentId: "frontend", reply: "page built", inPane: true });
+    expect(state.subTurns).toBe(0);
+  });
+
+  it("says so when neither a terminal nor a configured agent has that id", async () => {
+    state.delegate = async () => undefined;
+    const result = (await invokeAgentTool.execute(ctx, { agentId: "nobody", message: "x" })) as Record<string, unknown>;
+    expect(result).toMatchObject({ delegated: false });
+    expect(String(result.error)).toContain("nobody");
+    expect(state.subTurns).toBe(0);
+  });
+});
+

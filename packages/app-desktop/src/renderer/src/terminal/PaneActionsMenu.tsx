@@ -6,7 +6,6 @@ import {
   InformationCircleIcon,
   MicrophoneIcon,
   MinusIcon,
-  PlayIcon,
   SpeakerWaveIcon,
   ViewColumnsIcon,
   XMarkIcon,
@@ -25,22 +24,12 @@ type Props = PaneActionProps & {
 
 /** The "…" menu a narrow pane folds its header buttons into. */
 export function PaneActionsMenu(props: Props) {
-  const { leaf, taskSent, flowLink, dictation, speakLastResponse, exited, isExpanded, docked } = props;
-  const { sendInitialTask, openDelegate, setSplitMenu, setIsExpanded, onMinimize, onClose, toggleExpanded, setSpeakMenu } = props;
+  const { flowLink, dictation, speakLastResponse, exited, isExpanded, docked } = props;
+  const { openDelegate, setSplitMenu, setIsExpanded, onMinimize, onClose, toggleExpanded, setSpeakMenu } = props;
   const { at, closeMenu, onDismiss, setMemTip } = props;
   const { t } = useI18n();
   return createPortal(
     <Menu x={at.x} y={at.y} onClose={onDismiss}>
-      {leaf.initialPrompt && !taskSent && (
-        <MenuItem
-          onClick={() => {
-            closeMenu();
-            sendInitialTask();
-          }}
-        >
-          <PlayIcon className="hero-icon" /> {t("term.pane.startTask")}
-        </MenuItem>
-      )}
       {flowLink && flowLink.targets.length > 0 && (
         <MenuItem
           onClick={() => {

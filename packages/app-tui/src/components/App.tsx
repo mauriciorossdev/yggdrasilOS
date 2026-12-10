@@ -51,6 +51,8 @@ type Props = {
   modelOverride?: string;
   /** Extra system context sent with every chat.send, after the agent's own system prompt. */
   systemAppend?: string;
+  /** This terminal's node in an Agent Flow, by which teammates address it (`yggdrasil tui --node`). */
+  nodeHandle?: string;
   /** Gateway API key; falls back to YGGDRASIL_API_KEY. */
   apiKey?: string;
 };
@@ -65,6 +67,7 @@ export function App({
   initialMode,
   modelOverride,
   systemAppend,
+  nodeHandle,
   apiKey,
 }: Props): React.ReactElement {
   const { exit } = useApp();
@@ -116,9 +119,16 @@ export function App({
   useEffect(() => {
     if (readOnly || !state.connected || !state.sessionKey || !attachedAgentId) return;
     client
-      .call("tui.attach", { sessionKey: state.sessionKey, agentId: attachedAgentId, ...(modelOverride ? { model: modelOverride } : {}) })
+      .call("tui.attach", {
+        sessionKey: state.sessionKey,
+        agentId: attachedAgentId,
+        ...(modelOverride ? { model: modelOverride } : {}),
+        // So a task a teammate hands to this terminal runs with the same context as its own turns.
+        ...(nodeHandle ? { nodeHandle } : {}),
+        ...(systemAppend ? { systemAppend } : {}),
+      })
       .catch(() => {});
-  }, [client, readOnly, state.connected, state.sessionKey, attachedAgentId, modelOverride]);
+  }, [client, readOnly, state.connected, state.sessionKey, attachedAgentId, modelOverride, nodeHandle, systemAppend]);
   useReconnectRecovery(client, dispatch, state.sessionKey, state.mode);
 
   const handleCycleMode = useCallback(() => {

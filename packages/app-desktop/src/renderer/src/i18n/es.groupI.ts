@@ -69,6 +69,8 @@ export const esGroupI: Record<keyof typeof enGroupI, string> = {
   "flow.drawer.deleteAgent": "Eliminar agente",
   "flow.drawer.continueConv": "Continuar la conversación anterior de este nodo",
   "flow.drawer.initialPrompt": "Prompt inicial",
+  "flow.drawer.yggTask": "Tarea (se envía con el botón Enviar tarea del pane)",
+  "flow.drawer.yggContext": "Contexto y roles (prompt de sistema)",
   "flow.drawer.model": "Modelo",
   "flow.drawer.modelOwn": "(el propio del agente)",
   "flow.drawer.approvalMode": "Modo de aprobación",

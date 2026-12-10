@@ -7,6 +7,8 @@ export type AgentFlowHarness =
       agentId: string;
       /** Context for the agent (roles, brief), passed as `yggdrasil tui --system`: never auto-submitted as a message. */
       initialPrompt?: string;
+      /** The node's task: offered by the pane's "Send task" button, never auto-submitted (see TerminalPane). */
+      task?: string;
       /** `yggdrasil tui --model`: override for the agent's own model on every message. */
       model?: string;
       /** `yggdrasil tui --mode`: approval mode the session starts in. */

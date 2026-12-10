@@ -146,3 +146,36 @@ describe("registry", () => {
     expect(r.receivers("dev").map((p) => p.sessionKey)).toEqual(["s1"]);
   });
 });
+
+describe("delegating by node handle", () => {
+  function flowSetup() {
+    const s = setup();
+    // Two flow nodes that both run the default agent, told apart only by their handle.
+    s.registry.attach({ connectionId: "c-front", sessionKey: "s-front", agentId: "default", nodeHandle: "frontend", systemAppend: "You are the frontend dev." });
+    s.registry.attach({ connectionId: "c-back", sessionKey: "s-back", agentId: "default", nodeHandle: "backend" });
+    return s;
+  }
+
+  it("reaches the pane of that node even though every node runs the same agent", async () => {
+    const { delegate, turns } = flowSetup();
+    const result = await delegate({ agentId: "frontend", message: "build the page", fromSessionKey: "s-back" });
+    expect(result?.error).toBeUndefined();
+    expect(turns.map((t) => t.sessionKey)).toEqual(["s-front"]);
+  });
+
+  it("names the sender by its node and runs the receiver with its own context", async () => {
+    const { delegate, turns } = flowSetup();
+    await delegate({ agentId: "frontend", message: "build the page", fromSessionKey: "s-back" });
+    expect(turns[0]!.body).toContain("Message from backend:");
+    expect(turns[0]!.metadata.systemAppend).toBe("You are the frontend dev.");
+    expect(turns[0]!.metadata.agentId).toBe("default");
+  });
+
+  it("prefers a node handle over an agent id, and falls back to the agent id", () => {
+    const r = new PaneRegistry();
+    r.attach({ connectionId: "a", sessionKey: "s1", agentId: "default", nodeHandle: "dev" });
+    r.attach({ connectionId: "b", sessionKey: "s2", agentId: "dev" });
+    expect(r.receivers("dev").map((p) => p.sessionKey)).toEqual(["s1"]);
+    expect(r.receivers("default").map((p) => p.sessionKey)).toEqual(["s1"]);
+  });
+});

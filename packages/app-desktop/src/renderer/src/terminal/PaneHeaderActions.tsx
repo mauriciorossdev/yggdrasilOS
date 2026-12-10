@@ -4,7 +4,6 @@ import {
   ArrowsPointingOutIcon,
   MicrophoneIcon,
   MinusIcon,
-  PlayIcon,
   SpeakerWaveIcon,
   ViewColumnsIcon,
   XMarkIcon,
@@ -18,14 +17,12 @@ import type { useSpeakLastResponse } from "./useSpeakLastResponse.js";
 
 export type PaneActionProps = {
   leaf: LeafPane;
-  taskSent: boolean;
   flowLink: FlowLink | undefined;
   dictation: ReturnType<typeof useDictation>;
   speakLastResponse: ReturnType<typeof useSpeakLastResponse>;
   exited: boolean;
   isExpanded: boolean;
   docked?: boolean;
-  sendInitialTask: () => void;
   openDelegate: () => void;
   setSplitMenu: (at: { x: number; y: number }) => void;
   setIsExpanded: (expanded: boolean) => void;
@@ -37,21 +34,11 @@ export type PaneActionProps = {
 
 /** The header's buttons, for a pane wide enough to show them all (PaneActionsMenu otherwise). */
 export function PaneHeaderActions(props: PaneActionProps) {
-  const { leaf, taskSent, flowLink, dictation, speakLastResponse, exited, isExpanded, docked } = props;
-  const { sendInitialTask, openDelegate, setSplitMenu, setIsExpanded, onMinimize, onClose, toggleExpanded, setSpeakMenu } = props;
+  const { leaf, flowLink, dictation, speakLastResponse, exited, isExpanded, docked } = props;
+  const { openDelegate, setSplitMenu, setIsExpanded, onMinimize, onClose, toggleExpanded, setSpeakMenu } = props;
   const { t } = useI18n();
   return (
     <div className="terminal-pane-actions">
-      {leaf.initialPrompt && !taskSent && (
-        <button
-          type="button"
-          className="send-task-btn"
-          title={leaf.initialPrompt}
-          onClick={sendInitialTask}
-        >
-          {t("term.pane.startTask")} <PlayIcon className="hero-icon" />
-        </button>
-      )}
       {flowLink && flowLink.targets.length > 0 && (
         <button type="button" className="delegate-btn" title={t("term.pane.delegateTitle")} onClick={openDelegate}>
           {t("term.pane.delegate")} <ArrowRightIcon className="hero-icon" />
