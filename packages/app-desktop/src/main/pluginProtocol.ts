@@ -4,6 +4,7 @@ import { protocol, type WebContents } from "electron";
 import type { ProjectRecord } from "./projects.js";
 import { globalPluginsDir, projectPluginsDir } from "./plugins.js";
 import { PLUGIN_SDK_SOURCE } from "./pluginSdk.js";
+import { isBlockedPluginNavigation } from "./pluginNavigation.js";
 
 const MIME: Record<string, string> = {
   html: "text/html",
@@ -36,8 +37,10 @@ function mimeFor(path: string): string {
 // 'self', is what actually matches it. connect-src 'none': a v1 plugin talks
 // to the host exclusively through postMessage (ygg.*), never fetch/XHR —
 // this also means a plugin can't quietly phone out to a third-party URL.
+// form-action 'none' stops form posts; navigation is blocked separately in
+// blockPluginFrameNavigation (CSP has no working navigate-to).
 const PLUGIN_DOC_CSP =
-  "default-src ygg-plugin:; script-src ygg-plugin: 'unsafe-inline'; style-src ygg-plugin: 'unsafe-inline'; img-src ygg-plugin: data: blob:; font-src ygg-plugin: data:; connect-src 'none'";
+  "default-src ygg-plugin:; script-src ygg-plugin: 'unsafe-inline'; style-src ygg-plugin: 'unsafe-inline'; img-src ygg-plugin: data: blob:; font-src ygg-plugin: data:; connect-src 'none'; form-action 'none'";
 
 function notFound(): Response {
   return new Response("Not found", { status: 404 });
@@ -163,5 +166,13 @@ export function forwardPluginFrameErrors(wc: WebContents): void {
       lineNumber: event.lineNumber,
     };
     wc.send("plugins:frameError", payload);
+  });
+}
+
+/** Cancels any navigation of a plugin frame to something other than `ygg-plugin:` — see isBlockedPluginNavigation. */
+export function blockPluginFrameNavigation(wc: WebContents): void {
+  wc.on("will-frame-navigate", (event) => {
+    if (event.isMainFrame) return;
+    if (isBlockedPluginNavigation(event.frame?.url ?? "", event.url)) event.preventDefault();
   });
 }
