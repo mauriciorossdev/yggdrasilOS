@@ -28,6 +28,26 @@ running() {
     '$0 == bin || index($0, bin " ") == 1 { found = 1 } END { exit !found }'
 }
 
+# Gateways an earlier version left behind when it died: our binary, but with no
+# parent and no window to quit.
+orphaned_gateways() {
+  ps -Awwo pid=,ppid=,command= | awk -v bin="$1/Contents/MacOS/yggdrasil-desktop" '
+    { pid = $1; ppid = $2; sub(/^ *[0-9]+ +[0-9]+ +/, "") }
+    ppid == 1 && index($0, bin " ") == 1 && /\/@yggdrasil\/cli\/dist\/index\.js gateway$/ { print pid }'
+}
+
+close_orphaned_gateways() {
+  pids=$(orphaned_gateways "$1")
+  [ -n "$pids" ] || return 0
+  echo "Closing background processes left by a previous Yggdrasil session..."
+  for pid in $pids; do kill "$pid" 2>/dev/null || true; done
+  for _ in 1 2 3 4 5 6 7 8 9 10; do
+    [ -n "$(orphaned_gateways "$1")" ] || return 0
+    sleep 1
+  done
+  die "couldn't close them. Run: kill -9 $(orphaned_gateways "$1" | tr '\n' ' ')"
+}
+
 cleanup() {
   if [ -n "${tmp:-}" ]; then rm -rf "$tmp"; fi
   if [ -n "${part:-}" ]; then rm -f "$part"; fi
@@ -52,6 +72,7 @@ install_mac() {
   fi
   if [ -e "$app" ]; then
     [ "$(plist "$app" CFBundleIdentifier)" = "$BUNDLE_ID" ] || die "$app exists and isn't Yggdrasil"
+    close_orphaned_gateways "$app"
     ! running "$app" || die "Yggdrasil is open. Quit it and run this again."
   fi
   mkdir -p "$(dirname "$app")"

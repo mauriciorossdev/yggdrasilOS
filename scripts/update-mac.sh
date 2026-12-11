@@ -36,6 +36,17 @@ app_pids() {
     END { for (p in mine) if (!(mine[p] in mine)) print p }'
 }
 
+# Gateways an earlier version left behind when it died: nothing to quit, and
+# waiting for them would never end.
+close_orphaned_gateways() {
+  local pid
+  for pid in $(ps -Awwo pid=,ppid=,command= | awk -v bin="$BIN" '
+    { pid=$1; ppid=$2; sub(/^ *[0-9]+ +[0-9]+ +/, "") }
+    ppid == 1 && index($0, bin " ") == 1 && /\/@yggdrasil\/cli\/dist\/index\.js gateway$/ { print pid }'); do
+    kill -TERM "$pid" 2>/dev/null || true
+  done
+}
+
 notify() {
   [ -n "${YGG_CHOICE:-}" ] && return 0
   osascript -e 'on run argv' -e 'display notification (item 1 of argv) with title "Yggdrasil"' -e 'end run' "$1" >/dev/null 2>&1 || true
@@ -96,7 +107,7 @@ if [ "${1:-}" = "--apply" ]; then
       echo "La app no se cerró en 60 s; se instalará cuando se cierre."
     fi
   fi
-  while [ -n "$(app_pids)" ]; do sleep 1; done
+  while [ -n "$(app_pids)" ]; do close_orphaned_gateways; sleep 1; done
   swap
   echo "Instalada la versión $version"
   notify "Yggdrasil $version instalada."
