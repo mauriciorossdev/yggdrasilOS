@@ -1,6 +1,6 @@
 import { chmod, mkdir, readFile, rename, writeFile } from "node:fs/promises";
-import { homedir } from "node:os";
 import { dirname, join } from "node:path";
+import { yggdrasilHome } from "./home.js";
 import type { ProviderConfig } from "./index.js";
 
 /**
@@ -17,7 +17,7 @@ export type ProviderSources = Record<string, Partial<Record<ProviderField, Provi
 export const PROVIDER_FIELDS: readonly ProviderField[] = ["baseUrl", "apiKey", "defaultModel"];
 
 export function resolveGlobalProvidersPath(): string {
-  return join(homedir(), ".yggdrasil", "providers.json");
+  return join(yggdrasilHome(), "providers.json");
 }
 
 /** Drops unknown fields and empty strings; an entry left with nothing is dropped too. */

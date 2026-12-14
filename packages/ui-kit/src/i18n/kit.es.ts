@@ -110,6 +110,7 @@ export const kitEs: Record<KitKey, string> = {
   "chat.agent.noSteps": "Aún no hay pasos que mostrar",
   "chat.messages.viewOutput": "Ver salida",
   "chat.reducer.approved": "Aprobado: {tool}",
+  "chat.reducer.turnFailed": "Error: {message}",
   "chat.reducer.denied": "Denegado: {tool}",
   "set.agent.listIntro": "Cada agente es un perfil sobre un proveedor conectado: nombre, modelo y prompt. Se elige en el chat (el selector junto al input) o en un nodo de Agent Flow.",
   "set.agent.listTitle": "Todos los agentes",

@@ -11,7 +11,7 @@ type State = { trusted: string[]; sessions: Record<string, string> };
 export class EngineState {
   private queue: Promise<unknown> = Promise.resolve();
 
-  constructor(private readonly dir = join(homedir(), ".yggdrasil")) {}
+  constructor(private readonly dir = process.env.YGGDRASIL_HOME?.trim() || join(homedir(), ".yggdrasil")) {}
 
   private get file() {
     return join(this.dir, "claude-code.json");

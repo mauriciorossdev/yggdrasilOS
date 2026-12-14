@@ -35,6 +35,10 @@ import type { AgentToolDefinition, ApprovalMode, ToolParameterSchema, ToolRiskLe
 import { pushTurnLog, getTurnLogSnapshot } from "./turn-log.js";
 import { createActiveTurnTracker, type ActiveTurnTracker } from "./activeTurns.js";
 import { PaneRegistry, SessionQueue, createPaneDelegate } from "./pane-delegation.js";
+import { ChatQueue, type TurnControl } from "./chat-queue.js";
+
+/** Lent to engines that bring their own tools. Named one by one: nothing else of Yggdrasil's skips their permissions. */
+const HOST_TOOLS = new Set(["invoke_agent", "agentflow_list", "agentflow_add_agent"]);
 
 export type GatewayContext = {
   config: YggdrasilConfig;
@@ -87,6 +91,9 @@ function getApprovalMode(sessionKey: string): ApprovalMode {
 // Terminals attached to this gateway, and one-turn-at-a-time per attached conversation (see pane-delegation.ts).
 const paneRegistry = new PaneRegistry();
 const sessionQueue = new SessionQueue();
+/** Set when the chat methods are registered; its events go to the bus of the last request that queued. */
+let chatQueue: ChatQueue<any>;
+let queueEvents: GatewayContext["events"] | undefined;
 let paneDelegateInstalled = false;
 
 // How much each mode lets run without asking, from least to most (tool-loop.ts approvalDecision):
@@ -565,6 +572,9 @@ export async function createDefaultGatewayContext(
   // kernel was bootstrapped (e.g. a test calling this directly), unchanged
   // from before.
   const events = getKernelContext()?.events ?? createEventBus();
+  // Delegation reads the kernel's config: without this a global agent can't be delegated to.
+  const kernel = getKernelContext();
+  if (kernel) kernel.config.agents = mergedConfig.agents;
   return {
     config: mergedConfig,
     workspaceRoot,
@@ -666,6 +676,7 @@ function registerBuiltinMethods(): void {
     if (!sessionKey) throw new Error("sessionKey required");
     const store = ctx.sessionStore;
     if (store) await store.reset(sessionKey);
+    chatQueue.clear(sessionKey);
     return { reset: true, sessionKey };
   });
 
@@ -892,7 +903,8 @@ function registerBuiltinMethods(): void {
     return { sessionKey, mode };
   });
 
-  registerCoreMethod("chat.send", async (params, ctx, connectionId) => {
+  /** One turn of a conversation, from `chat.send` or from its queue. */
+  const runChat = async (params: Record<string, unknown>, ctx: GatewayContext, connectionId?: string, turn?: TurnControl) => {
     const body = String(params.message ?? params.text ?? "");
     const channelId = String(params.channelId ?? "gateway");
     const accountId = String(params.accountId ?? "default");
@@ -932,8 +944,8 @@ function registerBuiltinMethods(): void {
 
     const approvalHandler = createGatewayApprovalHandler(ctx.events);
 
-    // A terminal's conversation also takes tasks from other agents: they take turns instead of interleaving.
-    const releaseQueue = paneRegistry.has(sessionKey) ? await sessionQueue.acquire(sessionKey) : undefined;
+    // One turn at a time per conversation, whoever sends it (another window, a phone, another agent).
+    const releaseQueue = await sessionQueue.acquire(sessionKey);
 
     // One in-flight turn per session: chat.cancel aborts it through this controller.
     const controller = new AbortController();
@@ -941,6 +953,7 @@ function registerBuiltinMethods(): void {
 
     let result: Awaited<ReturnType<typeof runChannelTurn>>;
     try {
+      turn?.onStart();
       result = await runChannelTurn({
       message,
       config: ctx.config,
@@ -950,6 +963,23 @@ function registerBuiltinMethods(): void {
       approvalMode: getApprovalMode(sessionKey),
       events: ctx.events,
       signal: controller.signal,
+      steering: turn?.steering,
+      // For engines with their own tools (Claude Code): the ones to build and use the user's team of agents.
+      hostTools: async () => {
+        const toolCtx = {
+          sessionKey,
+          config: ctx.config,
+          workspaceRoot: ctx.workspaceRoot ?? undefined,
+          metadata: { ...message.metadata, agentId: message.metadata?.agentId ?? "claude-code" },
+          events: ctx.events,
+          approval: { approveTool: approvalHandler, mode: getApprovalMode(sessionKey) },
+          signal: controller.signal,
+        };
+        const tools = await resolveTools(toolCtx);
+        return tools
+          .filter((t) => HOST_TOOLS.has(t.name))
+          .map((t) => ({ name: t.name, description: t.description, parameters: t.parameters, riskLevel: t.riskLevel, execute: (args: Record<string, unknown>) => t.execute(toolCtx, args) }));
+      },
       onDelta: (delta) => {
         void ctx.events.emit("chat.delta", {
           sessionKey,
@@ -961,7 +991,7 @@ function registerBuiltinMethods(): void {
     } finally {
       // A newer turn on the same session may have replaced the entry; only drop our own.
       if (turnControllers.get(sessionKey) === controller) turnControllers.delete(sessionKey);
-      releaseQueue?.();
+      releaseQueue();
     }
 
     pushTurnLog({
@@ -984,7 +1014,44 @@ function registerBuiltinMethods(): void {
       harnessId: result.harnessId,
       usage: result.usage,
     };
+  };
+
+  registerCoreMethod("chat.send", (params, ctx, connectionId) => runChat(params, ctx, connectionId));
+
+  // The queue: same parameters as chat.send, but it answers at once and the turn runs when its time comes.
+  type Queued = { params: Record<string, unknown>; ctx: GatewayContext; connectionId?: string };
+  chatQueue = new ChatQueue<Queued>({
+    run: (sessionKey, message, { params, ctx, connectionId }, turn) => runChat({ ...params, sessionKey, message }, ctx, connectionId, turn),
+    emit: (event, payload) => void queueEvents?.emit(event, payload),
   });
+
+  const queueSession = (params: Record<string, unknown>) => {
+    const sessionKey = String(params.sessionKey ?? "");
+    if (!sessionKey) throw new Error("sessionKey required");
+    return sessionKey;
+  };
+
+  registerCoreMethod("chat.queue.add", async (params, ctx, connectionId) => {
+    const sessionKey = queueSession(params);
+    const text = String(params.message ?? "").trim();
+    if (!text) throw new Error("chat.queue.add: message required");
+    queueEvents = ctx.events;
+    const attachmentText = typeof params.attachmentText === "string" && params.attachmentText ? params.attachmentText : undefined;
+    return { item: chatQueue.add(sessionKey, { text, attachmentText }, { params, ctx, connectionId }) };
+  });
+  registerCoreMethod("chat.queue.pause", async (params) => ({ paused: chatQueue.pause(queueSession(params)) }));
+  registerCoreMethod("chat.queue.resume", async (params) => {
+    chatQueue.resume(queueSession(params));
+    return { paused: false };
+  });
+  registerCoreMethod("chat.queue.list", async (params) => chatQueue.state(queueSession(params)));
+  registerCoreMethod("chat.queue.update", async (params) => {
+    const text = String(params.message ?? "").trim();
+    if (!text) throw new Error("chat.queue.update: message required");
+    return { updated: chatQueue.update(queueSession(params), String(params.id ?? ""), text) };
+  });
+  registerCoreMethod("chat.queue.remove", async (params) => ({ removed: chatQueue.remove(queueSession(params), String(params.id ?? "")) }));
+  registerCoreMethod("chat.queue.sendNow", async (params) => chatQueue.sendNow(queueSession(params), String(params.id ?? "")));
 
   // Something to tell the terminal showing a conversation (e.g. the desktop app copied its selection): the TUI shows
   // it in its event bar. Sent as an event; the TUI keeps only the ones for its own session.

@@ -11,6 +11,8 @@ type Props = {
   setConfig: (config: ConfigShape) => void;
   providers: ProviderInfo[];
   onGoToProviders?: () => void;
+  /** Opened to add one from the chat: straight into the form, without switching the chat to it. */
+  openNew?: boolean;
 };
 
 /**
@@ -18,7 +20,7 @@ type Props = {
  * prompt/model/tools (AgentManager). The manager saves through the gateway right
  * away, unlike the rest of Settings (the Save button's config.patch).
  */
-export function AgentSection({ config, setConfig, onGoToProviders }: Props) {
+export function AgentSection({ config, setConfig, onGoToProviders, openNew }: Props) {
   const { t } = useI18n();
   const { call } = useGateway();
   const [agents, setAgents] = useState<AgentInfo[]>([]);
@@ -58,13 +60,14 @@ export function AgentSection({ config, setConfig, onGoToProviders }: Props) {
         <div className="set-block">
           {listError && <p className="error">{listError}</p>}
           <AgentManager
+            startInForm={openNew}
             agents={agents}
             defaultAgentId={config.defaultAgent ?? config.agents?.[0]?.id}
             onSetDefault={(id) => void setDefaultAgent(id)}
             onGoToProviders={onGoToProviders}
             onCreated={(next, id) => {
               setAgents(next);
-              emitAgentsChanged({ kind: "saved", agents: next, agentId: id });
+              emitAgentsChanged({ kind: "saved", agents: next, agentId: id, keepActive: openNew });
               void resyncConfig();
             }}
             onDeleted={(next, id) => {

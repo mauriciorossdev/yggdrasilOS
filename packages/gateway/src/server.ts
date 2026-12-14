@@ -345,6 +345,11 @@ export async function startGatewayServer(options: GatewayServerOptions): Promise
     const unsubDelta = context.events.on("chat.delta", (payload) => {
       sendEvent({ type: "event", event: "chat.delta", payload });
     });
+    const unsubQueue = ["chat.queue.changed", "chat.queue.dispatched", "chat.queue.failed", "chat.steered", "agent.delegation", "agentflow.changed"].map((event) =>
+      context.events.on(event, (payload) => {
+        sendEvent({ type: "event", event, payload });
+      }),
+    );
     const unsubApprovalReq = context.events.on("tool.approval.requested", (payload) => {
       sendEvent({ type: "event", event: "tool.approval.requested", payload });
     });
@@ -555,6 +560,7 @@ export async function startGatewayServer(options: GatewayServerOptions): Promise
       unsubDelta();
       unsubEngineUsage();
       unsubEngineAgent();
+      for (const unsubscribe of unsubQueue) unsubscribe();
       unsubApprovalReq();
       unsubApprovalRes();
       unsubTurnStart();

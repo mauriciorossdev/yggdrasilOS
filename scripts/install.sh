@@ -1,5 +1,6 @@
 #!/bin/sh
-# Installs the latest Yggdrasil release on macOS (Apple silicon) or Linux (x86_64):
+# Installs the latest Yggdrasil release on macOS (Apple silicon or Intel) or
+# Linux (x86_64):
 #
 #   curl -LsSf https://yggdrasil-os.dev/install.sh | sh
 #
@@ -28,6 +29,26 @@ running() {
     '$0 == bin || index($0, bin " ") == 1 { found = 1 } END { exit !found }'
 }
 
+# Gateways an earlier version left behind when it died: our binary, but with no
+# parent and no window to quit.
+orphaned_gateways() {
+  ps -Awwo pid=,ppid=,command= | awk -v bin="$1/Contents/MacOS/yggdrasil-desktop" '
+    { pid = $1; ppid = $2; sub(/^ *[0-9]+ +[0-9]+ +/, "") }
+    ppid == 1 && index($0, bin " ") == 1 && /\/@yggdrasil\/cli\/dist\/index\.js gateway$/ { print pid }'
+}
+
+close_orphaned_gateways() {
+  pids=$(orphaned_gateways "$1")
+  [ -n "$pids" ] || return 0
+  echo "Closing background processes left by a previous Yggdrasil session..."
+  for pid in $pids; do kill "$pid" 2>/dev/null || true; done
+  for _ in 1 2 3 4 5 6 7 8 9 10; do
+    [ -n "$(orphaned_gateways "$1")" ] || return 0
+    sleep 1
+  done
+  die "couldn't close them. Run: kill -9 $(orphaned_gateways "$1" | tr '\n' ' ')"
+}
+
 cleanup() {
   if [ -n "${tmp:-}" ]; then rm -rf "$tmp"; fi
   if [ -n "${part:-}" ]; then rm -f "$part"; fi
@@ -40,7 +61,8 @@ cleanup() {
 
 install_mac() {
   # hw.optional.arm64 stays 1 in a terminal running under Rosetta; uname -m doesn't.
-  [ "$(sysctl -n hw.optional.arm64 2>/dev/null)" = 1 ] || die "only Apple silicon Macs are supported"
+  # Intel Macs don't have it.
+  if [ "$(sysctl -n hw.optional.arm64 2>/dev/null)" = 1 ]; then arch=arm64; else arch=x64; fi
 
   feed="${YGG_FEED:-$DEFAULT_FEED}"
   if [ -n "${YGG_APP:-}" ]; then
@@ -52,6 +74,7 @@ install_mac() {
   fi
   if [ -e "$app" ]; then
     [ "$(plist "$app" CFBundleIdentifier)" = "$BUNDLE_ID" ] || die "$app exists and isn't Yggdrasil"
+    close_orphaned_gateways "$app"
     ! running "$app" || die "Yggdrasil is open. Quit it and run this again."
   fi
   mkdir -p "$(dirname "$app")"
@@ -62,10 +85,11 @@ install_mac() {
 
   yml=$(curl -fsSL "$feed/latest-mac.yml") || die "couldn't read the latest release"
   version=$(printf '%s\n' "$yml" | awk '$1 == "version:" { print $2; exit }')
-  zip=$(printf '%s\n' "$yml" | awk '$1 == "-" && $2 == "url:" && $3 ~ /-mac\.zip$/ { print $3; exit }')
+  zip=$(printf '%s\n' "$yml" | awk -v end="-$arch-mac.zip" '$1 == "-" && $2 == "url:" && substr($3, length($3) - length(end) + 1) == end { print $3; exit }')
   sha=$(printf '%s\n' "$yml" | awk -v zip="$zip" '$1 == "-" && $2 == "url:" { on = ($3 == zip) } on && $1 == "sha512:" { print $2; exit }')
   printf '%s' "$version" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+$' || die "unreadable version in latest-mac.yml"
-  printf '%s' "$zip" | grep -Eq '^[A-Za-z0-9._-]+-mac\.zip$' || die "latest-mac.yml has no macOS zip"
+  [ -n "$zip" ] || die "Yggdrasil $version has no build for this Mac ($arch)"
+  printf '%s' "$zip" | grep -Eq '^[A-Za-z0-9._-]+-mac\.zip$' || die "unreadable file name in latest-mac.yml"
   [ -n "$sha" ] || die "latest-mac.yml has no hash for $zip"
 
   echo "Downloading Yggdrasil $version..."

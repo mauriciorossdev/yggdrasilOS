@@ -8,6 +8,12 @@ import { useI18n } from "../i18n/index.js";
 type Props = {
   disabled: boolean;
   isStreaming?: boolean;
+  /** Messages sent during a turn wait in a queue. Without it, typing is off until the turn ends. */
+  canQueue?: boolean;
+  /** The queue holds messages even with no turn running (paused). */
+  queueing?: boolean;
+  /** Replaces "Stop" when pressing it does something milder. */
+  stopLabel?: string;
   onSend: (text: string) => void;
   onStop?: () => void;
   attachments: Attachment[];
@@ -22,7 +28,7 @@ function basename(relativePath: string): string {
   return relativePath.split("/").pop() ?? relativePath;
 }
 
-export function ChatInput({ disabled, isStreaming, onSend, onStop, attachments, onAttach, onRemoveAttachment, onCycleMode }: Props) {
+export function ChatInput({ disabled, isStreaming, canQueue, queueing, stopLabel, onSend, onStop, attachments, onAttach, onRemoveAttachment, onCycleMode }: Props) {
   const { call } = useGateway();
   const { t } = useI18n();
   const [value, setValue] = useState("");
@@ -33,9 +39,11 @@ export function ChatInput({ disabled, isStreaming, onSend, onStop, attachments, 
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const debounceRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
 
+  const locked = disabled || (!!isStreaming && !canQueue);
+
   const submit = () => {
     const text = value.trim();
-    if (!text || disabled) return;
+    if (!text || locked) return;
     onSend(text);
     setValue("");
     setMentionOpen(false);
@@ -151,11 +159,7 @@ export function ChatInput({ disabled, isStreaming, onSend, onStop, attachments, 
       className="chat-input"
       onSubmit={(e) => {
         e.preventDefault();
-        if (isStreaming) {
-          onStop?.();
-        } else {
-          submit();
-        }
+        submit();
       }}
       onDragOver={onDragOver}
       onDrop={onDrop}
@@ -190,7 +194,7 @@ export function ChatInput({ disabled, isStreaming, onSend, onStop, attachments, 
             onBlur={() => setTimeout(() => setMentionOpen(false), 150)}
             placeholder={t("chat.input.placeholder")}
             rows={2}
-            disabled={disabled || isStreaming}
+            disabled={locked}
           />
           {mentionOpen && mentionResults.length > 0 && (
             <div className="mention-dropdown">
@@ -230,13 +234,20 @@ export function ChatInput({ disabled, isStreaming, onSend, onStop, attachments, 
         title={t("chat.input.attach")}
         aria-label={t("chat.input.attach")}
         onClick={() => void pickFiles()}
-        disabled={disabled || isStreaming}
+        disabled={locked}
       >
         <PaperClipIcon className="hero-icon" />
       </button>
-      <button type="submit" disabled={disabled && !isStreaming}>
-        {isStreaming ? t("chat.input.stop") : t("chat.input.send")}
-      </button>
+      {isStreaming && (
+        <button type="button" onClick={onStop}>
+          {stopLabel ?? t("chat.input.stop")}
+        </button>
+      )}
+      {(!isStreaming || canQueue) && (
+        <button type="submit" disabled={disabled}>
+          {isStreaming || queueing ? t("chat.input.enqueue") : t("chat.input.send")}
+        </button>
+      )}
     </form>
   );
 }

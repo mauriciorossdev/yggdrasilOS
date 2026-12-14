@@ -19,13 +19,13 @@ apart and review it before it lands.
 
 ## Download
 
-Installers for Windows, macOS (Apple silicon) and Linux are on the
+Installers for Windows, macOS (Apple silicon, and Intel from 0.1.43; macOS 13 or newer) and Linux are on the
 [releases page](https://github.com/mauriciorossdev/yggdrasilOS/releases/latest). Install the agent CLIs you want to use
 separately; Yggdrasil detects them.
 
 The installers are not code signed yet. On Windows, choose **More info → Run anyway**.
 
-Or install from a terminal. macOS (Apple silicon) and Linux (x86_64):
+Or install from a terminal. macOS and Linux (x86_64):
 
 ```sh
 curl -LsSf https://yggdrasil-os.dev/install.sh | sh

@@ -13,6 +13,8 @@ import type {
   OutboundFinal,
   ToolApprovalHandler,
   HarnessAttemptResult,
+  TurnSteering,
+  HostTool,
 } from "@yggdrasil/sdk";
 import type { ApprovalMode } from "@yggdrasil/tools-sdk";
 import { getChannel, getHarness, getProvider, listHarnesses } from "@yggdrasil/kernel";
@@ -37,12 +39,16 @@ export type ReplyDispatcherOptions = {
   events?: EventBus;
   approvalMode?: ApprovalMode;
   signal?: AbortSignal;
+  steering?: TurnSteering;
+  hostTools?: () => Promise<HostTool[]>;
 };
 
 export type DispatchResult = {
   replyText: string;
   harnessId: string;
   sessionKey: string;
+  /** How the harness says the turn went ("ok", "error", "cancelled"…). */
+  outcome?: HarnessAttemptResult["classification"];
   usage?: { inputTokens?: number; outputTokens?: number; cacheReadTokens?: number; cacheWriteTokens?: number };
 };
 
@@ -256,6 +262,8 @@ export class ReplyDispatcher {
           events: this.options.events,
           approvalMode: this.options.approvalMode,
           signal: this.options.signal,
+          steering: this.options.steering,
+          hostTools: this.options.hostTools,
         });
 
     if (this.sessionStore) {
@@ -279,6 +287,7 @@ export class ReplyDispatcher {
       replyText: result.text,
       harnessId,
       sessionKey: message.sessionKey,
+      outcome: result.classification,
       usage: result.usage,
     };
   }
@@ -372,6 +381,9 @@ export type RunChannelTurnParams = {
   approvalMode?: ApprovalMode;
   /** Abort to cancel the turn in flight (see HarnessAttemptParams.signal). */
   signal?: AbortSignal;
+  /** Messages the user adds while the turn runs (see HarnessAttemptParams.steering). */
+  steering?: TurnSteering;
+  hostTools?: () => Promise<HostTool[]>;
 };
 
 export type RunChannelTurnResult = {
@@ -379,6 +391,7 @@ export type RunChannelTurnResult = {
   replyText?: string;
   sessionKey: string;
   harnessId?: string;
+  outcome?: DispatchResult["outcome"];
   usage?: { inputTokens?: number; outputTokens?: number; cacheReadTokens?: number; cacheWriteTokens?: number };
 };
 
@@ -420,6 +433,8 @@ export async function runChannelTurn(params: RunChannelTurnParams): Promise<RunC
     events: params.events,
     approvalMode: params.approvalMode,
     signal: params.signal,
+    steering: params.steering,
+    hostTools: params.hostTools,
   });
 
   const dispatch = await dispatcher.dispatchToHarness(params.message);
@@ -435,6 +450,7 @@ export async function runChannelTurn(params: RunChannelTurnParams): Promise<RunC
     admission: "dispatch",
     replyText: dispatch.replyText,
     harnessId: dispatch.harnessId,
+    outcome: dispatch.outcome,
     sessionKey: params.message.sessionKey,
     usage: dispatch.usage,
   };

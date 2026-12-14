@@ -89,9 +89,11 @@ type Props = {
   onClose: () => void;
   /** Jumps straight to a section instead of "general" — e.g. the title bar's IDE button opening Settings pre-scrolled to "ide" when no IDE is configured yet. */
   initialSection?: SettingsSection;
+  /** Opens Agents straight into its new-agent form. */
+  newAgent?: boolean;
 };
 
-export function SettingsView({ onClose, initialSection }: Props) {
+export function SettingsView({ onClose, initialSection, newAgent }: Props) {
   const gatewayLanUrl = useGatewayLanUrl();
   const { t } = useI18n();
   const { call } = useGateway();
@@ -410,7 +412,7 @@ export function SettingsView({ onClose, initialSection }: Props) {
             {section === "appearance" && <AppearanceSection />}
             {section === "editor" && <EditorSection />}
             {section === "workspace" && <WorkspaceSection />}
-            {section === "agent" && <AgentSection config={config} setConfig={setConfig} providers={providers ?? []} onGoToProviders={() => goTo("providers")} />}
+            {section === "agent" && <AgentSection openNew={newAgent} config={config} setConfig={setConfig} providers={providers ?? []} onGoToProviders={() => goTo("providers")} />}
             {section === "providers" &&
               !providers &&
               (providersError ? <p className="error">{providersError}</p> : <p className="muted">{t("ui.loading")}</p>)}

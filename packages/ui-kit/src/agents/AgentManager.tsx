@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
   ArrowPathIcon,
   ExclamationTriangleIcon,
@@ -21,6 +21,7 @@ type Props = {
   defaultAgentId?: string;
   onSetDefault?: (agentId: string) => void;
   onGoToProviders?: () => void;
+  startInForm?: boolean;
 };
 
 /** "Code Reviewer" → "code-reviewer"; suffixes -2, -3… when the id is taken. */
@@ -60,7 +61,7 @@ const EMPTY_FORM: FormState = {
 /** AUTO_PROVIDER_ID in @yggdrasil/config, which the renderer doesn't import. */
 const AUTO = "auto";
 
-export function AgentManager({ agents, onCreated, onDeleted, defaultAgentId, onSetDefault, onGoToProviders }: Props) {
+export function AgentManager({ agents, onCreated, onDeleted, defaultAgentId, onSetDefault, onGoToProviders, startInForm }: Props) {
   const host = useKitHost();
   const { call } = useGateway();
   const { t } = useI18n();
@@ -210,6 +211,15 @@ export function AgentManager({ agents, onCreated, onDeleted, defaultAgentId, onS
     setForm({ ...EMPTY_FORM, providerId: first?.id ?? AUTO, modelId: first?.models[0]?.id ?? "" });
     setShowForm(true);
   };
+
+  // Once the connections are known, so the form starts with a working one.
+  const openedRef = useRef(false);
+  useEffect(() => {
+    if (!startInForm || openedRef.current || providers.length === 0) return;
+    openedRef.current = true;
+    startNew();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [startInForm, providers]);
 
   const cancelForm = () => {
     setShowForm(false);

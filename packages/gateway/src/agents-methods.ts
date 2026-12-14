@@ -15,8 +15,16 @@ import {
   updateAgent,
   type YggdrasilConfig,
 } from "@yggdrasil/config";
-import { getProvider, listHarnesses, listProviders, listSkillCommands } from "@yggdrasil/kernel";
-import type { GatewayMethodHandler } from "./methods.js";
+import { resolveTools } from "@yggdrasil/tools-runtime";
+import { getKernelContext, getProvider, listHarnesses, listProviders, listSkillCommands } from "@yggdrasil/kernel";
+import type { GatewayContext, GatewayMethodHandler } from "./methods.js";
+
+/** Plugins and tools (delegation among them) read the kernel's config, which is another object than the gateway's. */
+function useAgents(ctx: GatewayContext, agents: YggdrasilConfig["agents"]): void {
+  ctx.config.agents = agents;
+  const kernel = getKernelContext()?.config;
+  if (kernel) kernel.agents = agents;
+}
 
 export interface AgentMethodsDeps {
   register: (name: string, handler: GatewayMethodHandler) => void;
@@ -67,6 +75,21 @@ export function registerAgentMethods(deps: AgentMethodsDeps): void {
     return { allow: allow as string[] };
   };
 
+  // "New agent" in the chat's agents panel. Same tool the agents use, so it lands on an open canvas too.
+  register("agentflow.addAgent", async (params, ctx) => {
+    const toolCtx = {
+      sessionKey: String(params.sessionKey ?? "desktop:flow"),
+      config: ctx.config,
+      workspaceRoot: ctx.workspaceRoot ?? undefined,
+      // Decides the engine: the one of the agent this conversation uses.
+      metadata: { agentId: params.agentId ? String(params.agentId) : undefined },
+      events: ctx.events,
+    };
+    const tool = (await resolveTools(toolCtx)).find((t) => t.name === "agentflow_add_agent");
+    if (!tool) throw new Error("agentflow.addAgent: the agents plugin is not loaded");
+    return tool.execute(toolCtx, { name: params.name, role: params.role });
+  });
+
   register("agents.create", async (params, ctx) => {
     const id = String(params.id ?? "").trim();
     if (!id) throw new Error("agents.create: id is required");
@@ -95,7 +118,7 @@ export function registerAgentMethods(deps: AgentMethodsDeps): void {
     const projectAgents = ctx.workspaceRoot
       ? ((await readConfigFile(ctx.workspaceRoot)).config.agents ?? [])
       : (ctx.config.agents ?? []);
-    ctx.config.agents = mergeAgentSources(projectAgents, globalAgents);
+    useAgents(ctx, mergeAgentSources(projectAgents, globalAgents));
 
     return { ok: true, agent: created };
   });
@@ -146,7 +169,7 @@ export function registerAgentMethods(deps: AgentMethodsDeps): void {
     const projectAgents = ctx.workspaceRoot
       ? ((await readConfigFile(ctx.workspaceRoot)).config.agents ?? [])
       : (ctx.config.agents ?? []);
-    ctx.config.agents = mergeAgentSources(projectAgents, globalAgents);
+    useAgents(ctx, mergeAgentSources(projectAgents, globalAgents));
 
     return { ok: true, agent: updated };
   });
@@ -167,7 +190,7 @@ export function registerAgentMethods(deps: AgentMethodsDeps): void {
     const projectAgents = ctx.workspaceRoot
       ? ((await readConfigFile(ctx.workspaceRoot)).config.agents ?? [])
       : (ctx.config.agents ?? []);
-    ctx.config.agents = mergeAgentSources(projectAgents, globalAgents);
+    useAgents(ctx, mergeAgentSources(projectAgents, globalAgents));
 
     return { ok: true };
   });

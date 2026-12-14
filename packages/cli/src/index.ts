@@ -19,6 +19,7 @@ import {
   scaffoldPlugin,
   type PluginKind,
 } from "./create-plugin.js";
+import { exitOnShutdown } from "./gateway-lifecycle.js";
 import { cmdInit, cmdPlugin } from "./plugin-commands.js";
 import { cmdSkill } from "./skill-commands.js";
 import { resolveWorkspaceRoot } from "./workspace.js";
@@ -350,16 +351,12 @@ async function cmdGateway(): Promise<void> {
   const server = await startServer(config, { startChannels: false });
   console.log(`Gateway (headless) on http://${config.gateway?.host}:${server.port}`);
 
-  const shutdown = async () => {
+  exitOnShutdown(async () => {
     await server.close();
     await stopKernel();
     await disposeKernel();
     resetSessionStoreForTest();
-    process.exit(0);
-  };
-
-  process.on("SIGINT", shutdown);
-  process.on("SIGTERM", shutdown);
+  });
 }
 
 async function cmdCreatePlugin(argv: string[]): Promise<void> {

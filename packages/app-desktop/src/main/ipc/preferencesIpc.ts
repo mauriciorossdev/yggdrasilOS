@@ -48,7 +48,7 @@ export function registerPreferencesIpc(): void {
         }
         let globalProviders: Record<string, unknown> | null = null;
         try {
-          globalProviders = JSON.parse(await readFile(join(homedir(), ".yggdrasil", "providers.json"), "utf8")) as Record<string, unknown>;
+          globalProviders = JSON.parse(await readFile(join(process.env.YGGDRASIL_HOME?.trim() || join(homedir(), ".yggdrasil"), "providers.json"), "utf8")) as Record<string, unknown>;
         } catch {
           globalProviders = null;
         }

@@ -109,6 +109,7 @@ export const kitEn = {
   "chat.agent.noSteps": "No steps to show yet",
   "chat.messages.viewOutput": "View output",
   "chat.reducer.approved": "Approved: {tool}",
+  "chat.reducer.turnFailed": "Error: {message}",
   "chat.reducer.denied": "Denied: {tool}",
   "set.agent.listIntro": "Each agent is a profile on top of a connected provider: a name, a model and a prompt. Pick one in the chat (the selector next to the input) or in an Agent Flow node.",
   "set.agent.listTitle": "All agents",
