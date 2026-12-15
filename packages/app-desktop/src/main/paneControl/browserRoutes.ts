@@ -41,15 +41,14 @@ export async function handleBrowserRoutes(ctx: BrowserRoutesContext, { req, res,
       sendJson(res, 400, { error: "url is required" });
       return true;
     }
-    await browserTab.navigate(url);
-    // Navigating alone doesn't switch the renderer's active MainTabs
-    // tab — without this the view is attached+navigated but stuck
-    // wherever the Browser tab's placeholder last reported its bounds
-    // (possibly 0×0, if it's never been opened this session). See
-    // MainTabs.tsx's window.yggdrasil.browserTab.onRequestShow for the
-    // other half of this.
+    // Called first so the tab exists before the window shows the Browser tab (which would otherwise restore the last session into it).
+    const loading = browserTab.navigate(url);
+    // Navigating doesn't switch the renderer's MainTabs, and only the renderer
+    // puts the page on screen — see MainTabs.tsx's onRequestShow. Sent without
+    // waiting for the load, so the human watches it from the Browser tab.
     const win = getWindow();
     if (win && !win.isDestroyed()) win.webContents.send("browserTab:requestShow");
+    await loading;
     sendJson(res, 200, { ok: true });
     return true;
   }

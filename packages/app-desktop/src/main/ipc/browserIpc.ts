@@ -72,6 +72,9 @@ export function registerBrowserIpc({ resolveBrowserTab, projectWindows, commentP
   ipcMain.handle("browserTab:hide", (_event, projectId: string) => {
     projectWindows.get(projectId)?.browserTab?.hide();
   });
+  ipcMain.handle("browserTab:setCovered", (_event, projectId: string, covered: boolean) => {
+    projectWindows.get(projectId)?.browserTab?.setCovered(covered === true);
+  });
   // Still image of the active page, for the renderer to show in the viewport
   // placeholder while the native view is temporarily hidden (a DOM flyout
   // can't draw over a WebContentsView). null on any failure: the caller just

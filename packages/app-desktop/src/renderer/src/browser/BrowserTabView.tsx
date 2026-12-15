@@ -259,6 +259,9 @@ export function BrowserTabView() {
     });
   }, []);
 
+  // A reload of this window while covered would leave main holding the page back.
+  useEffect(() => void window.yggdrasil.browserTab.setCovered(false), []);
+
   useEffect(
     () =>
       onBrowserTabCoverChange((covered) => {
@@ -274,7 +277,7 @@ export function BrowserTabView() {
             // Uncovered (or tab switched) meanwhile: leave the view alone.
             if (hidden || token !== coverToken.current || !visibleRef.current) return;
             hidden = true;
-            void window.yggdrasil.browserTab.hide();
+            void window.yggdrasil.browserTab.setCovered(true);
           };
           const timer = setTimeout(hideView, SNAPSHOT_HIDE_AFTER_MS);
           void window.yggdrasil.browserTab.snapshot().then((shot) => {
@@ -284,7 +287,8 @@ export function BrowserTabView() {
             hideView();
           });
         } else {
-          if (visibleRef.current) void window.yggdrasil.browserTab.show();
+          // Also while the tab is hidden: the flag would otherwise outlive the cover.
+          void window.yggdrasil.browserTab.setCovered(false);
           setFrozen(null);
         }
       }),

@@ -586,6 +586,9 @@ const api = {
       ipcRenderer.invoke("browserTab:setBounds", readArg("--ygg-project-id"), bounds),
     show: (): Promise<void> => ipcRenderer.invoke("browserTab:show", readArg("--ygg-project-id")),
     hide: (): Promise<void> => ipcRenderer.invoke("browserTab:hide", readArg("--ygg-project-id")),
+    /** App UI is over the page: keep the native view detached until called with false. */
+    setCovered: (covered: boolean): Promise<void> =>
+      ipcRenderer.invoke("browserTab:setCovered", readArg("--ygg-project-id"), covered),
     snapshot: (): Promise<{ base64: string; mimeType: string } | null> =>
       ipcRenderer.invoke("browserTab:snapshot", readArg("--ygg-project-id")),
     getUrl: (): Promise<string> => ipcRenderer.invoke("browserTab:getUrl", readArg("--ygg-project-id")),

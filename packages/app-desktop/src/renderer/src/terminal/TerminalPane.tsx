@@ -38,6 +38,7 @@ import { PaneMemoryTooltip } from "./PaneMemory.js";
 import { PaneStatusBars } from "./PaneStatusBars.js";
 import { shellQuote } from "./terminalPaths.js";
 import { useXtermPane } from "./useXtermPane.js";
+import { useActiveTab } from "../ui/mainTabsStore.js";
 
 type Props = {
   leaf: LeafPane;
@@ -107,6 +108,15 @@ export function TerminalPane({
   const [delegateError, setDelegateError] = useState<string | null>(null);
   const [isExpanded, setIsExpanded] = useState(false);
   const [isClosingExpanded, setIsClosingExpanded] = useState(false);
+  // The expanded pane is portaled to <body>, so it would stay on top of whatever tab comes next.
+  const activeTab = useActiveTab();
+  const activeTabRef = useRef(activeTab);
+  useEffect(() => {
+    if (activeTabRef.current === activeTab) return;
+    activeTabRef.current = activeTab;
+    setIsExpanded(false);
+    setIsClosingExpanded(false);
+  }, [activeTab]);
   const [splitMenu, setSplitMenu] = useState<{ x: number; y: number } | null>(null);
   const [speakMenu, setSpeakMenu] = useState<{ x: number; y: number } | null>(null);
   const [actionsMenu, setActionsMenu] = useState<{ x: number; y: number } | null>(null);
