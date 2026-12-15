@@ -92,7 +92,12 @@ jobs:
           pkill -f Yggdrasil.AppImage || true
 
   macos:
-    runs-on: macos-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        # Apple silicon and Intel: the script picks the build for the machine.
+        os: [macos-latest, macos-26-intel]
+    runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v7
       - name: Install through a pipe, then again
@@ -100,4 +105,5 @@ jobs:
           export YGG_APP="$RUNNER_TEMP/yggdrasil-desktop.app" YGG_NO_OPEN=1
           cat scripts/install.sh | sh
           codesign --verify --deep --strict "$YGG_APP"
+          test "$(lipo -archs "$YGG_APP/Contents/MacOS/yggdrasil-desktop")" = "$(uname -m)"
           sh scripts/install.sh
