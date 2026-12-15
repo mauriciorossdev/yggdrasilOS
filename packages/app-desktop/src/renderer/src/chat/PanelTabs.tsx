@@ -16,30 +16,33 @@ export function PanelTabs({ tabs, activeKey, onActivate, onClose, onCloseAll }: 
   const { t } = useI18n();
   if (tabs.length < 2) return null;
   return (
-    <div className="panel-tabs" role="tablist">
-      {tabs.map((tab) => (
-        <div key={tab.key} className={`panel-tab${tab.key === activeKey ? " active" : ""}`}>
-          <button
-            type="button"
-            role="tab"
-            aria-selected={tab.key === activeKey}
-            className="panel-tab-label"
-            title={tab.title ?? tab.label}
-            onClick={() => onActivate(tab.key)}
-          >
-            {tab.label}
-          </button>
-          <button
-            type="button"
-            className="panel-tab-close"
-            aria-label={t("chat.panel.closeTab")}
-            title={t("chat.panel.closeTab")}
-            onClick={() => onClose(tab.key)}
-          >
-            <XMarkIcon className="hero-icon" />
-          </button>
-        </div>
-      ))}
+    <div className="panel-tabs">
+      {/* Only the tabs scroll, so "close all" stays in view however many are open. */}
+      <div className="panel-tabs-list" role="tablist">
+        {tabs.map((tab) => (
+          <div key={tab.key} className={`panel-tab${tab.key === activeKey ? " active" : ""}`}>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={tab.key === activeKey}
+              className="panel-tab-label"
+              title={tab.title ?? tab.label}
+              onClick={() => onActivate(tab.key)}
+            >
+              {tab.label}
+            </button>
+            <button
+              type="button"
+              className="panel-tab-close"
+              aria-label={t("chat.panel.closeTab")}
+              title={t("chat.panel.closeTab")}
+              onClick={() => onClose(tab.key)}
+            >
+              <XMarkIcon className="hero-icon" />
+            </button>
+          </div>
+        ))}
+      </div>
       {onCloseAll && (
         <button type="button" className="panel-tabs-closeall" onClick={onCloseAll}>
           {t("chat.panel.closeAll")}

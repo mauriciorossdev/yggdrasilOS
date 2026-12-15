@@ -180,3 +180,20 @@ export type CustomRole = {
   summary?: string;
   systemPrompt: string;
 };
+
+/** A message waiting in the gateway for its turn. */
+export type QueuedMessageInfo = { id: string; text: string; attachmentText?: string; createdAt: number };
+export type ChatQueuePayload = { sessionKey: string; items: QueuedMessageInfo[]; running: boolean; paused: boolean };
+/** A queued message that just reached the model: at the start of its turn, or in the middle of the running one. */
+export type QueuedDeliveredPayload = QueuedMessageInfo & { sessionKey: string };
+export type ChatQueueFailedPayload = { sessionKey: string; message: string };
+
+/** A task one agent handed to another (`invoke_agent`). */
+export type DelegationPayload = {
+  /** The conversation that asked. */
+  sessionKey: string;
+  id: string;
+  agentId: string;
+  task: string;
+  status: "running" | "done" | "failed" | "stopped";
+};

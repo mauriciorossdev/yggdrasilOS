@@ -3,6 +3,7 @@ import { defineTool } from "@yggdrasil/tools-sdk";
 import { getKernelContext } from "@yggdrasil/kernel";
 import { getPaneDelegate, runChannelTurn } from "@yggdrasil/pipeline";
 import { getSessionStore } from "@yggdrasil/sessions";
+import { findNode, nodeRole, readFlow, type FlowNode } from "./flow.js";
 
 const MAX_DELEGATION_DEPTH = 3;
 const DEPTH_MARKER = "::sub:";
@@ -31,7 +32,8 @@ export const invokeAgentTool = defineTool({
     "If the terminal is busy the task waits its turn. Delegation is " +
     `capped at ${MAX_DELEGATION_DEPTH} levels deep to prevent runaway chains — a chain that hits the cap ` +
     "is refused rather than looping forever. See agents.list for available agent ids. In an Agent Flow your " +
-    "context lists your teammates by handle: pass a teammate's handle as agentId to hand work to that node's terminal.",
+    "context lists your teammates by handle: pass a teammate's handle as agentId to hand work to that node's terminal. " +
+    "Any agent of the project's Agent Flow can be reached by its handle (see agentflow_list), with or without a terminal open.",
   parameters: {
     type: "object",
     properties: {
@@ -80,16 +82,38 @@ export const invokeAgentTool = defineTool({
     // When that agent has a terminal open next to this one, the task goes into that terminal's own conversation:
     // its pane shows the request, works on it there and asks for permissions there. The answer comes back here.
     // Asked before the config check: the id may be a teammate's node handle in an Agent Flow, which no config lists.
+    // What the chat's agents panel shows: one "running", then how it ended.
+    const delegationId = randomUUID();
+    const report = (status: "running" | "done" | "failed" | "stopped") =>
+      void ctx.events?.emit("agent.delegation", { sessionKey: ctx.sessionKey, id: delegationId, agentId, task: message.slice(0, 200), status });
+    report("running");
+
     const delegate = getPaneDelegate();
     const inPane = delegate ? await delegate({ agentId, message, fromSessionKey: ctx.sessionKey, metadata: ctx.metadata }) : undefined;
     if (inPane) {
+      report(inPane.error ? "failed" : "done");
       if (inPane.error) return { delegated: false, error: inPane.error };
       return { delegated: true, agentId, reply: inPane.reply, harnessId: inPane.harnessId, inPane: true };
     }
 
+    // Not a configured agent: it may be a node of the Agent Flow with no terminal open, run here in the background.
+    let node: FlowNode | undefined;
     if (!kernelContext.config.agents?.some((a) => a.id === agentId)) {
-      return { delegated: false, error: `No agent or teammate with id "${agentId}" found. Check agents.list, or use a handle from your team list.` };
+      const root = ctx.workspaceRoot ?? kernelContext.workspaceRoot;
+      node = root ? findNode((await readFlow(root)).nodes, agentId) : undefined;
+      const problem = !node
+        ? `No agent or teammate with id "${agentId}" found. Check agentflow_list or agents.list.`
+        : node.harness.type !== "claude" && node.harness.type !== "yggdrasil"
+          ? `"${agentId}" runs on ${node.harness.type}, which only takes work in its own terminal. Ask the user to open it.`
+          : undefined;
+      if (problem) {
+        report("failed");
+        return { delegated: false, error: problem };
+      }
     }
+    const targetId = !node ? agentId : node.harness.type === "claude" ? "claude-code" : node.harness.agentId || "default";
+    const role = node ? nodeRole(node) : "";
+    const target = { agentId: targetId, ...(node?.harness.model ? { model: node.harness.model } : {}) };
 
     const subSessionKey = `${ctx.sessionKey}${DEPTH_MARKER}${agentId}:${randomUUID()}`;
 
@@ -99,7 +123,7 @@ export const invokeAgentTool = defineTool({
       subSessionKey,
     });
 
-    const result = await runChannelTurn({
+    const turn = runChannelTurn({
       config: kernelContext.config,
       workspaceRoot: kernelContext.workspaceRoot,
       sessionStore: getSessionStore(),
@@ -111,6 +135,8 @@ export const invokeAgentTool = defineTool({
         return approve ? approve({ ...request, sessionKey: ctx.sessionKey, toolName: `${agentId} · ${request.toolName}` }) : false;
       },
       events: ctx.events,
+      // Stopping the conversation stops what it delegated.
+      signal: ctx.signal,
       onDelta: (delta) => {
         void ctx.events?.emit("chat.delta", { sessionKey: subSessionKey, text: delta, partial: true });
       },
@@ -119,14 +145,20 @@ export const invokeAgentTool = defineTool({
         accountId: "default",
         sessionKey: subSessionKey,
         senderId: "orchestrator",
-        body: message,
+        // In the message itself: not every engine takes extra system context.
+        body: role ? `--- Your role: ${node!.name} ---\n${role}\n\n--- Task ---\n${message}` : message,
         // Forward the (unchanged) edge map + the target's own id, so the
         // target's own invoke_agent calls are in turn scoped to *its*
         // outgoing edges — self-propagating through however many hops the
         // flow has, still bounded by MAX_DELEGATION_DEPTH above.
-        metadata: edgeMap ? { agentId, agentFlowEdges: edgeMap } : { agentId },
+        metadata: edgeMap ? { ...target, agentFlowEdges: edgeMap } : target,
       },
     });
+    const result = await turn.catch((error: unknown) => {
+      report("failed");
+      throw error;
+    });
+    report(result.outcome === "error" ? "failed" : result.outcome === "cancelled" ? "stopped" : "done");
 
     void ctx.events?.emit("chat.final", {
       sessionKey: subSessionKey,

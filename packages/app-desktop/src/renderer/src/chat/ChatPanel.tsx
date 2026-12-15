@@ -2,6 +2,7 @@ import { ApprovalBar, MessageList, waitingElsewhere } from "@yggdrasil/ui-kit";
 import type { useTerminalPanes } from "../terminal/terminalPanesStore.js";
 import { ChatInput } from "./ChatInput.js";
 import { ComposerToolbar } from "./ComposerToolbar.js";
+import { QueuedMessages } from "./QueuedMessages.js";
 import { useI18n } from "../i18n/index.js";
 import { EngineUsageBar } from "./EngineUsageBar.js";
 import type { useAttachments } from "./useAttachments.js";
@@ -10,7 +11,6 @@ import type { useChatSession } from "./useChatSession.js";
 type Props = {
   chat: ReturnType<typeof useChatSession>;
   attachments: ReturnType<typeof useAttachments>;
-  onStop: () => void;
   onOpenFile: (relativePath: string) => void;
   onManageAgents: () => void;
   terminalPanes: ReturnType<typeof useTerminalPanes>["panes"];
@@ -19,12 +19,13 @@ type Props = {
 
 /** The conversation column: messages, the approval bar, the input and its toolbar. */
 export function ChatPanel(props: Props) {
-  const { chat, attachments, onStop, onOpenFile: openFile, onManageAgents, terminalPanes, onOpenTerminalPanel: openTerminalPanel } = props;
-  const { state, dispatch, send, setMode, cycleMode, respondApproval, selectSession } = chat;
+  const { chat, attachments, onOpenFile: openFile, onManageAgents, terminalPanes, onOpenTerminalPanel: openTerminalPanel } = props;
+  const { state, dispatch, send, stop, resumeQueue, queueCall, setMode, cycleMode, respondApproval, selectSession } = chat;
   const { t } = useI18n();
   const elsewhere = waitingElsewhere(state)[0];
+  const queue = state.sessionKey ? state.queues[state.sessionKey] : undefined;
   // An engine's turn can run for minutes without streaming text: keep "Stop" up for all of it.
-  const busy = state.isStreaming || (!!state.sessionEngine && state.isTurnActive);
+  const busy = state.isStreaming || !!queue?.running || (!!state.sessionEngine && state.isTurnActive);
   const runningTools = [...state.toolCalls.values()]
     .filter((t) => t.status === "running")
     .map((t) => t.toolName);
@@ -49,11 +50,24 @@ export function ChatPanel(props: Props) {
           {state.pendingApproval && (
             <ApprovalBar key={state.pendingApproval.requestId} approval={state.pendingApproval} onRespond={respondApproval} />
           )}
+          {queue && (
+            <QueuedMessages
+              items={queue.items}
+              paused={queue.paused}
+              onResume={resumeQueue}
+              onEdit={(id, message) => queueCall("chat.queue.update", { id, message })}
+              onRemove={(id) => queueCall("chat.queue.remove", { id })}
+              onSendNow={(id) => queueCall("chat.queue.sendNow", { id })}
+            />
+          )}
           <ChatInput
-            disabled={!state.sessionKey || !!state.pendingApproval}
+            disabled={!state.sessionKey}
             isStreaming={busy}
+            canQueue
             onSend={(text) => void send(text)}
-            onStop={onStop}
+            onStop={stop}
+            stopLabel={queue?.items.length && !queue.paused ? t("chat.queue.pause") : undefined}
+            queueing={!!queue?.paused}
             attachments={attachments.attachedFiles}
             onAttach={attachments.attachFile}
             onRemoveAttachment={attachments.removeAttachment}

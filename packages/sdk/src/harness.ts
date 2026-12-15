@@ -48,6 +48,27 @@ export type ToolApprovalHandler = (
   request: ToolApprovalRequest,
 ) => Promise<boolean>;
 
+/** A message the user sent while the turn was already running ("send now"). */
+export type SteeredMessage = {
+  text: string;
+  /** Call when the model actually gets it. Messages never consumed go back to the user's queue. */
+  consumed(): void;
+};
+
+export type TurnSteering = {
+  /** The harness listens; the listener returns false once it can't take more messages. Returns an unsubscribe. */
+  listen(listener: (message: SteeredMessage) => boolean): () => void;
+};
+
+/** A Yggdrasil tool offered to an engine that brings its own tools. */
+export type HostTool = {
+  name: string;
+  description: string;
+  parameters: Record<string, unknown>;
+  riskLevel?: ToolRiskLevel;
+  execute(args: Record<string, unknown>): Promise<unknown>;
+};
+
 export type HarnessAttemptParams = {
   sessionKey: string;
   sessionId?: string;
@@ -64,6 +85,10 @@ export type HarnessAttemptParams = {
   approvalMode?: ApprovalMode;
   /** Aborted when the user cancels the turn (gateway chat.cancel). Harnesses should stop as soon as practical and return classification "cancelled". */
   signal?: AbortSignal;
+  /** Messages to add to the running turn. A harness that doesn't listen leaves them queued for the next turn. */
+  steering?: TurnSteering;
+  /** Loads the tools the host lends to this turn (delegating to other agents). Asking for permission is the engine's job. */
+  hostTools?: () => Promise<HostTool[]>;
 };
 
 export type HarnessAttemptResult = {

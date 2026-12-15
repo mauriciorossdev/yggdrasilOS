@@ -17,6 +17,8 @@ export type ClaudeEvent = {
   tool_use_id?: string;
   subagent_type?: string;
   status?: string;
+  /** A user message echoed back by --replay-user-messages. */
+  isReplay?: boolean;
   is_backgrounded?: boolean;
   rate_limit_info?: { unifiedWindows?: Record<string, { utilization?: number; resetsAt?: number } | undefined> };
   result?: string;
@@ -90,7 +92,8 @@ export class TurnCollector {
     return this.finished && this.background.size === 0;
   }
 
-  private closeSegment(): void {
+  /** What was written so far stays above whatever comes next (a tool, an agent, a new user message). */
+  closeSegment(): void {
     const segment = this.texts.slice(this.segmented).join("\n\n").trim();
     this.segmented = this.texts.length;
     if (segment) this.handlers.onSegment?.(segment);
@@ -172,12 +175,14 @@ export class TurnCollector {
         this.finished = true;
         // `subtype` says "success" even for "Login expired": is_error is what counts.
         this.error = e.is_error ? e.result || e.subtype || "error" : undefined;
+        // A message sent mid-turn can get its own result: add them up.
         if (e.usage) {
+          const sum = (a: number | undefined, b: number | undefined) => (a === undefined && b === undefined ? undefined : (a ?? 0) + (b ?? 0));
           this.tokens = {
-            inputTokens: e.usage.input_tokens,
-            outputTokens: e.usage.output_tokens,
-            cacheReadTokens: e.usage.cache_read_input_tokens,
-            cacheWriteTokens: e.usage.cache_creation_input_tokens,
+            inputTokens: sum(this.tokens?.inputTokens, e.usage.input_tokens),
+            outputTokens: sum(this.tokens?.outputTokens, e.usage.output_tokens),
+            cacheReadTokens: sum(this.tokens?.cacheReadTokens, e.usage.cache_read_input_tokens),
+            cacheWriteTokens: sum(this.tokens?.cacheWriteTokens, e.usage.cache_creation_input_tokens),
           };
         }
         const model = this.usage.model;

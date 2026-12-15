@@ -267,3 +267,10 @@ export function teamSaveTarget(teams: AgentTeam[], linkedId: string | undefined,
   const taken = teams.find(sameName);
   return { id: taken?.id, replaces: taken };
 }
+
+/** A node an agent added to the saved flow (`agentflow.changed`), put on the canvas next to what is there. */
+export function applyAgentAdded(flow: AgentFlow, node: AgentFlowNode, edge?: AgentFlowEdge): AgentFlow {
+  if (flow.nodes.some((n) => n.id === node.id)) return flow;
+  const linked = edge && flow.nodes.some((n) => n.id === edge.from);
+  return { ...flow, nodes: [...flow.nodes, node], edges: linked ? [...flow.edges, edge] : flow.edges };
+}

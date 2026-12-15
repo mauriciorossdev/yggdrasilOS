@@ -78,6 +78,8 @@ export type ToolLoopOptions = {
   approvalMode?: ApprovalMode;
   /** Cancels the turn: no new model call or tool call starts once aborted, and waits on the provider / an approval prompt are abandoned. */
   signal?: AbortSignal;
+  /** Messages the user sent since the last call, to add to the conversation before the next one. */
+  takeSteering?: () => string[];
   /** Safety nets for models that stall (see loop-guards.ts). On by default; `false` restores the bare loop. */
   guards?: boolean | Partial<LoopGuards>;
   /** Told whenever a guard steps in, so the gateway can surface it (event "loop.guard"). */
@@ -411,8 +413,16 @@ export async function runToolLoop(options: ToolLoopOptions): Promise<HarnessAtte
     return { text: `${base}.`, classification: "error", usage: totalUsage, metadata: { model: lastModel, stopped: reason }, sessionAppend: persisted() };
   };
 
-  for (let i = 0; i < options.maxIterations; i++) {
+  let limit = options.maxIterations;
+  /** Adds what the user sent meanwhile; each message gets one more iteration to be answered. */
+  const steer = (texts: string[]) => {
+    for (const content of texts) messages.push({ role: "user", content });
+    limit += texts.length;
+  };
+
+  for (let i = 0; i < limit; i++) {
     if (options.signal?.aborted) return cancelled();
+    steer(options.takeSteering?.() ?? []);
     const result = await completeOnce(options, messages, i);
     if (result === CANCELLED) return cancelled();
     lastModel = result.model;
@@ -501,6 +511,14 @@ export async function runToolLoop(options: ToolLoopOptions): Promise<HarnessAtte
       options.onGuard?.({ kind: "action-nudge" });
       messages.push({ role: "assistant", content: result.text });
       nudge(NUDGES.unannounced);
+      continue;
+    }
+
+    // Sent while this answer was being written: keep the answer and go on with them.
+    const late = options.takeSteering?.() ?? [];
+    if (late.length) {
+      if (text) messages.push({ role: "assistant", content: result.text });
+      steer(late);
       continue;
     }
 

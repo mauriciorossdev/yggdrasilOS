@@ -28,6 +28,7 @@ import { PluginToolRuntime } from "../plugins/PluginToolRuntime.js";
 import { DashboardView } from "../dashboard/DashboardView.js";
 import { useTerminalPanes } from "../terminal/terminalPanesStore.js";
 import { ChatPanel } from "./ChatPanel.js";
+import { AgentsSidebar } from "./AgentsSidebar.js";
 import { SidePanelStack } from "./SidePanelStack.js";
 import { useAttachments } from "./useAttachments.js";
 import { useChatSession } from "./useChatSession.js";
@@ -35,10 +36,11 @@ import { usePluginTabs } from "./usePluginTabs.js";
 import { PANEL_RESIZER_WIDTH, useSidePanel } from "./useSidePanel.js";
 
 export function ChatView() {
-  const { call, onEvent } = useGateway();
+  const { call, onEvent, connected } = useGateway();
   const { t } = useI18n();
   // Which Settings section is open (null = closed); the composer's "Manage agents…" opens it at Agents.
   const [settingsSection, setSettingsSection] = useState<SettingsSection | null>(null);
+  const [newAgent, setNewAgent] = useState(false);
   useEffect(() => {
     const open = () => setSettingsSection("general");
     window.addEventListener(OPEN_SETTINGS_EVENT, open);
@@ -83,7 +85,7 @@ export function ChatView() {
     openPluginPanel,
   });
   const attachments = useAttachments(call);
-  const chat = useChatSession({ call, onEvent, t, attachments });
+  const chat = useChatSession({ call, onEvent, t, attachments, connected });
   const { state, respondApproval, selectSession, newChat, renameSession, deleteSession } = chat;
   const stack = { panel, pluginsByKey, pluginsVersion, terminalPanes, onOpenFile: openFile };
 
@@ -116,15 +118,26 @@ export function ChatView() {
             chatContent={
               <ChatSplit
                 chat={
-                  <ChatPanel
-                    chat={chat}
-                    attachments={attachments}
-                    onStop={() => void call("chat.cancel", { sessionKey: state.sessionKey })}
-                    onOpenFile={openFile}
-                    onManageAgents={() => setSettingsSection("agent")}
-                    terminalPanes={terminalPanes}
-                    onOpenTerminalPanel={openTerminalPanel}
-                  />
+                  <div className="chat-with-agents">
+                    <div className="chat-column">
+                      <ChatPanel
+                      chat={chat}
+                      attachments={attachments}
+                      onOpenFile={openFile}
+                      onManageAgents={() => setSettingsSection("agent")}
+                      terminalPanes={terminalPanes}
+                      onOpenTerminalPanel={openTerminalPanel}
+                    />
+                    </div>
+                    <AgentsSidebar
+                      state={state}
+                      visible={activeMainTab === "chat"}
+                      onNewProjectAgent={() => {
+                        setNewAgent(true);
+                        setSettingsSection("agent");
+                      }}
+                    />
+                  </div>
                 }
               />
             }
@@ -179,7 +192,14 @@ export function ChatView() {
         )}
         {sidePanel && activeMainTab !== "terminal" && <SidePanelStack {...stack} />}
         {settingsSection && (
-          <SettingsView initialSection={settingsSection} onClose={() => setSettingsSection(null)} />
+          <SettingsView
+            initialSection={settingsSection}
+            newAgent={newAgent}
+            onClose={() => {
+              setSettingsSection(null);
+              setNewAgent(false);
+            }}
+          />
         )}
       </div>
     </PaneBranchProvider>

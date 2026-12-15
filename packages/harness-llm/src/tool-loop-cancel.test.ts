@@ -145,3 +145,23 @@ describe("runToolLoop cancellation", () => {
     expect(result.classification).toBe("cancelled");
   });
 });
+
+describe("messages sent while the turn runs", () => {
+  it("adds them before the next model call, and keeps going when they arrive with the last answer", async () => {
+    const seen: string[][] = [];
+    const replies = [toolCallResult, { text: "first answer", model: "m", finishReason: "stop" as const }, { text: "second answer", model: "m", finishReason: "stop" as const }];
+    const provider = {
+      id: "fake",
+      chatComplete: async (_ctx: unknown, params: { messages: Array<{ role: string; content: unknown }> }) => {
+        seen.push(params.messages.filter((m) => m.role === "user").map((m) => String(m.content)));
+        return replies.shift()!;
+      },
+    } as unknown as ProviderPlugin;
+    const inbox = [[], ["during the tool"], ["during the answer"]];
+    const result = await runToolLoop(baseOptions(provider, { maxIterations: 2, takeSteering: () => inbox.shift() ?? [] }));
+
+    expect(seen.map((s) => s.at(-1))).toEqual(["go", "during the tool", "during the answer"]);
+    expect(result.text).toBe("second answer");
+    expect(result.sessionAppend?.map((m) => m.role)).toEqual(["assistant", "tool", "user", "assistant", "user"]);
+  });
+});

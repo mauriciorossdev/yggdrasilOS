@@ -21,6 +21,8 @@ export type ToolContext = {
     approveTool?: (request: { sessionKey: string; toolName: string; args: Record<string, unknown>; riskLevel?: ToolRiskLevel }) => Promise<boolean>;
     mode?: ApprovalMode;
   };
+  /** Aborted when the user stops the turn: a tool that starts long work stops it too. */
+  signal?: AbortSignal;
 };
 
 // A JSON Schema object describing a tool's arguments. Kept loose (not the

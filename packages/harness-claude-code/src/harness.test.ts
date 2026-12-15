@@ -63,6 +63,26 @@ describe("Claude Code engine", () => {
     expect(asked.map((r) => r.args.folder)).toEqual([project]);
   });
 
+  it("takes a message sent mid-turn and saves it where the model read it", async () => {
+    const { run } = setup();
+    let consumed = 0;
+    const result = await run("steer", {
+      steering: {
+        listen: (listener) => {
+          setTimeout(() => expect(listener({ text: "also this", consumed: () => void consumed++ })).toBe(true), 50);
+          return () => {};
+        },
+      },
+    });
+    expect(consumed).toBe(1);
+    expect(result.text).toBe("Working.\n\nGot: also this");
+    expect(result.historyText).toBe("Got: also this");
+    expect(result.sessionAppend).toEqual([
+      { role: "assistant", content: "Working." },
+      { role: "user", content: "also this" },
+    ]);
+  });
+
   it("streams the reply and reports context and quota", async () => {
     const { run, deltas, events } = setup();
     const result = await run("hi");

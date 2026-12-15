@@ -1,10 +1,10 @@
 import { mkdir, readFile, writeFile } from "node:fs/promises";
-import { homedir } from "node:os";
 import { dirname, join } from "node:path";
+import { yggdrasilHome } from "./home.js";
 import type { AgentConfig } from "./index.js";
 
 export function resolveGlobalAgentsPath(): string {
-  return join(homedir(), ".yggdrasil", "agents.json");
+  return join(yggdrasilHome(), "agents.json");
 }
 
 export async function readGlobalAgents(): Promise<AgentConfig[]> {

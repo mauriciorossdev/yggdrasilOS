@@ -18,7 +18,9 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [macos-latest, windows-latest, ubuntu-latest]
+        # Each macOS runner builds its own architecture (Apple silicon and
+        # Intel), so native modules never have to be cross-compiled.
+        os: [macos-latest, macos-26-intel, windows-latest, ubuntu-latest]
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v7
@@ -75,6 +77,11 @@ jobs:
         env:
           CSC_IDENTITY_AUTO_DISCOVERY: false
 
+      # Both macOS builds call their feed latest-mac.yml; the release job joins them.
+      - name: Rename the Intel update feed
+        if: matrix.os == 'macos-26-intel'
+        run: mv packages/app-desktop/release/latest-mac.yml packages/app-desktop/release/latest-mac-x64.yml
+
       - uses: actions/upload-artifact@v7
         with:
           name: yggdrasil-desktop-${{ matrix.os }}
@@ -98,11 +105,18 @@ jobs:
     permissions:
       contents: write
     steps:
+      - uses: actions/checkout@v7
+
       - uses: actions/download-artifact@v8
         with:
           pattern: yggdrasil-desktop-*
           path: dist
           merge-multiple: true
+
+      - name: Join the macOS update feeds
+        run: |
+          node scripts/merge-mac-feed.mjs dist/latest-mac.yml dist/latest-mac-x64.yml dist/latest-mac.yml
+          rm dist/latest-mac-x64.yml
 
       - name: Create the release
         env:
@@ -119,12 +133,13 @@ jobs:
           |---|---|
           | Windows | \`Yggdrasil-Setup-$version.exe\` |
           | macOS (Apple silicon) | \`Yggdrasil-$version-arm64.dmg\` |
+          | macOS (Intel) | \`Yggdrasil-$version-x64.dmg\` |
           | Linux | \`Yggdrasil-$version.AppImage\` or \`yggdrasil-desktop_${version}_amd64.deb\` |
 
           To install or update, quit Yggdrasil and run one of these ([install.sh](https://github.com/mauriciorossdev/yggdrasilOS/blob/main/scripts/install.sh), [install.ps1](https://github.com/mauriciorossdev/yggdrasilOS/blob/main/scripts/install.ps1)):
 
           \`\`\`sh
-          # macOS (Apple silicon) and Linux (x86_64)
+          # macOS (Apple silicon or Intel) and Linux (x86_64)
           curl -LsSf https://yggdrasil-os.dev/install.sh | sh
           \`\`\`
 

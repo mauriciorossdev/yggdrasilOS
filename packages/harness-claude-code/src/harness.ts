@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import spawn from "cross-spawn";
-import type { AgentHarness, ChatMessage, HarnessAttemptParams, HarnessAttemptResult } from "@yggdrasil/sdk";
+import type { AgentHarness, ChatMessage, HostTool, HarnessAttemptParams, HarnessAttemptResult, SteeredMessage } from "@yggdrasil/sdk";
 import { startBridge, type PermissionReply, type PermissionRequest } from "./bridge.js";
 import { claudeArgs, claudeEnv, safeModel, stopClaude } from "./claude.js";
 import { EngineState } from "./state.js";
@@ -18,6 +18,11 @@ export const AGENT_ENTRY = "yggdrasil:agent";
 const MAX_RESULT_CHARS = 20_000;
 const READ_TOOLS = new Set(["Read", "Glob", "Grep", "WebFetch", "WebSearch"]);
 const SAFE_TOOLS = new Set(["Read", "Glob", "Grep"]);
+// Not "yggdrasil": the app's own pane server has that name in the user's settings.
+const HOST_SERVER = "yggdrasil_team";
+const HOST_PREFIX = `mcp__${HOST_SERVER}__`;
+// Delegated work runs inside the tool call, and it can take a long while.
+const HOST_TOOL_TIMEOUT_MS = 60 * 60 * 1000;
 
 export type ClaudeCodeOptions = {
   /** For tests: what to run instead of `claude`. */
@@ -151,12 +156,18 @@ export function createClaudeCodeHarness(options: ClaudeCodeOptions = {}): AgentH
     const turn = new TurnCollector({ onDelta: params.onDelta, onToolDone, onAgent, onSegment });
     turn.agents.stoppedMark = say.stoppedMark;
 
+    let loaded: Promise<HostTool[]> | undefined;
+    const hostTools = () => (loaded ??= params.hostTools?.() ?? Promise.resolve([]));
+
     // One question at a time: the chat shows a single approval bar.
     let queue: Promise<unknown> = Promise.resolve();
-    const decide = (request: PermissionRequest): Promise<PermissionReply> => {
+    const decide = async (request: PermissionRequest): Promise<PermissionReply> => {
       const allow: PermissionReply = { behavior: "allow", updatedInput: request.input };
       // Auto lets reading through (also outside the project) and still asks for everything else.
-      if (mode === "yolo" || (mode === "auto-safe" && READ_TOOLS.has(request.tool_name))) return Promise.resolve(allow);
+      if (mode === "yolo" || (mode === "auto-safe" && READ_TOOLS.has(request.tool_name))) return allow;
+      // Yggdrasil's own tools say how risky they are, as they do for its own engine.
+      const own = request.tool_name.startsWith(HOST_PREFIX) ? (await hostTools()).find((t) => HOST_PREFIX + t.name === request.tool_name) : undefined;
+      if (own?.riskLevel === "safe" && mode !== "restrict") return allow;
       const next = queue.then(async (): Promise<PermissionReply> => {
         if (signal?.aborted || !approveTool) return { behavior: "deny", message: say.notApproved };
         const agent = turn.agents.owner(request.tool_use_id)?.name;
@@ -165,7 +176,7 @@ export function createClaudeCodeHarness(options: ClaudeCodeOptions = {}): AgentH
           sessionKey,
           toolName: agent ? `${request.tool_name} · ${agent}` : request.tool_name,
           args: request.input,
-          riskLevel: SAFE_TOOLS.has(request.tool_name) ? "safe" : "moderate",
+          riskLevel: own?.riskLevel ?? (SAFE_TOOLS.has(request.tool_name) ? "safe" : "moderate"),
         });
         turn.agents.waiting(request.tool_use_id, false);
         return approved ? allow : { behavior: "deny", message: say.denied };
@@ -174,20 +185,28 @@ export function createClaudeCodeHarness(options: ClaudeCodeOptions = {}): AgentH
       return next;
     };
 
-    const bridge = await startBridge(decide);
+    const bridge = await startBridge(decide, params.hostTools && {
+      list: async () => (await hostTools()).map((t) => ({ name: t.name, description: t.description, inputSchema: t.parameters })),
+      call: async ({ name, arguments: args }) => {
+        const tool = (await hostTools()).find((t) => t.name === name);
+        if (!tool) return { content: [{ type: "text", text: `Unknown tool: ${name}` }], isError: true };
+        const output = await tool.execute(args ?? {});
+        const failed = (output as { delegated?: unknown } | null)?.delegated === false;
+        return { content: [{ type: "text", text: JSON.stringify(output) }], ...(failed ? { isError: true } : {}) };
+      },
+    });
     const dir = await mkdtemp(join(tmpdir(), "ygg-claude-"));
     try {
       // In a private file, not in the arguments: it holds the bridge's token, and `ps` shows arguments.
       const mcpConfig = join(dir, "mcp.json");
+      const env = { YGG_APPROVER_PORT: String(bridge.port), YGG_APPROVER_TOKEN: bridge.token, ELECTRON_RUN_AS_NODE: "1" };
+      const server = (extra?: Record<string, string>) => ({ command: process.execPath, args: [approverPath], env: { ...env, ...extra } });
       await writeFile(
         mcpConfig,
         JSON.stringify({
           mcpServers: {
-            yggdrasil_approver: {
-              command: process.execPath,
-              args: [approverPath],
-              env: { YGG_APPROVER_PORT: String(bridge.port), YGG_APPROVER_TOKEN: bridge.token, ELECTRON_RUN_AS_NODE: "1" },
-            },
+            yggdrasil_approver: server(),
+            ...(params.hostTools ? { [HOST_SERVER]: server({ YGG_HOST_TOOLS: "1" }) } : {}),
           },
         }),
         { mode: 0o600 },
@@ -195,7 +214,7 @@ export function createClaudeCodeHarness(options: ClaudeCodeOptions = {}): AgentH
 
       const userSettings = params.metadata?.claudeUserSettings === true;
       const args = claudeArgs({ mcpConfig, mode, model: params.modelId, resume: resume || undefined, userSettings });
-      const child = spawn(command, [...(options.prefixArgs ?? []), ...args], { cwd: root, env: claudeEnv(), stdio: ["pipe", "pipe", "pipe"], windowsHide: true });
+      const child = spawn(command, [...(options.prefixArgs ?? []), ...args], { cwd: root, env: { ...claudeEnv(), ...(params.hostTools ? { MCP_TOOL_TIMEOUT: String(HOST_TOOL_TIMEOUT_MS) } : {}) }, stdio: ["pipe", "pipe", "pipe"], windowsHide: true });
       live.add(child);
       const stop = () => {
         // First: on its way out claude reports its agents as failed, and they were stopped.
@@ -203,6 +222,16 @@ export function createClaudeCodeHarness(options: ClaudeCodeOptions = {}): AgentH
         stopClaude(child);
       };
       signal?.addEventListener("abort", stop, { once: true });
+
+      const steered: SteeredMessage[] = [];
+      const delivered = (content: unknown) => {
+        const at = steered.findIndex((m) => m.text === content);
+        if (at < 0) return;
+        const [message] = steered.splice(at, 1);
+        turn.closeSegment();
+        sessionAppend.push({ role: "user", content: message!.text });
+        message!.consumed();
+      };
 
       let buffer = "";
       let stderr = "";
@@ -221,6 +250,7 @@ export function createClaudeCodeHarness(options: ClaudeCodeOptions = {}): AgentH
             continue;
           }
           turn.feed(event);
+          if (event.type === "user" && event.isReplay) delivered(event.message?.content);
           if (turn.sessionId && turn.sessionId !== saved) {
             saved = turn.sessionId;
             void state.setSession(root, sessionKey, saved);
@@ -230,13 +260,22 @@ export function createClaudeCodeHarness(options: ClaudeCodeOptions = {}): AgentH
       });
       child.stderr!.on("data", (data) => (stderr = (stderr + String(data)).slice(-600)));
       child.stdin!.on("error", () => {});
-      child.stdin!.write(`${JSON.stringify({ type: "user", message: { role: "user", content: params.message } })}\n`);
+      const send = (content: string) => child.stdin!.write(`${JSON.stringify({ type: "user", message: { role: "user", content } })}\n`);
+      send(params.message);
+      // Claude reads more messages while it works, until its input is closed at the result.
+      const stopListening = params.steering?.listen((message) => {
+        if (signal?.aborted || !child.stdin!.writable) return false;
+        steered.push(message);
+        send(message.text);
+        return true;
+      });
 
       const failure = await new Promise<NodeJS.ErrnoException | number | null>((resolve) => {
         child.once("error", resolve);
         child.once("close", resolve);
       });
       live.delete(child);
+      stopListening?.();
       signal?.removeEventListener("abort", stop);
       turn.agents.endAll(signal?.aborted ? "stopped" : turn.done && !turn.error ? "done" : "failed");
 

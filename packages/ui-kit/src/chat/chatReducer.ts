@@ -5,6 +5,11 @@ import type {
   ChatDeltaPayload,
   ChatFinalPayload,
   AgentRunInfo,
+  ChatQueueFailedPayload,
+  ChatQueuePayload,
+  DelegationPayload,
+  QueuedDeliveredPayload,
+  QueuedMessageInfo,
   EngineAgentPayload,
   EngineInfo,
   EngineUsagePayload,
@@ -76,6 +81,12 @@ export type ChatState = {
   startedHere: string[];
   /** Conversations with a turn under way, so "Stop" is there again when you come back to one. */
   activeTurns: string[];
+  /** Per conversation: what waits for its turn, and whether the queue is running one. */
+  queues: Record<string, { items: QueuedMessageInfo[]; running: boolean; paused: boolean }>;
+  /** Tasks handed to other agents, of every conversation. */
+  delegations: DelegationPayload[];
+  /** Grows each time an agent changes the Agent Flow, so views of it read it again. */
+  flowChanges: number;
 };
 
 /** The saved history entry of a subagent section, if that is what `message` is. */
@@ -148,6 +159,9 @@ export function initialChatState(): ChatState {
     approvals: [],
     startedHere: [],
     activeTurns: [],
+    queues: {},
+    delegations: [],
+    flowChanges: 0,
   };
 }
 
@@ -173,7 +187,14 @@ export type ChatAction =
   | { type: "SET_ENGINES"; engines: EngineInfo[] }
   | { type: "SET_SESSION_ENGINE"; engine: string | null }
   | { type: "ENGINE_USAGE"; payload: EngineUsagePayload }
-  | { type: "ENGINE_AGENT"; payload: EngineAgentPayload };
+  | { type: "ENGINE_AGENT"; payload: EngineAgentPayload }
+  | { type: "MARK_STARTED"; sessionKey: string }
+  | { type: "QUEUE_CHANGED"; payload: ChatQueuePayload }
+  | { type: "DELEGATION"; payload: DelegationPayload }
+  | { type: "FLOW_CHANGED" }
+  | { type: "QUEUE_DISPATCHED"; payload: QueuedDeliveredPayload }
+  | { type: "STEERED"; payload: QueuedDeliveredPayload }
+  | { type: "QUEUE_FAILED"; payload: ChatQueueFailedPayload };
 
 let messageCounter = 0;
 function nextMessageId(): string {
@@ -181,9 +202,9 @@ function nextMessageId(): string {
 }
 
 /** An engine says something, then calls a tool or an agent: the text belongs above it. */
-function closeStreamed(state: ChatState): ChatState {
+function closeStreamed(state: ChatState, anyAgent = false): ChatState {
   const text = state.streamingText.trim();
-  if (!state.sessionEngine || !text) return state;
+  if (!(state.sessionEngine || anyAgent) || !text) return state;
   return {
     ...state,
     messages: [...state.messages, { id: nextMessageId(), role: "assistant", text, timestamp: Date.now() }],
@@ -255,8 +276,10 @@ export function chatReducer(state: ChatState, action: ChatAction): ChatState {
     case "TURN_END": {
       const key = action.payload.sessionKey;
       const activeTurns = state.activeTurns.filter((k) => k !== key);
-      if (key && key !== state.sessionKey) return { ...state, activeTurns };
-      return { ...state, activeTurns, isTurnActive: false, turnDurationMs: action.payload.durationMs };
+      // Its turn is over: a task still marked running was cut with it.
+      const delegations = state.delegations.map((d) => (d.sessionKey === key && d.status === "running" ? { ...d, status: "stopped" as const } : d));
+      if (key && key !== state.sessionKey) return { ...state, activeTurns, delegations };
+      return { ...state, delegations, activeTurns, isTurnActive: false, turnDurationMs: action.payload.durationMs };
     }
 
     case "TOOL_EXECUTE": {
@@ -380,6 +403,55 @@ export function chatReducer(state: ChatState, action: ChatAction): ChatState {
 
     case "SET_MODE":
       return { ...state, mode: action.mode };
+
+    case "MARK_STARTED":
+      if (state.startedHere.includes(action.sessionKey)) return state;
+      return { ...state, startedHere: [...state.startedHere, action.sessionKey] };
+
+    case "FLOW_CHANGED":
+      return { ...state, flowChanges: state.flowChanges + 1 };
+
+    case "DELEGATION": {
+      const { id } = action.payload;
+      const known = state.delegations.some((d) => d.id === id);
+      return {
+        ...state,
+        delegations: known ? state.delegations.map((d) => (d.id === id ? action.payload : d)) : [...state.delegations, action.payload],
+      };
+    }
+
+    case "QUEUE_CHANGED": {
+      const { sessionKey, items, running, paused } = action.payload;
+      const queues = { ...state.queues };
+      if (running || items.length) queues[sessionKey] = { items, running, paused };
+      else delete queues[sessionKey];
+      return { ...state, queues };
+    }
+
+    case "QUEUE_DISPATCHED":
+    case "STEERED": {
+      if (action.payload.sessionKey !== state.sessionKey) return state;
+      // A message added mid-turn goes below what was already written.
+      const before = action.type === "STEERED" ? closeStreamed(state, true) : state;
+      return {
+        ...before,
+        messages: [...before.messages, { id: nextMessageId(), role: "user", text: action.payload.text, timestamp: Date.now() }],
+      };
+    }
+
+    case "QUEUE_FAILED": {
+      if (action.payload.sessionKey !== state.sessionKey) return state;
+      const text = t("chat.reducer.turnFailed", { message: action.payload.message });
+      return {
+        ...state,
+        isStreaming: false,
+        isTurnActive: false,
+        activeTurns: state.activeTurns.filter((k) => k !== action.payload.sessionKey),
+        streamingText: "",
+        closedText: [],
+        messages: [...state.messages, { id: nextMessageId(), role: "system", text, timestamp: Date.now() }],
+      };
+    }
 
     default:
       return state;

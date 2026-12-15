@@ -196,6 +196,9 @@ function spawnGatewaySubprocess(
     env: {
       ...process.env,
       ELECTRON_RUN_AS_NODE: "1",
+      // With the stdin pipe below: the gateway exits when this process dies, however it dies
+      // (cli/src/gateway-lifecycle.ts) — a crash or force quit never reaches shutdown().
+      YGGDRASIL_EXIT_ON_STDIN_CLOSE: "1",
       YGGDRASIL_WORKSPACE: workspaceRoot,
       YGGDRASIL_GATEWAY_PORT: String(port),
       YGGDRASIL_GATEWAY_HOST: GATEWAY_BIND_HOST,
@@ -228,7 +231,7 @@ function spawnGatewaySubprocess(
       // Per-device keys the gateway also accepts (main/deviceRegistry.ts); only while it needs a key at all.
       ...(auth?.deviceRegistry ? { YGGDRASIL_DEVICE_REGISTRY: auth.deviceRegistry } : {}),
     },
-    stdio: ["ignore", "pipe", "pipe"],
+    stdio: ["pipe", "pipe", "pipe"],
   });
 
   child.stdout?.on("data", (chunk) => console.log(`[gateway:${port}] ${chunk.toString().trimEnd()}`));

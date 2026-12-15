@@ -14,6 +14,7 @@ import {
   type HarnessAttemptParams,
   type HarnessAttemptResult,
   type HarnessSupportContext,
+  type SteeredMessage,
 } from "@yggdrasil/sdk";
 import { runToolLoop } from "./tool-loop.js";
 import { createSecretGuard } from "./secrets.js";
@@ -51,6 +52,14 @@ export function createLlmHarness(options?: { config?: YggdrasilConfig }): AgentH
         (providerCfg.defaultModel as string | undefined) ??
         (params.provider === OPENAI_COMPAT_PROVIDER_ID ? "gpt-4o-mini" : "default");
 
+      // Accepted while the turn runs; what the loop never picks up goes back to the user's queue.
+      const steered: SteeredMessage[] = [];
+      let listening = true;
+      const stopListening = params.steering?.listen((message) => {
+        if (listening) steered.push(message);
+        return listening;
+      });
+
       try {
         const apiKey = await provider.resolveApiKey?.({ config: providerCfg });
         if (!apiKey && params.provider === OPENAI_COMPAT_PROVIDER_ID) {
@@ -72,6 +81,7 @@ export function createLlmHarness(options?: { config?: YggdrasilConfig }): AgentH
           metadata: params.metadata,
           events: params.events,
           approval: { approveTool: params.approveTool, mode: params.approvalMode },
+          signal: params.signal,
         };
         // Per-agent tool allowlist (AgentConfig.tools.allow): filters what the
         // model is shown, and executeTool below refuses anything outside it
@@ -109,6 +119,11 @@ export function createLlmHarness(options?: { config?: YggdrasilConfig }): AgentH
           approvalMode: params.approvalMode,
           workspaceRoot: params.workspaceRoot,
           signal: params.signal,
+          takeSteering: () =>
+            steered.splice(0).map((message) => {
+              message.consumed();
+              return message.text;
+            }),
           onProviderRetry: (info) => {
             void params.events?.emit("provider.retry", { sessionKey: params.sessionKey, ...info });
           },
@@ -150,6 +165,9 @@ export function createLlmHarness(options?: { config?: YggdrasilConfig }): AgentH
           text: err instanceof Error ? err.message : String(err),
           classification: "error",
         };
+      } finally {
+        listening = false;
+        stopListening?.();
       }
     },
   };

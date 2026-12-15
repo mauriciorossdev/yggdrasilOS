@@ -37,6 +37,8 @@ export function claudeArgs(options: {
     "-p",
     "--input-format", "stream-json",
     "--output-format", "stream-json",
+    // Echoes each user message when the model takes it: that is when a mid-turn one counts as delivered.
+    "--replay-user-messages",
     "--verbose",
     "--include-partial-messages",
     "--forward-subagent-text",

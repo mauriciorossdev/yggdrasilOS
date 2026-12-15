@@ -14,7 +14,7 @@ import { buildFlowLinks, setFlowLinks } from "../terminal/flowLinks.js";
 import { buildFlowLeaves } from "../terminal/buildFlowLeaves.js";
 import { createNodeWorktrees } from "../worktrees/nodeWorktrees.js";
 import { AgentFlowToolbar } from "./AgentFlowToolbar.js";
-import { addRoleNode, emptyFlow, forgetAgent, newNode, pruneDanglingEdges, removeNodeFromFlow, removeRoleNode, snapshotFlow, teamEdges, teamSaveTarget } from "./flowModel.js";
+import { addRoleNode, applyAgentAdded, emptyFlow, forgetAgent, newNode, pruneDanglingEdges, removeNodeFromFlow, removeRoleNode, snapshotFlow, teamEdges, teamSaveTarget } from "./flowModel.js";
 import { useFlowLiveEvents } from "./useFlowLiveEvents.js";
 import { createAgentChanges } from "./agentChanges.js";
 import { useFlowRun } from "./useFlowRun.js";
@@ -64,6 +64,22 @@ export function AgentFlowView() {
     });
   }, []);
   const activeEdgeIds = useFlowLiveEvents(setFlowFromAgents);
+
+  // An agent added one from a conversation: it is already in the file, so a canvas without edits stays saved.
+  useEffect(
+    () =>
+      onEvent((ev) => {
+        if (ev.event !== "agentflow.changed") return;
+        const { node, edge } = ev.payload as { node: AgentFlowNode; edge?: AgentFlowEdge };
+        setFlow((current) => {
+          if (!current) return current;
+          const next = applyAgentAdded(current, node, edge);
+          if (snapshotFlow(current) === savedSnapshotRef.current) savedSnapshotRef.current = snapshotFlow(next);
+          return next;
+        });
+      }),
+    [onEvent],
+  );
 
   const refreshTeams = useCallback(() => {
     void window.yggdrasil.agentTeams.list().then(setTeams);

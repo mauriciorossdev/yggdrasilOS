@@ -29,6 +29,8 @@ function approve(tool, input, id) {
   });
 }
 
+let nextLine;
+
 async function run(prompt) {
   emit({ type: "system", subtype: "init", apiKeySource: "none", model: "claude-test" });
   emit({ type: "rate_limit_event", rate_limit_info: { unifiedWindows: { five_hour: { utilization: 0.11, resetsAt: 100 }, seven_day: { utilization: 0.4, resetsAt: 200 } } } });
@@ -81,13 +83,26 @@ async function run(prompt) {
     }, 60);
     return;
   }
+  if (prompt === "steer") {
+    say("Working.");
+    const more = await new Promise((resolve) => (nextLine = resolve));
+    // With --replay-user-messages the CLI echoes a message when the model takes it.
+    emit({ type: "user", message: { role: "user", content: more }, isReplay: true });
+    say(`Got: ${more}`);
+    return finish();
+  }
   say(`echo: ${prompt}`);
   finish();
 }
 
 let open = true;
 createInterface({ input: process.stdin })
-  .on("line", (line) => void run(JSON.parse(line).message.content))
+  .on("line", (line) => {
+    const text = JSON.parse(line).message.content;
+    if (!nextLine) return void run(text);
+    nextLine(text);
+    nextLine = undefined;
+  })
   .on("close", () => {
     open = false;
     process.exit(0);

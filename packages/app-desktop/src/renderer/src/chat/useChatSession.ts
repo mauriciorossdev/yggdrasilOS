@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useReducer } from "react";
 import type { useGateway } from "@yggdrasil/client-web";
-import { chatReducer, getLanguage, historyMessages, initialChatState, onAgentsChanged, useChatEvents } from "@yggdrasil/ui-kit";
+import { chatReducer, getLanguage, historyMessages, initialChatState, type ChatQueuePayload, onAgentsChanged, useChatEvents } from "@yggdrasil/ui-kit";
 import { t as tStatic, type useI18n } from "../i18n/index.js";
-import type { AgentInfo, ApprovalMode, ChatSendResult, EngineInfo, ProviderInfo, SessionInfo, SessionRecord } from "../types.js";
+import type { AgentInfo, ApprovalMode, EngineInfo, ProviderInfo, SessionInfo, SessionRecord } from "../types.js";
 import type { useAttachments } from "./useAttachments.js";
 import { usesClaudeUserSettings } from "./engineSettings.js";
 import { saveApprovalMode, savedApprovalMode } from "./modeSettings.js";
@@ -22,19 +22,34 @@ type Params = {
   onEvent: ReturnType<typeof useGateway>["onEvent"];
   t: ReturnType<typeof useI18n>["t"];
   attachments: ReturnType<typeof useAttachments>;
+  connected: boolean;
 };
 
 /** The conversation: its state, sessions, sending, approval mode and approvals. */
-export function useChatSession({ call, onEvent, t, attachments }: Params) {
+export function useChatSession({ call, onEvent, t, attachments, connected }: Params) {
   const { attachedFiles, setAttachedFiles, resolveAttachments } = attachments;
   const [state, dispatch] = useReducer(chatReducer, undefined, initialChatState);
 
   useChatEvents(onEvent, dispatch, state.sessionKey);
 
+  // What was already waiting in a conversation we come back to, or after reconnecting.
+  useEffect(() => {
+    if (!state.sessionKey || !connected) return;
+    call<ChatQueuePayload>("chat.queue.list", { sessionKey: state.sessionKey })
+      .then((payload) => dispatch({ type: "QUEUE_CHANGED", payload }))
+      .catch(() => {});
+  }, [call, state.sessionKey, connected]);
+
   const refreshSessions = useCallback(async () => {
     const res = await call<{ sessions: SessionInfo[] }>("sessions.list");
     dispatch({ type: "SET_SESSIONS", sessions: res.sessions ?? [] });
   }, [call]);
+
+  // Turns change the list (a new conversation, its last message), also the ones the queue starts on its own.
+  useEffect(
+    () => onEvent((ev) => void ((ev.event === "turn.start" || ev.event === "chat.final") && refreshSessions())),
+    [onEvent, refreshSessions],
+  );
 
   useEffect(() => {
     (async () => {
@@ -59,61 +74,56 @@ export function useChatSession({ call, onEvent, t, attachments }: Params) {
     })();
   }, [call, refreshSessions]);
 
+  /** Leaves the message in the gateway's queue: it runs at once if the conversation is free. */
   const send = useCallback(
     async (text: string) => {
-      if (!state.sessionKey) return;
-      dispatch({ type: "ADD_USER_MESSAGE", text });
+      const sessionKey = state.sessionKey;
+      if (!sessionKey) return;
       // The first message sent to an engine ties the conversation to it.
       if (state.engines.some((e) => e.id === state.activeAgentId)) dispatch({ type: "SET_SESSION_ENGINE", engine: state.activeAgentId });
-
-      let outgoing = text;
-      const pendingAttachments = attachedFiles;
-      if (pendingAttachments.length > 0) {
-        const attachmentText = await resolveAttachments(pendingAttachments);
-        outgoing = `${text}\n\nAttached:\n${attachmentText}`;
-        setAttachedFiles([]);
-      }
+      dispatch({ type: "MARK_STARTED", sessionKey });
 
       try {
-        // The gateway forgets modes on restart: tell it what the selector shows before anything runs.
-        if (isOwnSession(state.sessionKey)) await call("tools.setApprovalMode", { sessionKey: state.sessionKey, mode: state.mode });
-        await call<ChatSendResult>(
-          "chat.send",
-          {
-            message: outgoing,
-            sessionKey: state.sessionKey,
-            agentId: state.activeAgentId ?? undefined,
-            provider: state.modelOverride?.provider,
-            model: state.modelOverride?.model,
-            // Engines word their own messages in the app's language.
-            metadata: { uiLanguage: getLanguage(), claudeUserSettings: usesClaudeUserSettings() },
-            channelId: CHANNEL_ID,
-            accountId: ACCOUNT_ID,
-            senderId: "user",
-          },
-          // Generous timeout for the RPC ack itself — local models (Ollama)
-          // can legitimately take a while, especially on a cold load. This
-          // only bounds how long we wait for the request/response round
-          // trip; the actual reply always arrives via the persistent
-          // chat.delta/chat.final event subscription regardless of whether
-          // this call resolves, times out, or the window is later reopened.
-          { timeoutMs: 180_000 },
-        );
-        await refreshSessions();
-      } catch (err) {
-        const message = err instanceof Error ? err.message : String(err);
-        // A timed-out ack isn't a failed turn — the gateway is still working
-        // and chat.final will still land via the event listener. Don't
-        // alarm the user with an "Error:" message for something that's
-        // actually still in flight.
-        if (message.startsWith("Timeout:")) {
-          await refreshSessions();
-        } else {
-          dispatch({ type: "ADD_SYSTEM_MESSAGE", text: t("chat.view.error", { message }) });
+        let attachmentText: string | undefined;
+        if (attachedFiles.length > 0) {
+          const files = attachedFiles;
+          setAttachedFiles([]);
+          attachmentText = await resolveAttachments(files);
         }
+        // The gateway forgets modes on restart: tell it what the selector shows before anything runs.
+        if (isOwnSession(sessionKey)) await call("tools.setApprovalMode", { sessionKey, mode: state.mode });
+        await call("chat.queue.add", {
+          message: text,
+          attachmentText,
+          sessionKey,
+          agentId: state.activeAgentId ?? undefined,
+          provider: state.modelOverride?.provider,
+          model: state.modelOverride?.model,
+          // Engines word their own messages in the app's language.
+          metadata: { uiLanguage: getLanguage(), claudeUserSettings: usesClaudeUserSettings() },
+          channelId: CHANNEL_ID,
+          accountId: ACCOUNT_ID,
+          senderId: "user",
+        });
+      } catch (err) {
+        dispatch({ type: "ADD_SYSTEM_MESSAGE", text: t("chat.view.error", { message: err instanceof Error ? err.message : String(err) }) });
       }
     },
-    [call, t, state.sessionKey, state.mode, state.activeAgentId, state.engines, state.modelOverride, refreshSessions, attachedFiles, resolveAttachments],
+    [call, t, state.sessionKey, state.mode, state.activeAgentId, state.engines, state.modelOverride, attachedFiles, setAttachedFiles, resolveAttachments],
+  );
+
+  const queueCall = useCallback(
+    (method: "chat.queue.update" | "chat.queue.remove" | "chat.queue.sendNow", params: { id: string; message?: string }) => {
+      void call<{ sent?: boolean }>(method, { sessionKey: state.sessionKey, ...params })
+        .then((res) => {
+          // The engine can't take it right now: it moved to the front of the queue.
+          if (res.sent === false) dispatch({ type: "ADD_SYSTEM_MESSAGE", text: t("chat.queue.notSent") });
+        })
+        .catch((err) => {
+        dispatch({ type: "ADD_SYSTEM_MESSAGE", text: t("chat.view.error", { message: err instanceof Error ? err.message : String(err) }) });
+        });
+    },
+    [call, t, state.sessionKey],
   );
 
   const setMode = useCallback(
@@ -212,9 +222,9 @@ export function useChatSession({ call, onEvent, t, attachments }: Params) {
   );
 
   const handleAgentsCreated = useCallback(
-    (agents: AgentInfo[], newAgentId: string) => {
+    (agents: AgentInfo[], newAgentId: string, keepActive?: boolean) => {
       dispatch({ type: "SET_AGENTS", agents, defaultAgent: state.defaultAgent ?? newAgentId });
-      dispatch({ type: "SET_ACTIVE_AGENT", agentId: newAgentId });
+      if (!keepActive) dispatch({ type: "SET_ACTIVE_AGENT", agentId: newAgentId });
     },
     [state.defaultAgent],
   );
@@ -236,16 +246,31 @@ export function useChatSession({ call, onEvent, t, attachments }: Params) {
     () =>
       onAgentsChanged((change) =>
         change.kind === "saved"
-          ? handleAgentsCreated(change.agents, change.agentId)
+          ? handleAgentsCreated(change.agents, change.agentId, change.keepActive)
           : handleAgentDeleted(change.agents, change.agentId),
       ),
     [handleAgentsCreated, handleAgentDeleted],
   );
 
+  /** "Stop": with messages waiting it only holds them; otherwise (or pressed again) it cuts the reply. */
+  const stop = useCallback(() => {
+    const sessionKey = state.sessionKey;
+    if (!sessionKey) return;
+    const queue = state.queues[sessionKey];
+    void call(queue?.items.length && !queue.paused ? "chat.queue.pause" : "chat.cancel", { sessionKey });
+  }, [call, state.sessionKey, state.queues]);
+
+  const resumeQueue = useCallback(() => {
+    void call("chat.queue.resume", { sessionKey: state.sessionKey });
+  }, [call, state.sessionKey]);
+
   return {
     state,
     dispatch,
     send,
+    stop,
+    resumeQueue,
+    queueCall,
     setMode,
     cycleMode,
     respondApproval,
