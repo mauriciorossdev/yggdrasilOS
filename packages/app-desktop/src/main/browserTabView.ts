@@ -155,6 +155,8 @@ export type BrowserTabHandle = {
   setBounds: (bounds: BrowserTabBounds) => void;
   show: () => void;
   hide: () => void;
+  /** App UI is drawn over the page area: keep the view detached, whatever show/navigate ask, until uncovered. */
+  setCovered: (covered: boolean) => void;
   getUrl: () => string;
   /** Arms the loaded page's own hover-highlight + click-to-select overlay (browserTabPickerPreload.ts). Resolves with the picked element, or null if the user hits Escape / never picks anything within `timeoutMs`. */
   startPick: (timeoutMs?: number) => Promise<PickedElement | null>;
@@ -573,7 +575,10 @@ export function createBrowserTabView(win: BrowserWindow, comments: BrowserCommen
   const pages = new Map<string, Page>();
   let order: string[] = [];
   let activeId: string | null = null;
+  // Set by the renderer alone (show/hide): navigating must not paint the page over another section.
   let visible = false;
+  // Separate from `visible`: navigating calls show(), which must not put the page back over app UI.
+  let covered = false;
   let bounds: BrowserTabBounds | null = null;
   let counter = 0;
   /** Files this window's tabs reported as downloaded — the only paths showDownload will reveal. */
@@ -597,10 +602,10 @@ export function createBrowserTabView(win: BrowserWindow, comments: BrowserCommen
   /** Attach the active page (when the Browser tab is showing) and detach every other one. */
   const applyActive = () => {
     for (const [id, page] of pages) {
-      if (id !== activeId || !visible || !page.hasContent()) page.detach();
+      if (id !== activeId || !visible || covered || !page.hasContent()) page.detach();
     }
     const current = active();
-    if (visible && current?.hasContent()) current.attach(bounds);
+    if (visible && !covered && current?.hasContent()) current.attach(bounds);
   };
 
   const activate = (id: string) => {
@@ -698,14 +703,10 @@ export function createBrowserTabView(win: BrowserWindow, comments: BrowserCommen
 
   const handle: BrowserTabHandle = {
     navigate: async (url) => {
-      const page = ensureActive();
-      handle.show();
-      await page.navigate(url);
+      await ensureActive().navigate(url);
     },
     go: async (input) => {
-      const page = ensureActive();
-      handle.show();
-      await page.go(input);
+      await ensureActive().go(input);
     },
     back: () => active()?.back(),
     forward: () => active()?.forward(),
@@ -714,7 +715,6 @@ export function createBrowserTabView(win: BrowserWindow, comments: BrowserCommen
     getState,
     newTab: async (input) => {
       const id = createTab();
-      handle.show();
       if (input?.trim()) await pages.get(id)!.go(input);
       return id;
     },
@@ -753,12 +753,12 @@ export function createBrowserTabView(win: BrowserWindow, comments: BrowserCommen
       visible = false;
       applyActive();
     },
-    getUrl: () => active()?.getUrl() ?? "",
-    startPick: (timeoutMs) => {
-      const page = ensureActive();
-      handle.show();
-      return page.startPick(timeoutMs);
+    setCovered: (next) => {
+      covered = next;
+      applyActive();
     },
+    getUrl: () => active()?.getUrl() ?? "",
+    startPick: (timeoutMs) => ensureActive().startPick(timeoutMs),
     setCommentMode: (on) => active()?.setCommentMode(on),
     refreshComments: () => {
       for (const page of pages.values()) page.refreshComments();

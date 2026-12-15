@@ -353,6 +353,7 @@ declare global {
         setBounds: (bounds: BrowserTabBounds) => Promise<void>;
         show: () => Promise<void>;
         hide: () => Promise<void>;
+        setCovered: (covered: boolean) => Promise<void>;
         getUrl: () => Promise<string>;
         snapshot: () => Promise<{ base64: string; mimeType: string } | null>;
         startPick: (timeoutMs?: number) => Promise<PickedElement | null>;
