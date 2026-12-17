@@ -19,7 +19,7 @@
     "eval:agentic:docker": "node test/agentic/docker/run.mjs",
     "test:all": "pnpm test && pnpm test:live",
     "typecheck": "pnpm -r run typecheck",
-    "notices": "node scripts/generate-third-party-notices.mjs",
+    "notices": "node scripts/generate-third-party-notices.mjs && node scripts/generate-third-party-notices.mjs --app app-avatar",
     "package-map": "node scripts/package-map.mjs",
     "yggdrasil": "node packages/cli/dist/index.js",
     "desktop": "pnpm --filter @yggdrasil/app-desktop dev",

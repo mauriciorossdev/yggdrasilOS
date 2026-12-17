@@ -196,7 +196,7 @@ languages/voices from that same repo.
 ```bash
 pnpm --filter @yggdrasil/app-avatar dev
 pnpm --filter @yggdrasil/app-avatar typecheck
-pnpm --filter @yggdrasil/app-avatar dist   # electron-builder, Windows nsis installer
+pnpm --filter @yggdrasil/app-avatar dist   # installer for the computer it runs on, in release/
 ```
 
 ## Deferred
@@ -206,4 +206,18 @@ pnpm --filter @yggdrasil/app-avatar dist   # electron-builder, Windows nsis inst
 - Bundling the native `@yggdrasil/provider-anthropic` plugin: it exists in the monorepo, but this app
   doesn't depend on it, so Claude works here only via `provider-openai-compat` pointed at an
   OpenAI-compatible endpoint.
-- macOS/Linux/mobile builds.
+- Linux, Windows and mobile builds in the release workflow.
+
+## Releasing
+
+Set the version in `package.json` and push the tag `app-avatar-v<version>` to the public repository:
+`release-avatar.yml` builds the Apple silicon and Intel installers and publishes them. That release is
+never marked "latest", which belongs to the desktop app's updates. Run the workflow by hand to check the
+build without releasing.
+
+## Installing a macOS build
+
+`dist` on a Mac writes `release/Yggdrasil-Avatar-<version>-<arch>.dmg` for that Mac's architecture. It is
+signed ad-hoc, so a downloaded copy shows the "unidentified developer" warning. The app takes the `PATH`
+of your shell when it starts; the browser needs Node installed (`npx`), and the Claude engine needs
+`claude`. It uses the same data folder as `dev`, so don't run both at once.

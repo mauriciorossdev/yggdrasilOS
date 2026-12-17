@@ -1,21 +1,26 @@
 #!/usr/bin/env node
-// Generates THIRD_PARTY_NOTICES.md from what actually ships in the desktop
-// installer: app-desktop's production dependencies plus every package its
-// source imports (the renderer is bundled by Vite from devDependencies, so
+// Generates an app's third-party notices from what actually ships in its
+// installer: its production dependencies plus every package its source
+// imports (the renderer is bundled by Vite from devDependencies, so
 // those end up in the app too). Run `pnpm notices`; the release workflow runs
 // it right before packaging so the file in the installer is never stale.
 //
+//   --app X    app-desktop (default) or app-avatar; see APPS
 //   --check    exit 1 if the committed file differs from a fresh generation
 //   --strict   exit 1 if any package has no declared license
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { collectClosure, extractImportedPackages, reconstructLicenseText, renderNotices } from "./lib/notices.mjs";
+import { APPS, collectClosure, extractImportedPackages, reconstructLicenseText, renderNotices } from "./lib/notices.mjs";
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
-const appDir = path.join(repoRoot, "packages", "app-desktop");
-const outFile = path.join(repoRoot, "THIRD_PARTY_NOTICES.md");
-const args = new Set(process.argv.slice(2));
+const argv = process.argv.slice(2);
+const args = new Set(argv);
+const appName = args.has("--app") ? argv[argv.indexOf("--app") + 1] : "app-desktop";
+const app = APPS[appName];
+if (!app) throw new Error(`unknown app: ${appName}. One of: ${Object.keys(APPS).join(", ")}`);
+const appDir = path.join(repoRoot, "packages", appName);
+const outFile = path.join(repoRoot, app.outFile);
 
 function listSourceFiles(dir) {
   const files = [];
@@ -37,8 +42,8 @@ const PROVIDED_BY_RUNTIME = new Set(["electron"]);
 const imported = extractImportedPackages(sources, (name) => declared.has(name) && !PROVIDED_BY_RUNTIME.has(name));
 const roots = [...new Set([...Object.keys(appPkg.dependencies ?? {}), ...imported])].sort();
 
-const { entries, missing } = collectClosure({ rootDir: appDir, roots });
-const content = renderNotices(entries) + "\n";
+const { entries, missing } = collectClosure({ rootDir: appDir, roots, appName });
+const content = renderNotices(entries, app) + "\n";
 
 const unknown = entries.filter((e) => e.license === "UNKNOWN");
 const noText = entries.filter((e) => !e.text && !reconstructLicenseText(e));
@@ -50,10 +55,10 @@ if (unknown.length) console.warn(`UNKNOWN license: ${unknown.map((e) => `${e.nam
 if (args.has("--check")) {
   const current = fs.existsSync(outFile) ? fs.readFileSync(outFile, "utf8").replace(/\r\n/g, "\n") : "";
   if (current !== content) {
-    console.error("THIRD_PARTY_NOTICES.md is out of date — run `pnpm notices`.");
+    console.error(`${app.outFile} is out of date — run \`pnpm notices\`.`);
     process.exit(1);
   }
-  console.log("THIRD_PARTY_NOTICES.md is up to date.");
+  console.log(`${app.outFile} is up to date.`);
 } else {
   fs.writeFileSync(outFile, content, "utf8");
   console.log(`wrote ${path.relative(repoRoot, outFile)}`);
