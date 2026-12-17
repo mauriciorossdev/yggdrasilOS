@@ -4,7 +4,7 @@
   "license": "MIT",
   "private": true,
   "type": "module",
-  "description": "Voice avatar client (Windows) for the Yggdrasil gateway \u2014 local Whisper STT, configurable LLM provider/model/apiKey.",
+  "description": "Voice assistant client for the Yggdrasil gateway \u2014 hands-free with speech recognized on the computer.",
   "author": "Mauricio Ross",
   "main": "./dist/main/index.js",
   "scripts": {
