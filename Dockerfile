@@ -24,20 +24,21 @@ WORKDIR /app
 # What this copies is decided by .dockerignore, an allowlist.
 COPY . .
 
-# app-desktop is excluded from install too: its postinstall runs
+# Both apps are left out: they are Electron clients, not part of the gateway.
+# app-desktop must be excluded from install too: its postinstall runs
 # electron-rebuild, which overwrites the shared better-sqlite3 binary with an
 # Electron-ABI build and the Node gateway then fails to load it
 # (NODE_MODULE_VERSION mismatch).
-RUN pnpm install --frozen-lockfile --filter='!@yggdrasil/app-desktop'
+RUN pnpm install --frozen-lockfile --filter='!@yggdrasil/app-desktop' --filter='!@yggdrasil/app-avatar'
 
 # mobile/* is excluded implicitly: the filters only match packages/** and extensions/**.
 RUN pnpm --filter='./packages/**' --filter='./extensions/**' \
-         --filter='!@yggdrasil/app-desktop' \
+         --filter='!@yggdrasil/app-desktop' --filter='!@yggdrasil/app-avatar' \
          -r run build
 
 # Drop what only the build needed. Keeps the layout: the kernel finds plugins
 # through /app/packages and /app/extensions (see the config template).
-RUN CI=true pnpm install --prod --frozen-lockfile --filter='!@yggdrasil/app-desktop'
+RUN CI=true pnpm install --prod --frozen-lockfile --filter='!@yggdrasil/app-desktop' --filter='!@yggdrasil/app-avatar'
 
 # A Windows checkout may have CRLF line endings, which would break the shebang.
 RUN sed -i 's/\r$//' docker-entrypoint.sh && chmod +x docker-entrypoint.sh

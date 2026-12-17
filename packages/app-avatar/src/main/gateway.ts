@@ -4,6 +4,7 @@ import { createServer } from "node:net";
 import { join } from "node:path";
 import { access, readFile, writeFile } from "node:fs/promises";
 import { browserConfigPath } from "./browserLayout.js";
+import { currentPluginPaths } from "./pluginPaths.js";
 
 const require = createRequire(import.meta.url);
 
@@ -174,15 +175,27 @@ function claudeAgent(systemPrompt: string) {
 }
 
 /** Keeps the app-owned parts of an existing config (avatar prompt, desktop-control server) current on every start. */
-async function syncAvatarConfig(configPath: string, workspaceRoot: string, options: AvatarGatewayOptions): Promise<void> {
+async function syncAvatarConfig(
+  configPath: string,
+  workspaceRoot: string,
+  pluginSearchDir: string,
+  options: AvatarGatewayOptions,
+): Promise<void> {
   try {
     const raw = JSON.parse(await readFile(configPath, "utf8")) as {
       agents?: Array<{ id?: string; systemPrompt?: string }>;
+      plugins?: { load?: { paths?: string[] } };
       mcpServers?: Record<string, unknown>;
       pluginConfig?: Record<string, { contextWindow?: number }>;
       harness?: { confirmDeletes?: boolean; parallelToolCalls?: boolean; shareMcpTools?: boolean };
     };
     let changed = false;
+    const paths = raw.plugins?.load?.paths ?? [];
+    const pluginPaths = currentPluginPaths(paths, pluginSearchDir);
+    if (JSON.stringify(pluginPaths) !== JSON.stringify(paths)) {
+      raw.plugins = { ...raw.plugins, load: { ...raw.plugins?.load, paths: pluginPaths } };
+      changed = true;
+    }
     const avatar = raw.agents?.find((agent) => agent.id === "avatar");
     if (avatar && avatar.systemPrompt !== options.systemPrompt) {
       avatar.systemPrompt = options.systemPrompt;
@@ -250,7 +263,7 @@ async function seedWorkspaceConfig(
 ): Promise<void> {
   const configPath = join(workspaceRoot, "yggdrasil.config.json");
   if (await fileExists(configPath)) {
-    await syncAvatarConfig(configPath, workspaceRoot, options);
+    await syncAvatarConfig(configPath, workspaceRoot, pluginSearchDir, options);
     return;
   }
 

@@ -2,6 +2,11 @@ appId: com.yggdrasil.avatar
 productName: Yggdrasil Avatar
 executableName: yggdrasil-avatar
 
+# As in app-desktop's electron-builder.yml, where the reasons are: no rebuild pass (sherpa-onnx is
+# N-API with prebuilt binaries), and a check that every dependency reached the app.
+npmRebuild: false
+afterPack: ../app-desktop/build/check-packaged-deps.mjs
+
 directories:
   output: release
   buildResources: resources
@@ -9,10 +14,15 @@ directories:
 files:
   - dist/**
   - package.json
+  - "!**/*.{map,d.mts,d.cts}"
 
-# Same reasoning as app-desktop's electron-builder.yml: keep unpacked (no
-# asar) so the kernel plugin loader's dynamic `import()` of each plugin's ESM
-# entry file never has to cross Electron's asar virtual filesystem.
+extraResources:
+  - from: ../../LICENSE
+    to: LICENSE.txt
+  - from: ../../THIRD_PARTY_NOTICES.avatar.md
+    to: THIRD_PARTY_NOTICES.txt
+
+# Unpacked so the plugin loader's import() of each plugin never goes through Electron's asar.
 asar: false
 
 win:
@@ -23,5 +33,20 @@ nsis:
   oneClick: false
   allowToChangeInstallationDirectory: true
 
-# Windows-only for v1 — see packages/app-avatar/README.md. Add mac/linux
-# blocks (icon.icns/icon.png, dmg/AppImage targets) when that's in scope.
+# Built one architecture at a time, on that architecture: pnpm installs sherpa-onnx's binary only for
+# the machine it runs on.
+mac:
+  target:
+    - dmg
+    - zip
+  artifactName: Yggdrasil-Avatar-${version}-${arch}-mac.${ext}
+  icon: resources/icon.png
+  category: public.app-category.productivity
+  # Ad-hoc, like the desktop app, until there is a Developer ID.
+  identity: "-"
+  hardenedRuntime: false
+  extendInfo:
+    NSMicrophoneUsageDescription: Yggdrasil Avatar listens to what you ask it and to your spoken approvals.
+
+dmg:
+  artifactName: Yggdrasil-Avatar-${version}-${arch}.${ext}

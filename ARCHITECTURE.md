@@ -88,7 +88,7 @@ Generated from each `package.json` description with `pnpm package-map`.
 
 | Package | Role |
 |---|---|
-| [`app-avatar`](packages/app-avatar) | Voice avatar client (Windows) for the Yggdrasil gateway — local Whisper STT, configurable LLM provider/model/apiKey. |
+| [`app-avatar`](packages/app-avatar) | Voice assistant client for the Yggdrasil gateway — hands-free with speech recognized on the computer. |
 | [`app-desktop`](packages/app-desktop) | Desktop ADE (Electron, macOS/Windows/Linux): terminals running agent CLIs, worktrees, Agent Flow, workflows, Studio, Dashboard and chat. |
 | [`app-tui`](packages/app-tui) | Terminal client (React + Ink) that talks to a running gateway over WebSocket; what `yggdrasil tui` launches. |
 | [`channel-http`](packages/channel-http) | Channel plugin with one inbound HTTP webhook, answering as JSON or as server-sent events. |

@@ -1,0 +1,102 @@
+name: Release avatar app
+
+on:
+  push:
+    tags:
+      - "app-avatar-v*"
+  # Builds the installers from any branch without a tag, to check the build.
+  # It only uploads them as artifacts.
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        # macOS only for now. Each runner builds its own architecture, and pnpm
+        # installs sherpa-onnx's binary only for the machine it runs on.
+        os: [macos-latest, macos-26-intel]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: pnpm/action-setup@v6
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "22"
+          cache: pnpm
+
+      # The files are named after package.json's version, so a tag that says
+      # otherwise would publish a release with the wrong names.
+      - name: Check the tag matches the version
+        if: github.event_name == 'push'
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          version="$(node -p 'require("./packages/app-avatar/package.json").version')"
+          test "$TAG" = "app-avatar-v$version" || { echo "tag $TAG, package.json $version"; exit 1; }
+
+      - run: pnpm install --frozen-lockfile
+
+      - run: pnpm build
+
+      - run: node scripts/generate-third-party-notices.mjs --app app-avatar
+
+      # Signed ad-hoc, with asar off: see release-desktop.yml for why the open
+      # files limit has to be raised.
+      - name: Build installer
+        run: |
+          sudo sysctl -w kern.maxfiles=524288 kern.maxfilesperproc=262144
+          ulimit -n 262144
+          pnpm --filter @yggdrasil/app-avatar exec electron-builder --mac --publish never
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: false
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: yggdrasil-avatar-${{ matrix.os }}
+          path: |
+            packages/app-avatar/release/*.dmg
+            packages/app-avatar/release/*.zip
+          if-no-files-found: error
+
+  release:
+    needs: build
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: yggdrasil-avatar-*
+          path: dist
+          merge-multiple: true
+
+      - name: Create the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          version="${TAG#app-avatar-v}"
+          prerelease=""
+          case "$version" in *-*) prerelease="--prerelease" ;; esac
+          cat > notes.md <<EOF
+          Yggdrasil Avatar $version: the voice assistant. macOS only for now.
+
+          | Mac | File |
+          |---|---|
+          | Apple silicon | \`Yggdrasil-Avatar-$version-arm64.dmg\` |
+          | Intel | \`Yggdrasil-Avatar-$version-x64.dmg\` |
+
+          The app isn't code signed yet, so macOS blocks the first launch: open **System Settings → Privacy & Security** and click **Open Anyway** (or run \`xattr -cr /Applications/yggdrasil-avatar.app\`).
+
+          The first run downloads the speech model (about 670 MB). The web browser needs [Node.js](https://nodejs.org) 22 or later installed, and the Claude engine needs Claude Code installed and signed in.
+          EOF
+          # --latest=false is required: the desktop app's update notice and the
+          # install scripts read this repository's "latest" release.
+          gh release create "$TAG" dist/* --repo "$GITHUB_REPOSITORY" --title "Yggdrasil Avatar $version" --notes-file notes.md --verify-tag --latest=false $prerelease

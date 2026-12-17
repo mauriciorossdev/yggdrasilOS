@@ -1,3 +1,5 @@
+// The desktop app has the same need; one copy of it.
+import { resolveShellPathAsync } from "../../../app-desktop/src/main/resolveShellPath.js";
 import { completeSetup, loadSetupState, markNewInstall } from "./setup.js";
 import { mainLanguage, setMainLanguage, tr } from "./language.js";
 import { join } from "node:path";
@@ -318,6 +320,9 @@ async function systemPrompt(userDataDir: string): Promise<string> {
 }
 
 app.whenReady().then(async () => {
+  // Opened from Finder the PATH is the system's bare one, without `claude` or `npx`: the gateway and
+  // what it starts take the shell's. Before the gateway.
+  if (app.isPackaged) process.env.PATH = await resolveShellPathAsync();
   const workspaceRoot = app.getPath("userData");
   initSessionLog(workspaceRoot, app.getVersion());
   registerIpc();
