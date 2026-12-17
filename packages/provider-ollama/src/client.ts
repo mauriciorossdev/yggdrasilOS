@@ -23,6 +23,8 @@ export type OllamaClientOptions = {
    * (5/15 vs 14/15 agentic runs passed in our evals), so it is an option, not a recommended default.
    */
   think?: boolean;
+  /** Sent as `num_ctx`. Ollama cuts a longer prompt from the start, instructions included. Undefined keeps the server's own. */
+  contextWindow?: number;
   /** Sent as `Authorization: Bearer …` — what Ollama Cloud (https://ollama.com) requires. A local server needs none. */
   apiKey?: string;
   /** Retrying transient failures of the chat request (see retry.ts). `maxRetries: 0` turns it off. */
@@ -38,6 +40,14 @@ function withRetryCallback(retry: RetryOptions | undefined, onRetry: ChatComplet
       retry?.onRetry?.(info);
       onRetry(info);
     },
+  };
+}
+
+function modelOptions(temperature?: number, contextWindow?: number): Record<string, number> | undefined {
+  if (temperature === undefined && contextWindow === undefined) return undefined;
+  return {
+    ...(temperature === undefined ? {} : { temperature }),
+    ...(contextWindow === undefined ? {} : { num_ctx: contextWindow }),
   };
 }
 
@@ -123,7 +133,8 @@ export async function chatComplete(
 
   const tools = toOllamaTools(params.tools);
   if (tools) body.tools = tools;
-  if (params.temperature !== undefined) body.options = { temperature: params.temperature };
+  const settings = modelOptions(params.temperature, options.contextWindow);
+  if (settings) body.options = settings;
   if (options.think !== undefined) body.think = options.think;
 
   const response = await sendWithRetry(
@@ -184,7 +195,8 @@ export async function chatCompleteStream(
 
   const tools = toOllamaTools(params.tools);
   if (tools) body.tools = tools;
-  if (params.temperature !== undefined) body.options = { temperature: params.temperature };
+  const settings = modelOptions(params.temperature, options.contextWindow);
+  if (settings) body.options = settings;
   if (options.think !== undefined) body.think = options.think;
 
   const response = await sendWithRetry(

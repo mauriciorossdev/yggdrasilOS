@@ -23,6 +23,7 @@ import {
   trailingRepeats,
   type LoopGuards,
 } from "./loop-guards.js";
+import { deletesFiles } from "./deletes.js";
 import { createSecretGuard, type SecretGuard } from "./secrets.js";
 
 export type ToolExecuteEvent = {
@@ -58,6 +59,8 @@ export type ToolLoopOptions = {
   maxIterations: number;
   streaming?: boolean;
   parallelToolCalls?: boolean;
+  /** Ask before anything that deletes or overwrites a file, whatever the approval mode. */
+  confirmDeletes?: boolean;
   onDelta?: (text: string) => void;
   executeTool: (name: string, args: Record<string, unknown>) => Promise<unknown>;
   /** The project's folder, for tools whose risk depends on where they point. */
@@ -264,6 +267,8 @@ async function executeOneToolCall(
     }
     // A secret on its way out asks in every mode, "yolo" included. Writing a file of the project stays on the computer.
     const leaving = isLocalWrite(call.name, args, options.workspaceRoot) ? [] : secrets.find(args);
+    // Deleting asks in every mode too, where the project turned that on.
+    const deletes = options.confirmDeletes === true && deletesFiles(call.name, args, options.workspaceRoot);
     // What gets shown and recorded never carries the value: the mark names which secret it is.
     const shown = leaving.length ? secrets.redactArgs(args) : args;
 
@@ -274,7 +279,7 @@ async function executeOneToolCall(
     }
 
     // Nobody to ask (a channel, a scheduled job): refuse rather than run unattended.
-    const mustAsk = decision === "ask" || leaving.length > 0;
+    const mustAsk = decision === "ask" || leaving.length > 0 || deletes;
     if (mustAsk && !options.approveTool) {
       content = "Error: tool execution denied — this conversation has no way to ask the user for permission";
       options.onToolExecute?.({ name: call.name, durationMs: Date.now() - started, ok: false, args: shown, error: content });
@@ -287,8 +292,9 @@ async function executeOneToolCall(
           sessionKey,
           toolName: call.name,
           args: shown,
-          riskLevel: leaving.length ? "destructive" : riskLevel,
+          riskLevel: leaving.length || deletes ? "destructive" : riskLevel,
           ...(leaving.length ? { carriesSecret: true } : {}),
+          ...(deletes ? { deletesFiles: true } : {}),
         }),
         options.signal,
       );

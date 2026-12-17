@@ -5,7 +5,7 @@ import { getLanguage, useI18n, type MessageKey } from "../i18n/index.js";
 import type { CliId, DetectedCli, OnboardingSettings } from "../types.js";
 import type { WizardDraft, WizardUpdate } from "./draft.js";
 import { cancelWizard, closeWizard, saveOnboarding, useOnboarding } from "./store.js";
-import { createAsciiTree, type AsciiTree } from "./asciiTree.js";
+import { createAsciiTree, type AsciiTree } from "@yggdrasil/ui-kit/ascii-tree";
 import { LanguageStep } from "./steps/LanguageStep.js";
 import { NameStep } from "./steps/NameStep.js";
 import { AgentsStep } from "./steps/AgentsStep.js";

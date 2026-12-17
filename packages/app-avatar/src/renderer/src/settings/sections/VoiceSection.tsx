@@ -1,3 +1,4 @@
+import { t } from "../../i18n/index.js";
 import { useEffect, useState } from "react";
 import type { PiperSettings, PiperVoiceInfo, TtsCloudProvider, TtsSettings } from "../../types.js";
 
@@ -81,7 +82,7 @@ export function VoiceSection({ settings, setSettings, ttsSettings, setTtsSetting
 
   return (
     <section className="settings-section">
-      <h3>TTS (text-to-speech)</h3>
+      <h3>{t("tts.title")}</h3>
 
       <label className="input-with-button">
         <input
@@ -90,44 +91,68 @@ export function VoiceSection({ settings, setSettings, ttsSettings, setTtsSetting
           onChange={(e) => setSettings({ ...settings, enabled: e.target.checked })}
           style={{ width: "auto" }}
         />
-        Read replies aloud
+        {t("tts.readAloud")}
       </label>
 
       <label>
-        Source
+        {t("common.source")}
         <div className="input-with-button">
+          <button
+            type="button"
+            className={ttsSettings.source === "system" ? "active" : ""}
+            onClick={() => setTtsSettings({ ...ttsSettings, source: "system" })}
+          >
+            {t("tts.thisComputer")}
+          </button>
           <button
             type="button"
             className={ttsSettings.source === "local" ? "active" : ""}
             onClick={() => setTtsSettings({ ...ttsSettings, source: "local" })}
           >
-            Local (Piper)
+            {t("tts.piper")}
           </button>
           <button
             type="button"
             className={ttsSettings.source === "cloud" ? "active" : ""}
             onClick={() => setTtsSettings({ ...ttsSettings, source: "cloud" })}
           >
-            Cloud
+            {t("common.cloud")}
           </button>
         </div>
       </label>
 
+      {ttsSettings.source === "system" && (
+        <label>
+          {t("tts.voice")}
+          <select
+            value={ttsSettings.systemVoice}
+            onChange={(e) => setTtsSettings({ ...ttsSettings, systemVoice: e.target.value })}
+          >
+            <option value="">{t("tts.auto")}</option>
+            {window.speechSynthesis.getVoices().map((v) => (
+              <option key={v.voiceURI} value={v.name}>
+                {v.name} ({v.lang})
+              </option>
+            ))}
+          </select>
+        </label>
+      )}
+
       {ttsSettings.source === "cloud" && (
         <>
           <label>
-            Provider
+            {t("common.provider")}
             <select
               value={ttsSettings.cloud.provider}
               onChange={(e) => switchCloudProvider(e.target.value as TtsCloudProvider)}
             >
               <option value="minimax">MiniMax</option>
               <option value="replicate">Replicate</option>
-              <option value="custom">Custom (OpenAI-compatible)</option>
+              <option value="custom">{t("common.custom")}</option>
             </select>
           </label>
           <label>
-            Base URL
+            {t("common.baseUrl")}
             <input
               type="text"
               value={ttsSettings.cloud.baseUrl}
@@ -136,7 +161,7 @@ export function VoiceSection({ settings, setSettings, ttsSettings, setTtsSetting
             />
           </label>
           <label>
-            Model
+            {t("common.model")}
             <input
               type="text"
               value={ttsSettings.cloud.model}
@@ -145,16 +170,16 @@ export function VoiceSection({ settings, setSettings, ttsSettings, setTtsSetting
             />
           </label>
           <label>
-            Voice ID
+            {t("tts.voiceId")}
             <input
               type="text"
               value={ttsSettings.cloud.voiceId}
               onChange={(e) => setTtsSettings({ ...ttsSettings, cloud: { ...ttsSettings.cloud, voiceId: e.target.value } })}
-              placeholder="MiniMax e.g. English_radiant_girl — see the provider's voice list"
+              placeholder={t("tts.voiceIdHint")}
             />
           </label>
           <label>
-            API key
+            {t("common.apiKey")}
             <input
               type="password"
               value={ttsSettings.cloud.apiKey}
@@ -163,10 +188,10 @@ export function VoiceSection({ settings, setSettings, ttsSettings, setTtsSetting
             />
           </label>
           {!ttsSettings.cloud.apiKey && (
-            <p className="provider-warning">⚠ No API key set — cloud speech won't work until this is filled in.</p>
+            <p className="provider-warning">⚠ {t("tts.noKey")}</p>
           )}
-          {!ttsSettings.cloud.voiceId && (
-            <p className="provider-warning">⚠ No voice ID set — required by MiniMax's API.</p>
+          {!ttsSettings.cloud.voiceId && ttsSettings.cloud.provider === "minimax" && (
+            <p className="provider-warning">⚠ {t("tts.noVoiceId")}</p>
           )}
         </>
       )}
@@ -174,28 +199,27 @@ export function VoiceSection({ settings, setSettings, ttsSettings, setTtsSetting
       {ttsSettings.source === "local" && (
         <>
       <label>
-        piper.exe path
+        {t("tts.piperPath")}
         <div className="input-with-button">
           <input
             type="text"
             value={settings.binaryPath}
             onChange={(e) => setSettings({ ...settings, binaryPath: e.target.value })}
-            placeholder="Not found — browse for piper.exe"
+            placeholder={t("tts.piperMissing")}
           />
           <button type="button" onClick={() => void pickBinary()}>
-            Browse…
+            {t("common.browse")}
           </button>
         </div>
       </label>
       {!settings.binaryPath && (
         <p className="provider-warning">
-          ⚠ No Piper binary set. Voice replies won't work until this points at a piper.exe build — text/typed
-          replies still work fine.
+          ⚠ {t("tts.noPiper")}
         </p>
       )}
 
       <label>
-        Voices folder
+        {t("tts.voicesDir")}
         <input
           type="text"
           value={settings.voicesDir}
@@ -205,8 +229,7 @@ export function VoiceSection({ settings, setSettings, ttsSettings, setTtsSetting
 
       <div className="whisper-models">
         <p className="muted">
-          A voice only speaks its own language well — pick the one matching the language you expect replies in, and
-          switch if you switch languages.
+          {t("tts.voiceHelp")}
         </p>
         {voices.map((v) => {
           const isDownloaded = downloaded.has(v.id);
@@ -226,14 +249,14 @@ export function VoiceSection({ settings, setSettings, ttsSettings, setTtsSetting
                   {v.label}
                 </label>
                 {progress !== undefined ? (
-                  <span className="muted">Downloading… {Math.round(progress * 100)}%</span>
+                  <span className="muted">{t("common.downloading", { percent: Math.round(progress * 100) })}</span>
                 ) : isDownloaded ? (
                   <button type="button" onClick={() => void remove(v.id)}>
-                    Delete
+                    {t("common.delete")}
                   </button>
                 ) : (
                   <button type="button" onClick={() => void download(v.id)}>
-                    Download
+                    {t("common.download")}
                   </button>
                 )}
               </div>

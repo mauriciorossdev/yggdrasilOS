@@ -436,6 +436,7 @@ export async function startPaneControlServer(
       const pluginRoutes = () => handlePluginRoutes({ plugins, editors }, request);
       const groups = new Map<string, () => Promise<boolean>>([
         ["panes", paneRoutes],
+        ["view", paneRoutes],
         ["attention", paneRoutes],
         ["browser", browserRoutes],
         ["code", browserRoutes],

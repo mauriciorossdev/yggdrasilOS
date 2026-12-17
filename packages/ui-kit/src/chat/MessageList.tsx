@@ -15,6 +15,8 @@ type Props = {
   runningTools: string[];
   /** Opens a project file in the side panel (the "open" button on a tool card that names one). */
   onOpenFile?: (relativePath: string) => void;
+  /** What an empty conversation says, for an app whose chat isn't about a project. */
+  empty?: { title: string; body: string };
 };
 
 function ToolBubble({ message, onOpenFile }: { message: ChatMessage; onOpenFile?: (relativePath: string) => void }) {
@@ -63,7 +65,7 @@ function ToolBubble({ message, onOpenFile }: { message: ChatMessage; onOpenFile?
 
 const BOTTOM_THRESHOLD_PX = 48;
 
-export function MessageList({ messages, streamingText, isStreaming, isTurnActive, runningTools, onOpenFile }: Props) {
+export function MessageList({ messages, streamingText, isStreaming, isTurnActive, runningTools, onOpenFile, empty }: Props) {
   const { t } = useI18n();
   const endRef = useRef<HTMLDivElement>(null);
   const containerRef = useRef<HTMLDivElement>(null);
@@ -102,8 +104,8 @@ export function MessageList({ messages, streamingText, isStreaming, isTurnActive
       {isEmpty && (
         <div className="message-list-empty">
           <div>
-            <p className="message-list-empty-title">{t("chat.messages.emptyTitle")}</p>
-            <p>{t("chat.messages.emptyBody")}</p>
+            <p className="message-list-empty-title">{empty?.title ?? t("chat.messages.emptyTitle")}</p>
+            <p>{empty?.body ?? t("chat.messages.emptyBody")}</p>
           </div>
         </div>
       )}

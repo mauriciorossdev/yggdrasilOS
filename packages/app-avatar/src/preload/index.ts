@@ -7,6 +7,8 @@ import type {
   TtsCloudSettings,
   TtsCloudResult,
   TtsSettings,
+  VoiceSettings,
+  BrowserSettings,
   WhisperBackend,
   WhisperModelName,
   WhisperSettings,
@@ -66,6 +68,51 @@ const api = {
       ipcRenderer.on("piper:downloadProgress", listener);
       return () => ipcRenderer.removeListener("piper:downloadProgress", listener);
     },
+  },
+  agent: {
+    systemPrompt: (): Promise<string> => ipcRenderer.invoke("agent:systemPrompt"),
+  },
+  setup: {
+    getState: (): Promise<{ needed: boolean; desktop: { language: "" | "en" | "es"; userName: string } }> => ipcRenderer.invoke("setup:getState"),
+    complete: (): Promise<void> => ipcRenderer.invoke("setup:complete"),
+  },
+  voice: {
+    getSettings: (): Promise<VoiceSettings> => ipcRenderer.invoke("voice:getSettings"),
+    saveSettings: (settings: VoiceSettings): Promise<void> => ipcRenderer.invoke("voice:saveSettings", settings),
+  },
+  window: {
+    minimize: (): Promise<void> => ipcRenderer.invoke("window:minimize"),
+    toggleMaximize: (): Promise<void> => ipcRenderer.invoke("window:toggleMaximize"),
+    close: (): Promise<void> => ipcRenderer.invoke("window:close"),
+  },
+  browserLayout: {
+    getSettings: (): Promise<BrowserSettings> => ipcRenderer.invoke("browser:getSettings"),
+    saveSettings: (settings: BrowserSettings): Promise<boolean> => ipcRenderer.invoke("browser:saveSettings", settings),
+    makeRoom: (): Promise<void> => ipcRenderer.invoke("browser:makeRoom"),
+    arrange: (): Promise<{ x: number; y: number; width: number; height: number } | null> => ipcRenderer.invoke("browser:arrange"),
+  },
+  speech: {
+    modelsReady: (): Promise<boolean> => ipcRenderer.invoke("speech:modelsReady"),
+    download: (): Promise<void> => ipcRenderer.invoke("speech:download"),
+    onDownloadProgress: (handler: (fraction: number) => void): (() => void) => {
+      const listener = (_event: IpcRendererEvent, fraction: number) => handler(fraction);
+      ipcRenderer.on("speech:downloadProgress", listener);
+      return () => ipcRenderer.removeListener("speech:downloadProgress", listener);
+    },
+    listen: (): Promise<void> => ipcRenderer.invoke("speech:listen"),
+    audio: (samples: Float32Array): void => ipcRenderer.send("speech:audio", samples),
+    reset: (epoch: number): void => ipcRenderer.send("speech:reset", epoch),
+    onSegment: (handler: (segment: { text: string; epoch: number }) => void): (() => void) => {
+      const listener = (_event: IpcRendererEvent, segment: { text: string; epoch: number }) => handler(segment);
+      ipcRenderer.on("speech:segment", listener);
+      return () => ipcRenderer.removeListener("speech:segment", listener);
+    },
+    onStopped: (handler: () => void): (() => void) => {
+      const listener = () => handler();
+      ipcRenderer.on("speech:stopped", listener);
+      return () => ipcRenderer.removeListener("speech:stopped", listener);
+    },
+    transcribe: (audio: ArrayBuffer): Promise<string> => ipcRenderer.invoke("speech:transcribe", audio),
   },
   log: {
     write: (kind: string, data: Record<string, unknown>): Promise<void> => ipcRenderer.invoke("log:write", kind, data),

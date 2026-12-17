@@ -5,6 +5,7 @@ import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { homedir, platform } from "node:os";
 import { join } from "node:path";
 import WebSocket from "ws";
+import { DESKTOP_VIEWS, matchOpenProject, matchPane, type Pane } from "./desktopPanes.js";
 
 /**
  * Standalone MCP server (stdio), spawned by the avatar's gateway from its
@@ -152,6 +153,71 @@ async function desktopCall(args: { method: string; params?: unknown; projectId?:
   return callGateway(entry.port, args.method, args.params);
 }
 
+type PaneArgs = { project?: string; pane?: string };
+
+async function openProjectNamed(query: string | undefined): Promise<{ name: string; port: number }> {
+  const gateways = await openGateways();
+  const project = matchOpenProject(await listProjects(), Object.keys(gateways), query);
+  return { name: project.name, port: gateways[project.id]!.port };
+}
+
+async function panesOf(port: number): Promise<(Pane & { working?: boolean; command?: string })[]> {
+  const list = (await callGateway(port, "terminals.list", {})) as { available?: boolean; panes?: (Pane & { working?: boolean })[] };
+  if (!list.available) throw new Error("This project's panes are not reachable.");
+  return list.panes ?? [];
+}
+
+async function paneNamed(args: PaneArgs): Promise<{ port: number; project: string; pane: Pane }> {
+  const { port, name } = await openProjectNamed(args.project);
+  return { port, project: name, pane: matchPane(await panesOf(port), args.pane ?? "") };
+}
+
+async function listPanes(args: PaneArgs): Promise<string> {
+  const { port, name } = await openProjectNamed(args.project);
+  const panes = (await panesOf(port)).map((p) => ({ title: p.title, command: p.command, working: p.working }));
+  return JSON.stringify({ project: name, panes }, null, 2);
+}
+
+async function readPane(args: PaneArgs): Promise<string> {
+  const { port, pane } = await paneNamed(args);
+  const read = (await callGateway(port, "terminals.read", { id: pane.id })) as { available?: boolean; text?: string };
+  if (!read.available) throw new Error("That pane can't be read.");
+  return read.text || "(the pane shows nothing)";
+}
+
+async function writePane(args: PaneArgs & { text?: string; pressEnter?: boolean }): Promise<string> {
+  if (typeof args.text !== "string" || !args.text) throw new Error("text is required: what to type into the pane.");
+  const { port, project, pane } = await paneNamed(args);
+  const sent = (await callGateway(port, "terminals.write", {
+    id: pane.id,
+    text: args.text,
+    pressEnter: args.pressEnter !== false,
+  })) as { ok?: boolean; queued?: boolean };
+  if (!sent.ok) throw new Error("The desktop did not accept the text.");
+  const where = `pane "${pane.title ?? pane.id}" of ${project}`;
+  if (sent.queued) return `The agent in ${where} is busy: the message is queued and will be sent when it finishes.`;
+  return `Typed into ${where}${args.pressEnter === false ? " without pressing Enter" : " and pressed Enter"}.`;
+}
+
+async function showOnDesktop(args: PaneArgs & { view?: string }): Promise<string> {
+  if (!args.pane && !args.view) throw new Error("Say what to show: a pane or a view.");
+  const { port, name } = await openProjectNamed(args.project);
+  const pane = args.pane ? matchPane(await panesOf(port), args.pane) : undefined;
+  const params = pane ? { paneId: pane.id } : { view: args.view };
+  let shown: { ok?: boolean };
+  try {
+    shown = (await callGateway(port, "desktop.show", params)) as { ok?: boolean };
+  } catch (err) {
+    // A desktop older than this method answers that it doesn't know it.
+    throw new Error(`Could not show it (${err instanceof Error ? err.message : String(err)}). The desktop app may need updating.`);
+  }
+  if (!shown.ok) throw new Error("The desktop could not show it. The desktop app may need updating.");
+  return `On screen now: ${pane ? `pane "${pane.title ?? pane.id}"` : `the ${args.view} view`} of ${name}.`;
+}
+
+const PROJECT_PROPERTY = { type: "string", description: "Name of an open project. Optional when only one is open." };
+const PANE_PROPERTY = { type: "string", description: "Pane title as the user says it, e.g. 'jefe'." };
+
 function safeFileName(title: string): string {
   return (
     title
@@ -212,9 +278,46 @@ const TOOLS = [
     run: async (args: { projectId?: string; name?: string }) => openProject(args),
   },
   {
+    name: "desktop_list_panes",
+    description: "Lists the terminal panes of an open project (title, command, whether its agent is working).",
+    inputSchema: { type: "object", properties: { project: PROJECT_PROPERTY } },
+    run: async (args: PaneArgs) => listPanes(args),
+  },
+  {
+    name: "desktop_read_pane",
+    description: "Returns the recent text of one terminal pane.",
+    inputSchema: { type: "object", properties: { project: PROJECT_PROPERTY, pane: PANE_PROPERTY }, required: ["pane"] },
+    run: async (args: PaneArgs) => readPane(args),
+  },
+  {
+    name: "desktop_write_pane",
+    description: "Types a message into a terminal pane and presses Enter. This is how to talk to the agent in a pane.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        project: PROJECT_PROPERTY,
+        pane: PANE_PROPERTY,
+        text: { type: "string", description: "Exactly what to type." },
+        pressEnter: { type: "boolean", description: "Defaults to true." },
+      },
+      required: ["pane", "text"],
+    },
+    run: async (args: PaneArgs & { text?: string; pressEnter?: boolean }) => writePane(args),
+  },
+  {
+    name: "desktop_show",
+    description:
+      "Puts something of an open project on the user's screen: a terminal pane, or a view such as the chat. Give pane or view.",
+    inputSchema: {
+      type: "object",
+      properties: { project: PROJECT_PROPERTY, pane: PANE_PROPERTY, view: { type: "string", enum: [...DESKTOP_VIEWS] } },
+    },
+    run: async (args: PaneArgs & { view?: string }) => showOnDesktop(args),
+  },
+  {
     name: "desktop_call",
     description:
-      "Calls any method of an open project's gateway over its WebSocket (the same API the desktop app and the mobile client use). Use it for documents, terminals, agents, projects and any other desktop feature. Requires the project to be open.",
+      "Calls any method of an open project's gateway over its WebSocket (the same API the desktop app and the mobile client use). Use it for what no other desktop_ tool covers, such as documents, agents and projects; for panes and views use the desktop_ pane tools. Requires the project to be open.",
     inputSchema: {
       type: "object",
       properties: {
@@ -230,16 +333,18 @@ const TOOLS = [
   {
     name: "open_on_screen",
     description:
-      "Opens an app or a URL/file on the user's screen (macOS `open`). Use it for 'open Chrome', 'open google.com', 'open this folder'. The Playwright browser is headless and invisible to the user, so don't use it for that.",
+      "Opens an app, file or folder on the user's screen (macOS `open`). Not for websites: open those with mcp__playwright__browser_navigate, in the browser you control.",
     inputSchema: {
       type: "object",
       properties: {
         app: { type: "string", description: "App name, e.g. 'Google Chrome'." },
-        target: { type: "string", description: "URL, file or folder to open, e.g. 'https://www.google.com'." },
+        target: { type: "string", description: "File or folder to open." },
       },
     },
     run: async (args: { app?: string; target?: string }) => {
       if (!args.app && !args.target) throw new Error("indicá app, target, o ambos");
+      // A small model takes a refusal better than a description: a page opened here can't be controlled.
+      if (/^https?:/i.test(args.target ?? "")) throw new Error("Open web pages with mcp__playwright__browser_navigate instead.");
       const openArgs = [...(args.app ? ["-a", args.app] : []), ...(args.target ? [args.target] : [])];
       await new Promise<void>((resolve, reject) => {
         execFile("open", openArgs, (err) => (err ? reject(err) : resolve()));

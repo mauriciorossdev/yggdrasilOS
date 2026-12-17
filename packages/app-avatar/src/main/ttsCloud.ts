@@ -1,3 +1,5 @@
+import { fetchPastRateLimit } from "./rateLimit.js";
+import { tr } from "./language.js";
 import type { TtsCloudSettings } from "./piperSettings.js";
 
 export type TtsCloudResult = {
@@ -12,14 +14,25 @@ type MinimaxT2aResponse = {
 
 function assertConfigured(settings: TtsCloudSettings): void {
   if (!settings.apiKey) {
-    throw new Error(`No API key set for the ${settings.provider} TTS provider — set one in Settings → TTS.`);
+    throw new Error(tr(`No API key set for the ${settings.provider} TTS provider — set one in Settings → TTS.`, `Falta la API key del proveedor ${settings.provider}: ponla en Ajustes → Texto a voz.`));
   }
   if (!settings.baseUrl) {
-    throw new Error("No base URL set for the custom TTS provider — set one in Settings → TTS.");
+    throw new Error(tr("No base URL set for the custom TTS provider — set one in Settings → TTS.", "Falta la URL base del proveedor: ponla en Ajustes → Texto a voz."));
   }
   if (!settings.voiceId && settings.provider !== "replicate") {
-    throw new Error("No voice ID set for the cloud TTS provider — set one in Settings → TTS.");
+    throw new Error(tr("No voice ID set for the cloud TTS provider — set one in Settings → TTS.", "Falta el ID de voz: ponlo en Ajustes → Texto a voz."));
   }
+}
+
+async function requestFailed(res: Response): Promise<Error> {
+  const detail = (await res.text()).slice(0, 300);
+  if (res.status !== 429) return new Error(`TTS cloud request failed (${res.status}): ${detail}`);
+  return new Error(
+    tr(
+      "The voice provider is limiting requests (429), so the computer's voice is used. With Replicate, this happens with less than $5 of credit.",
+      "El proveedor de voz está limitando las peticiones (429), así que uso la voz del equipo. En Replicate pasa con menos de $5 de crédito.",
+    ),
+  );
 }
 
 /**
@@ -27,7 +40,7 @@ function assertConfigured(settings: TtsCloudSettings): void {
  * audio comes back hex-encoded inside the JSON body, not as raw bytes.
  */
 async function synthesizeMinimax(text: string, settings: TtsCloudSettings): Promise<TtsCloudResult> {
-  const res = await fetch(`${settings.baseUrl.replace(/\/$/, "")}/t2a_v2`, {
+  const res = await fetchPastRateLimit(`${settings.baseUrl.replace(/\/$/, "")}/t2a_v2`, {
     method: "POST",
     headers: {
       "Content-Type": "application/json",
@@ -43,7 +56,7 @@ async function synthesizeMinimax(text: string, settings: TtsCloudSettings): Prom
   });
 
   if (!res.ok) {
-    throw new Error(`TTS cloud request failed (${res.status}): ${(await res.text()).slice(0, 300)}`);
+    throw await requestFailed(res);
   }
 
   const data = (await res.json()) as MinimaxT2aResponse;
@@ -62,7 +75,7 @@ async function synthesizeMinimax(text: string, settings: TtsCloudSettings): Prom
  * binary audio bytes out, not wrapped in JSON), used by "custom" servers.
  */
 async function synthesizeOpenAiCompatible(text: string, settings: TtsCloudSettings): Promise<TtsCloudResult> {
-  const res = await fetch(`${settings.baseUrl.replace(/\/$/, "")}/audio/speech`, {
+  const res = await fetchPastRateLimit(`${settings.baseUrl.replace(/\/$/, "")}/audio/speech`, {
     method: "POST",
     headers: {
       "Content-Type": "application/json",
@@ -77,7 +90,7 @@ async function synthesizeOpenAiCompatible(text: string, settings: TtsCloudSettin
   });
 
   if (!res.ok) {
-    throw new Error(`TTS cloud request failed (${res.status}): ${(await res.text()).slice(0, 300)}`);
+    throw await requestFailed(res);
   }
 
   const audio = Buffer.from(await res.arrayBuffer());
@@ -96,8 +109,8 @@ type ReplicatePrediction = {
  * Replicate predictions API. `Prefer: wait` holds the request open until the
  * model finishes (up to ~60s); the audio comes back as a URL to download.
  */
-async function synthesizeReplicate(text: string, settings: TtsCloudSettings): Promise<TtsCloudResult> {
-  const res = await fetch(`${settings.baseUrl.replace(/\/$/, "")}/models/${settings.model}/predictions`, {
+async function synthesizeReplicate(text: string, settings: TtsCloudSettings, languageBoost: string): Promise<TtsCloudResult> {
+  const res = await fetchPastRateLimit(`${settings.baseUrl.replace(/\/$/, "")}/models/${settings.model}/predictions`, {
     method: "POST",
     headers: {
       "Content-Type": "application/json",
@@ -116,7 +129,7 @@ async function synthesizeReplicate(text: string, settings: TtsCloudSettings): Pr
         voice_id: settings.voiceId || "Spanish_FrankLady",
         sample_rate: 32000,
         audio_format: "mp3",
-        language_boost: "Spanish",
+        language_boost: languageBoost,
         subtitle_enable: false,
         english_normalization: false,
       },
@@ -124,7 +137,7 @@ async function synthesizeReplicate(text: string, settings: TtsCloudSettings): Pr
   });
 
   if (!res.ok) {
-    throw new Error(`TTS cloud request failed (${res.status}): ${(await res.text()).slice(0, 300)}`);
+    throw await requestFailed(res);
   }
 
   const prediction = (await res.json()) as ReplicatePrediction;
@@ -140,9 +153,9 @@ async function synthesizeReplicate(text: string, settings: TtsCloudSettings): Pr
   return { audio: Buffer.from(await audioRes.arrayBuffer()), mimeType: "audio/mpeg" };
 }
 
-export async function synthesizeCloud(text: string, settings: TtsCloudSettings): Promise<TtsCloudResult> {
+export async function synthesizeCloud(text: string, settings: TtsCloudSettings, language: "en" | "es" = "es"): Promise<TtsCloudResult> {
   assertConfigured(settings);
-  if (settings.provider === "replicate") return synthesizeReplicate(text, settings);
+  if (settings.provider === "replicate") return synthesizeReplicate(text, settings, language === "es" ? "Spanish" : "English");
   return settings.provider === "minimax"
     ? synthesizeMinimax(text, settings)
     : synthesizeOpenAiCompatible(text, settings);

@@ -1,5 +1,6 @@
 import { useCallback, useRef, useState } from "react";
 import { blobToWav } from "./wavEncoder.js";
+import { openChosenMic } from "./openMic.js";
 
 export type RecorderStatus = "idle" | "recording" | "processing" | "error";
 
@@ -20,9 +21,7 @@ export function useRecorder() {
     setError(null);
     const promise = (async () => {
       try {
-        const stream = await navigator.mediaDevices.getUserMedia({
-          audio: deviceId ? { deviceId: { exact: deviceId } } : true,
-        });
+        const { stream } = await openChosenMic(deviceId ?? "");
         streamRef.current = stream;
         chunksRef.current = [];
         const recorder = new MediaRecorder(stream);

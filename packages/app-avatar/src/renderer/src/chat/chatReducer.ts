@@ -1,3 +1,4 @@
+import { t } from "../i18n/index.js";
 import type {
   AgentInfo,
   ChatDeltaPayload,
@@ -27,6 +28,7 @@ export type PendingApproval = {
   toolName: string;
   args: Record<string, unknown>;
   riskLevel?: "destructive" | "moderate" | "safe";
+  deletesFiles?: boolean;
 };
 
 export type ChatState = {
@@ -42,7 +44,8 @@ export type ChatState = {
 
   providers: ProviderInfo[];
 
-  pendingApproval: PendingApproval | null;
+  /** Oldest first; several can be waiting when a turn delegates. */
+  pendingApprovals: PendingApproval[];
   runningTools: string[];
 };
 
@@ -57,13 +60,14 @@ export function initialChatState(): ChatState {
     activeAgentId: null,
     defaultAgent: null,
     providers: [],
-    pendingApproval: null,
+    pendingApprovals: [],
     runningTools: [],
   };
 }
 
 export type ChatAction =
   | { type: "SET_SESSION_KEY"; sessionKey: string }
+  | { type: "SWITCH_AGENT"; agentId: string; sessionKey: string }
   | { type: "ADD_USER_MESSAGE"; text: string }
   | { type: "ADD_SYSTEM_MESSAGE"; text: string }
   | { type: "CHAT_DELTA"; payload: ChatDeltaPayload }
@@ -85,6 +89,17 @@ export function chatReducer(state: ChatState, action: ChatAction): ChatState {
   switch (action.type) {
     case "SET_SESSION_KEY":
       return { ...state, sessionKey: action.sessionKey };
+
+    // A conversation stays with the engine that holds its history, so another agent starts a new one.
+    case "SWITCH_AGENT":
+      return {
+        ...initialChatState(),
+        agents: state.agents,
+        providers: state.providers,
+        defaultAgent: state.defaultAgent,
+        activeAgentId: action.agentId,
+        sessionKey: action.sessionKey,
+      };
 
     case "ADD_USER_MESSAGE":
       return {
@@ -149,22 +164,26 @@ export function chatReducer(state: ChatState, action: ChatAction): ChatState {
     case "TOOL_APPROVAL_REQUESTED":
       return {
         ...state,
-        pendingApproval: {
-          requestId: action.payload.requestId,
-          toolName: action.payload.toolName,
-          args: action.payload.args,
-          riskLevel: action.payload.riskLevel,
-        },
+        pendingApprovals: [
+          ...state.pendingApprovals,
+          {
+            requestId: action.payload.requestId,
+            toolName: action.payload.toolName,
+            args: action.payload.args,
+            riskLevel: action.payload.riskLevel,
+            deletesFiles: action.payload.deletesFiles,
+          },
+        ],
       };
 
     case "TOOL_APPROVAL_RESOLVED": {
       // The gateway can also resolve this on its own after a timeout
       // (default-deny) — without a message here, a timed-out approval just
       // silently vanishes with no indication anything happened.
-      const label = action.payload.approved ? "Approved" : "Denied";
+      const label = action.payload.approved ? t("chat.approved") : t("chat.denied");
       return {
         ...state,
-        pendingApproval: null,
+        pendingApprovals: state.pendingApprovals.filter((a) => a.requestId !== action.payload.requestId),
         messages: [
           ...state.messages,
           {

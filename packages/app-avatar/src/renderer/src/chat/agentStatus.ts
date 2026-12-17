@@ -19,7 +19,8 @@ export type AgentStatus =
  * event) — that's the real granularity available.
  */
 export function deriveAgentStatus(state: ChatState, isSpeaking: boolean): AgentStatus {
-  if (state.pendingApproval) return { kind: "approval", toolName: state.pendingApproval.toolName };
+  const waiting = state.pendingApprovals[0];
+  if (waiting) return { kind: "approval", toolName: waiting.toolName };
   if (state.runningTools.length > 0) return { kind: "running", tools: state.runningTools };
   if (state.isStreaming) return { kind: "responding" };
   if (state.isTurnActive) return { kind: "thinking" };

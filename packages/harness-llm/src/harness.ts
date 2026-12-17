@@ -117,6 +117,7 @@ export function createLlmHarness(options?: { config?: YggdrasilConfig }): AgentH
           },
           approveTool: params.approveTool,
           approvalMode: params.approvalMode,
+          confirmDeletes: config?.harness?.confirmDeletes,
           workspaceRoot: params.workspaceRoot,
           signal: params.signal,
           takeSteering: () =>

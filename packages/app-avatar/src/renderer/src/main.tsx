@@ -3,7 +3,14 @@ import { createRoot } from "react-dom/client";
 import { GatewayProvider } from "@yggdrasil/client-web";
 import { App } from "./App.js";
 import { installFrameLogging } from "./logFrames.js";
+import "@fontsource-variable/inter";
+import "@fontsource-variable/source-serif-4";
+import "@fontsource-variable/jetbrains-mono";
+import "@yggdrasil/ui-kit/tokens.css";
+import "@yggdrasil/ui-kit/ui.css";
+import "@yggdrasil/ui-kit/components.css";
 import "./styles.css";
+import { applyLanguage } from "./i18n/index.js";
 
 const root = createRoot(document.getElementById("root")!);
 const gatewayUrl = window.yggdrasil.gatewayUrl;
@@ -16,6 +23,7 @@ window.addEventListener("unhandledrejection", (event) => {
   void window.yggdrasil.log.write("unhandledRejection", { message: reason });
 });
 installFrameLogging();
+void window.yggdrasil.voice.getSettings().then((voice) => applyLanguage(voice.language));
 
 if (!gatewayUrl) {
   root.render(

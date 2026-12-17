@@ -43,6 +43,27 @@ export type PaneRoutesContext = {
   ) => Promise<SubmitResult>;
 };
 
+/** Views a gateway client may switch the window to (renderer/src/ui/mainTabsStore.ts). */
+const SHOWABLE_VIEWS = new Set([
+  "chat",
+  "terminal",
+  "documents",
+  "browser",
+  "dashboard",
+  "agentFlow",
+  "worktrees",
+  "workflows",
+  "studio",
+  "repository",
+  "files",
+]);
+
+function bringToFront(win: BrowserWindow): void {
+  if (win.isMinimized()) win.restore();
+  win.show();
+  win.focus();
+}
+
 /** True when the request was one of these routes and has been answered. */
 export async function handlePaneRoutes(ctx: PaneRoutesContext, { req, res, url, parts }: RouteRequest): Promise<boolean> {
   const { projectId, projectPath, getWindow, attention, doListPanes, doCreatePane, doWritePane } = ctx;
@@ -84,8 +105,11 @@ export async function handlePaneRoutes(ctx: PaneRoutesContext, { req, res, url, 
       return true;
     }
     const listed = (await doListPanes()).panes.find((p) => p.id === id);
+    // Only a person's request raises the window; an agent's show_pane sends no body.
+    const body = await readJsonBody(req);
     const win = getWindow();
     if (win && !win.isDestroyed()) {
+      if (body.focusWindow === true) bringToFront(win);
       win.webContents.send("pane:show", {
         id,
         title: listed?.title ?? id,
@@ -93,6 +117,23 @@ export async function handlePaneRoutes(ctx: PaneRoutesContext, { req, res, url, 
         command: listed?.command,
       });
     }
+    sendJson(res, 200, { ok: true });
+    return true;
+  }
+
+  if (req.method === "POST" && parts.length === 1 && parts[0] === "view") {
+    const { view } = await readJsonBody(req);
+    if (typeof view !== "string" || !SHOWABLE_VIEWS.has(view)) {
+      sendJson(res, 400, { error: "unknown view" });
+      return true;
+    }
+    const win = getWindow();
+    if (!win || win.isDestroyed()) {
+      sendJson(res, 404, { error: "no window for this project" });
+      return true;
+    }
+    bringToFront(win);
+    win.webContents.send("view:show", view);
     sendJson(res, 200, { ok: true });
     return true;
   }

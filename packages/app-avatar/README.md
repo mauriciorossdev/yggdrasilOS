@@ -1,7 +1,7 @@
 # @yggdrasil/app-avatar
 
-Voice avatar client for the Yggdrasil gateway — **Windows only for now**. Push-to-talk mic → local
-whisper.cpp transcription → a fully configurable, tool-using LLM agent → streamed text reply → local
+Voice avatar client for the Yggdrasil gateway — only packaged for Windows for now. Hands-free or
+push-to-talk mic → local transcription → a fully configurable, tool-using LLM agent → streamed text reply → local
 Piper TTS read-aloud. Separate app from `@yggdrasil/app-desktop` — a single-window voice assistant, not
 a dev-workspace tool.
 
@@ -17,22 +17,27 @@ provider config (`yggdrasil.config.json`'s `providers.<id>.{baseUrl,apiKey,defau
 host/model/API key are configured exactly like they are in `app-desktop` (Settings → Providers / Agent)
 — including pointing a provider at a different machine on the LAN (e.g. Ollama on a GPU box).
 
-**Tools are fully autonomous by design**: `tool-system` (filesystem/shell/`open_path`) and `tool-mcp`
-are enabled, `harness.toolApproval` is `"never"` (no click-to-confirm on `run_command`/`write_file` —
-see `gateway.ts`'s `seedWorkspaceConfig`), and `harness.maxToolIterations` is raised to 25 so a
-run→read-output→adjust→retry loop has room to actually finish. The avatar agent's system prompt
-(`AVATAR_SYSTEM_PROMPT` in `gateway.ts`) tells it to use tools for real, iterate until it has a concrete
-result, and decide for itself whether a task warrants stating a plan first. The renderer still has a
-`tools.approve` UI (`ApprovalBar`) wired up and ready — flip `harness.toolApproval` back to
-`"destructive-only"` in the config if you want the safety net back.
+**Approvals.** `tool-system` (filesystem/shell/`open_path`) and `tool-mcp` are enabled. The gateway's
+`chat.send` uses the session's approval mode, which starts as `auto`: anything that isn't safe asks, in
+`ApprovalBar`. The seeded `harness.toolApproval: "never"` only applies to turns that have nobody to ask.
+`harness.confirmDeletes: true` makes deleting or overwriting a file ask in every mode, `yolo` included
+(built-in tool loop only). Recognizing it in a shell command is best effort: `mv`, `cp` or `Move-Item`
+onto an existing file, and anything a script does, don't show. `harness.maxToolIterations` is raised to 25 so a run→read-output→adjust→retry loop
+has room to finish. The avatar agent's system prompt (`AVATAR_SYSTEM_PROMPT`) tells it to use tools for
+real, iterate until it has a concrete result, and decide for itself whether a task warrants stating a
+plan first.
 
-**Internet access** is via an MCP server, not a bespoke tool — `mcpServers.playwright` in the seeded
-config (`gateway.ts`) runs `@playwright/mcp` (real headless Chrome, spawned via `npx` on first use, no
-system Playwright install needed). No API key: it's an actual browser doing actual navigation, not a
-search API. Deliberately not raw HTML scraping of a search engine — tried DuckDuckGo's HTML endpoint
-first, it bot-detects and serves an image CAPTCHA challenge instead of results. The system prompt tells
-the agent to navigate to a search results page and read it rather than expecting a dedicated "search"
-tool, since Playwright MCP only exposes browser primitives (navigate/click/snapshot/...).
+**Web access** is the Playwright MCP server (`npx @playwright/mcp`, needs Node and Chrome): one visible
+window the agent controls and the user can use too, with its own profile in `<userData>-browser`.
+Websites are opened there; `open_on_screen` is for apps and folders. When a task uses it, the app's window
+moves to the left of the screen and the browser opens beside it (Settings → Browser turns that off; some
+Linux desktops place windows themselves). **Arrange** in the header, or saying "ordena las ventanas" / "arrange the windows", puts both back,
+opening the browser if it was closed. `toolRisk` in the server's config
+lets navigating and reading pages run without asking, while clicking and typing ask. `shortcuts` adds
+`media_control` (pause, resume, mute, volume): fixed code in the page that runs without asking, while
+running any other code there still asks. The avatar also
+sets `pluginConfig.ollama.contextWindow` to 32768: with Ollama's own, smaller context, a long page pushes
+the instructions out.
 
 Since a model deciding "the tool call itself was the answer" and returning empty text happens often
 enough with smaller local models (despite the system prompt asking for a spoken acknowledgment) — and
@@ -44,6 +49,32 @@ both the displayed message and what TTS speaks.
 The renderer shows a persistent status bar (`AgentStatusBar`/`agentStatus.ts`) — Thinking / Responding /
 Running: `<tool>` / Speaking — derived from `turn.*`/`chat.delta`/`tool.execute` events plus local TTS
 playback state, always visible rather than buried in scrollback.
+
+### Look
+
+The same as the desktop app: its title bar (the window has no native frame), and the tokens, fonts, chat
+messages and approval bar of `@yggdrasil/ui-kit`, in the default warm-dark theme. The composer's styles
+are copied from app-desktop, which keeps them in its own stylesheet.
+
+### Hands-free and spoken approvals
+
+The **Hands-free** button keeps the microphone open. A request starts with the wake phrase (default
+"avatar", configurable); for a few seconds after a reply none is needed. While something waits for
+approval, what is heard is only an answer to it: the app reads the real command or path aloud,
+ignores the microphone while it talks, and approves only on "confirmo" / "sí, adelante" /
+"confirm". An unclear answer is asked once more; silence for 30 s denies. Settings → Hands-free sets
+how much needs approval (deleting or replacing a file asks at every level).
+
+The microphone is opened with echo cancellation over everything the computer plays, so videos and other
+apps aren't heard as the user. Measured on a MacBook Pro's speakers and microphone, a clip that was
+transcribed word for word came out as nothing. Not offered on Linux (use headphones there); it doesn't
+cover a TV or other people.
+
+Recognition is local: Silero VAD and NVIDIA Parakeet TDT 0.6b v3 (CC-BY-4.0) through `sherpa-onnx`,
+in a separate process (`src/main/speech/`), ~670 MB to download and ~2 GB of memory. Replies use the
+computer's own voices by default; Piper and the cloud services are alternatives in Settings → TTS.
+Tried on macOS Apple Silicon with synthesized audio; not yet with a real microphone, nor on Intel
+Macs, Windows or Linux.
 
 ### Speech-to-text (whisper.cpp)
 
@@ -84,6 +115,49 @@ Both whisper and piper settings live in the same `avatar-settings.json` in `user
 (`src/main/whisperSettings.ts`, `src/main/piperSettings.ts`, nested under top-level fields and a
 `"piper"` key respectively) — both read-modify-write that file rather than overwrite it, so saving one
 never wipes the other's settings out from under it.
+
+## Claude Code (your subscription)
+
+Settings → Agent picks the engine. With **Claude Code** the same avatar is run by the `claude`
+CLI installed and signed in on this computer, so it uses your Claude subscription, not an API key
+(`ANTHROPIC_API_KEY` is not passed to it). It gets the avatar's instructions, and its browser and
+desktop tools through the gateway (`harness.shareMcpTools`), under the same approvals. With
+`harness.confirmDeletes`, deleting or overwriting a file asks even in `yolo`. The first request asks
+to trust the app's folder. Switching engines starts a new conversation. The model is picked
+there too (`opus`, `sonnet`, `haiku`; `default` is the CLI's own). **Extra instructions** are added to the
+prompt the app builds for both engines.
+
+## First-run setup
+
+A new install opens on an eight-step setup: language, engine and model, your name, email (optional),
+microphone, the assistant's name (which is the wake phrase, with its training), approvals and a summary.
+The speech model starts downloading after the first step. Every step can be skipped, which leaves that
+setting as it was, and it can be run again from Settings → General. Language and name start from the
+desktop app's, if it is installed. Your name and email go into the assistant's prompt, so the model
+provider receives them.
+
+The wizard and Settings → Hands-free suggest a few names the recognizer gets right
+(`src/renderer/src/voice/names.ts`); any other can be typed.
+
+## Language
+
+English or Spanish, in Settings → General; by default the computer's. It covers the screen (including the
+shared ui-kit chat components), the system voice, the spoken approvals and the main process's messages.
+The reply language still follows what the user speaks; saving Settings also updates the fallback for an
+unclear one. Strings live in `src/renderer/src/i18n/`.
+
+## Training the wake phrase
+
+Settings → Hands-free → **Train the wake phrase**: say the name 8 times, then read a few ordinary
+sentences. The other ways the recognizer wrote the name are then accepted too, except those ordinary
+speech contains. Nothing is retrained and no audio is kept. The microphone picked there is the one
+push-to-talk and hands-free use.
+
+## Yggdrasil Desktop's panes and views
+
+By name, in an open desktop project: list panes, read one, type into one ("escribe en el pane de jefe"),
+and put a pane or a view such as the chat on screen (`desktop_show`). Showing needs a desktop that has the
+`desktop.show` gateway method; the other three work with older ones.
 
 ## Setting up whisper.cpp (required for voice input; text chat still works without it)
 
@@ -129,7 +203,6 @@ pnpm --filter @yggdrasil/app-avatar dist   # electron-builder, Windows nsis inst
 
 - 3D `.glb` avatar rendering (React Three Fiber + Ready Player Me) + lipsync/visemes driven by TTS
   output.
-- Continuous VAD (Silero) — still push-to-talk only.
 - Bundling the native `@yggdrasil/provider-anthropic` plugin: it exists in the monorepo, but this app
   doesn't depend on it, so Claude works here only via `provider-openai-compat` pointed at an
   OpenAI-compatible endpoint.

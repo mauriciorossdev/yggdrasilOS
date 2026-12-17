@@ -79,13 +79,13 @@ export function createOllamaProvider(options?: {
     async chatComplete(ctx, params: ChatCompleteParams): Promise<ChatCompleteResult> {
       const cfg = resolveOllamaConfig(options?.globalConfig, ctx);
       const baseUrl = cfg.baseUrl ?? DEFAULT_BASE_URL;
-      return clientChatComplete({ baseUrl, think: cfg.think, apiKey: apiKeyOf(cfg), retry: { maxRetries: cfg.maxRetries } }, params);
+      return clientChatComplete({ baseUrl, think: cfg.think, contextWindow: cfg.contextWindow, apiKey: apiKeyOf(cfg), retry: { maxRetries: cfg.maxRetries } }, params);
     },
 
     async chatCompleteStream(ctx, params, onEvent) {
       const cfg = resolveOllamaConfig(options?.globalConfig, ctx);
       const baseUrl = cfg.baseUrl ?? DEFAULT_BASE_URL;
-      return clientChatCompleteStream({ baseUrl, think: cfg.think, apiKey: apiKeyOf(cfg), retry: { maxRetries: cfg.maxRetries } }, params, onEvent);
+      return clientChatCompleteStream({ baseUrl, think: cfg.think, contextWindow: cfg.contextWindow, apiKey: apiKeyOf(cfg), retry: { maxRetries: cfg.maxRetries } }, params, onEvent);
     },
   };
 }

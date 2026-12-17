@@ -2,7 +2,7 @@ import type { YggdrasilConfig } from "@yggdrasil/config";
 import { getRegistry } from "@yggdrasil/kernel";
 import { definePlugin } from "@yggdrasil/sdk";
 import { bridgeMcpTools, connectMcpServer } from "./client.js";
-import { createMcpManager, parseMcpTestServer, resolveTestConfig, type McpServers } from "./manager.js";
+import { createMcpManager, parseWindowBounds, parseMcpTestServer, resolveTestConfig, type McpServers } from "./manager.js";
 
 export type { McpServerState, McpServerStatus, McpTestResult } from "./manager.js";
 
@@ -29,7 +29,7 @@ const plugin = definePlugin({
     const getManager = (logger: Parameters<typeof createMcpManager>[0]["logger"]) =>
       (manager ??= createMcpManager({
         connect: connectMcpServer,
-        bridge: (serverId, connection) => bridgeMcpTools(serverId, connection.client),
+        bridge: (serverId, connection, config) => bridgeMcpTools(serverId, connection.client, config.toolRisk, config.shortcuts),
         addTool: (tool) => api.registerTool(tool),
         removeTools: removeToolsFromRegistry,
         logger,
@@ -74,6 +74,11 @@ const plugin = definePlugin({
       const serverId = typeof params.serverId === "string" ? params.serverId : "";
       const config = resolveTestConfig(candidate, serverId ? serversOf(ctx.config)[serverId] : undefined);
       return getManager(ctx.logger).test(config);
+    });
+
+    api.registerGatewayMethod("mcp.placeWindow", async (params, ctx) => {
+      await getManager(ctx.logger).placeWindow(String(params.serverId ?? ""), parseWindowBounds(params.bounds));
+      return { ok: true };
     });
 
     api.registerGatewayMethod("mcp.disconnect", async (params, ctx) => {

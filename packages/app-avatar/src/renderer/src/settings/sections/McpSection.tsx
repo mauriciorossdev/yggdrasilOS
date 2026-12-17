@@ -1,3 +1,4 @@
+import { t } from "../../i18n/index.js";
 import { useState } from "react";
 import type { ConfigMcpServer, ConfigShape, McpServerStatus } from "../../types.js";
 
@@ -41,22 +42,22 @@ function parseMcpServersJson(raw: string): ParsedMcpServer[] {
   try {
     data = JSON.parse(raw);
   } catch {
-    throw new Error("Invalid JSON");
+    throw new Error(t("mcp.badJson"));
   }
   if (typeof data !== "object" || data === null || Array.isArray(data)) {
-    throw new Error("Expected a JSON object");
+    throw new Error(t("mcp.notObject"));
   }
 
   const wrapped = (data as Record<string, unknown>).mcpServers;
   const map = wrapped !== undefined ? wrapped : data;
   if (typeof map !== "object" || map === null || Array.isArray(map)) {
-    throw new Error('Expected an object of server entries (optionally wrapped in "mcpServers")');
+    throw new Error(t("mcp.notEntries"));
   }
 
   const results: ParsedMcpServer[] = [];
   for (const [id, value] of Object.entries(map as Record<string, unknown>)) {
     if (!value || typeof value !== "object") {
-      throw new Error(`"${id}": expected an object`);
+      throw new Error(t("mcp.entryNotObject", { id }));
     }
     const entry = value as Record<string, unknown>;
 
@@ -83,12 +84,12 @@ function parseMcpServersJson(raw: string): ParsedMcpServer[] {
           : undefined;
       results.push({ id, server: { transport: "http", url: entry.url }, secrets });
     } else {
-      throw new Error(`"${id}": must have either "command" (stdio) or "url" (http)`);
+      throw new Error(t("mcp.entryKind", { id }));
     }
   }
 
   if (results.length === 0) {
-    throw new Error("No server entries found");
+    throw new Error(t("mcp.noEntries"));
   }
   return results;
 }
@@ -162,10 +163,9 @@ export function McpSection({ config, setConfig, mcpStatus, mcpSecretEdits, setMc
 
   return (
     <section className="settings-section">
-      <h3>MCP Servers</h3>
+      <h3>{t("mcp.title")}</h3>
       <p className="muted">
-        Connect Model Context Protocol servers to give the agent more tools. Takes effect after the gateway
-        restarts.
+        {t("mcp.help")}
       </p>
       {entries.map(([id, server]) => {
         const status = mcpStatus.find((s) => s.id === id);
@@ -178,13 +178,13 @@ export function McpSection({ config, setConfig, mcpStatus, mcpSecretEdits, setMc
                 onChange={(e) => renameServer(id, e.target.value.trim())}
                 className="mcp-id-input"
               />
-              <button type="button" className="icon-btn" onClick={() => removeServer(id)} title="Remove server">
+              <button type="button" className="icon-btn" onClick={() => removeServer(id)} title={t("mcp.remove")}>
                 ✕
               </button>
             </div>
 
             <label>
-              Transport
+              {t("mcp.transport")}
               <select
                 value={server.transport}
                 onChange={(e) =>
@@ -196,15 +196,15 @@ export function McpSection({ config, setConfig, mcpStatus, mcpSecretEdits, setMc
                   )
                 }
               >
-                <option value="stdio">stdio (local command)</option>
-                <option value="http">http (remote URL)</option>
+                <option value="stdio">{t("mcp.stdio")}</option>
+                <option value="http">{t("mcp.http")}</option>
               </select>
             </label>
 
             {server.transport === "stdio" ? (
               <>
                 <label>
-                  Command
+                  {t("mcp.command")}
                   <input
                     type="text"
                     value={server.command ?? ""}
@@ -213,7 +213,7 @@ export function McpSection({ config, setConfig, mcpStatus, mcpSecretEdits, setMc
                   />
                 </label>
                 <label>
-                  Args (space-separated)
+                  {t("mcp.args")}
                   <input
                     type="text"
                     value={(server.args ?? []).join(" ")}
@@ -224,11 +224,11 @@ export function McpSection({ config, setConfig, mcpStatus, mcpSecretEdits, setMc
                   />
                 </label>
                 <label>
-                  Environment variables
+                  {t("mcp.env")}
                   <textarea
                     value={mcpSecretEdits[id] ?? ""}
                     onChange={(e) => setMcpSecretEdits({ ...mcpSecretEdits, [id]: e.target.value })}
-                    placeholder={"Leave blank to keep current values\nKEY=value"}
+                    placeholder={`${t("mcp.keepValues")}\nKEY=value`}
                     rows={3}
                   />
                 </label>
@@ -245,11 +245,11 @@ export function McpSection({ config, setConfig, mcpStatus, mcpSecretEdits, setMc
                   />
                 </label>
                 <label>
-                  Headers
+                  {t("mcp.headers")}
                   <textarea
                     value={mcpSecretEdits[id] ?? ""}
                     onChange={(e) => setMcpSecretEdits({ ...mcpSecretEdits, [id]: e.target.value })}
-                    placeholder={"Leave blank to keep current values\nAuthorization=Bearer …"}
+                    placeholder={`${t("mcp.keepValues")}\nAuthorization=Bearer …`}
                     rows={3}
                   />
                 </label>
@@ -259,20 +259,20 @@ export function McpSection({ config, setConfig, mcpStatus, mcpSecretEdits, setMc
             {status &&
               (status.connected ? (
                 <p className="mcp-status-ok">
-                  ✓ connected — {status.toolCount} tool{status.toolCount === 1 ? "" : "s"}
+                  {t("mcp.connected", { count: status.toolCount })}
                 </p>
               ) : (
-                <p className="provider-warning">⚠ {status.error ?? "not connected"}</p>
+                <p className="provider-warning">⚠ {status.error ?? t("mcp.notConnected")}</p>
               ))}
           </div>
         );
       })}
-      {entries.length === 0 && <p className="muted">No MCP servers configured</p>}
+      {entries.length === 0 && <p className="muted">{t("mcp.empty")}</p>}
 
       {showImport ? (
         <div className="mcp-import">
           <label>
-            Paste MCP server JSON
+            {t("mcp.paste")}
             <textarea
               value={importText}
               onChange={(e) => {
@@ -294,20 +294,20 @@ export function McpSection({ config, setConfig, mcpStatus, mcpSecretEdits, setMc
                 setImportError(null);
               }}
             >
-              Cancel
+              {t("common.cancel")}
             </button>
             <button type="button" onClick={applyImport} disabled={!importText.trim()}>
-              Import
+              {t("mcp.import")}
             </button>
           </div>
         </div>
       ) : (
         <div className="mcp-add-actions">
           <button type="button" className="new-chat" onClick={addServer}>
-            + Add MCP server
+            {t("mcp.add")}
           </button>
           <button type="button" className="new-chat" onClick={() => setShowImport(true)}>
-            + Import JSON
+            {t("mcp.importJson")}
           </button>
         </div>
       )}

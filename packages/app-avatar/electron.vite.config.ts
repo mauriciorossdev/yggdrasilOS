@@ -12,6 +12,8 @@ export default defineConfig({
           index: resolve(__dirname, "src/main/index.ts"),
           // Spawned standalone by the gateway's mcpServers config — see desktopControlMcpShim.ts.
           desktopControlMcpShim: resolve(__dirname, "src/main/desktopControlMcpShim.ts"),
+          // Forked with utilityProcess — see speech/host.ts.
+          speechWorker: resolve(__dirname, "src/main/speech/worker.ts"),
         },
       },
     },

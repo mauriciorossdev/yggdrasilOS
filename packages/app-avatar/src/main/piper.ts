@@ -1,3 +1,4 @@
+import { tr } from "./language.js";
 import { join, basename } from "node:path";
 import { spawn } from "node:child_process";
 import { access, mkdir, readdir, readFile, rename, unlink } from "node:fs/promises";
@@ -130,7 +131,7 @@ const DOWNLOAD_ATTEMPTS = 3;
  * on a 114MB file) before giving up — real intermittent transfer corruption,
  * not a broken URL, so a retry alone often succeeds.
  */
-async function downloadFile(url: string, dest: string, onProgress?: (fraction: number) => void): Promise<void> {
+export async function downloadFile(url: string, dest: string, onProgress?: (fraction: number) => void): Promise<void> {
   let lastError: unknown;
   for (let attempt = 1; attempt <= DOWNLOAD_ATTEMPTS; attempt++) {
     try {
@@ -188,10 +189,10 @@ export type SynthesizeOptions = {
  */
 export async function synthesize(opts: SynthesizeOptions): Promise<void> {
   if (!(await fileExists(opts.binaryPath))) {
-    throw new Error(`piper.exe not found at "${opts.binaryPath}". Set it in Settings → Voice.`);
+    throw new Error(tr(`piper.exe not found at "${opts.binaryPath}". Set it in Settings → TTS.`, `No está piper.exe en "${opts.binaryPath}". Configúralo en Ajustes → Texto a voz.`));
   }
   if (!(await fileExists(opts.voiceOnnxPath))) {
-    throw new Error(`Piper voice not found at "${opts.voiceOnnxPath}". Download it in Settings → Voice.`);
+    throw new Error(tr(`Piper voice not found at "${opts.voiceOnnxPath}". Download it in Settings → TTS.`, `No está la voz de Piper en "${opts.voiceOnnxPath}". Descárgala en Ajustes → Texto a voz.`));
   }
 
   // The archived native piper.exe build this app uses (see README) crashes

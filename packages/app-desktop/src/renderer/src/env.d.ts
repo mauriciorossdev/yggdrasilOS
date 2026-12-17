@@ -267,6 +267,7 @@ declare global {
           }) => void,
         ) => () => void;
         onPaneShow: (handler: (pane: { id: string; title: string; cwd: string; command?: string }) => void) => () => void;
+        onViewShow: (handler: (view: string) => void) => () => void;
         onMobileFocus: (handler: (id: string, active: boolean) => void) => () => void;
       };
       window: {

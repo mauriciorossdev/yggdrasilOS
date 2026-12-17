@@ -121,6 +121,17 @@ describe("Claude Code engine", () => {
     expect(events.find((e) => e.name === "tool.execute")?.payload).toMatchObject({ status: "ok" });
   });
 
+  it("asks before a delete in every mode when the project says so", async () => {
+    for (const approvalMode of ["yolo", "auto-safe", "auto"] as const) {
+      const { run, asked } = setup();
+      await run("remove", { approvalMode, confirmDeletes: true });
+      expect(asked.at(-1)).toMatchObject({ toolName: "Bash", deletesFiles: true });
+    }
+    const { run, asked } = setup();
+    await run("remove", { approvalMode: "yolo" });
+    expect(asked.some((r) => r.toolName === "Bash")).toBe(false);
+  });
+
   it("auto still asks before a command", async () => {
     const { run, asked } = setup();
     await run("tool", { approvalMode: "auto-safe" });
@@ -250,5 +261,6 @@ describe("how claude is started", () => {
     expect(claudeArgs({ mcpConfig: "m", mode: "yolo" }).join(" ")).not.toContain("bypassPermissions");
     expect(safeModel("--dangerously-skip-permissions")).toBeUndefined();
     expect(safeModel("haiku")).toBe("haiku");
+    expect(claudeArgs({ mcpConfig: "m", mode: "auto", systemPrompt: "Be brief." }).join(" ")).toContain("--append-system-prompt Be brief.");
   });
 });

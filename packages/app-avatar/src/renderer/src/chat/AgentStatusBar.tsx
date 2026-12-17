@@ -1,11 +1,12 @@
+import { t, type Key } from "../i18n/index.js";
 import type { AgentStatus } from "./agentStatus.js";
 
-const LABELS: Record<Exclude<AgentStatus, null>["kind"], string> = {
-  thinking: "Thinking…",
-  responding: "Responding…",
-  running: "Running",
-  approval: "Waiting for approval",
-  speaking: "Speaking…",
+const LABELS: Record<Exclude<AgentStatus, null>["kind"], Key> = {
+  thinking: "status.thinking",
+  responding: "status.responding",
+  running: "status.running",
+  approval: "status.approval",
+  speaking: "status.speaking",
 };
 
 export function AgentStatusBar({ status }: { status: AgentStatus }) {
@@ -16,7 +17,7 @@ export function AgentStatusBar({ status }: { status: AgentStatus }) {
   return (
     <div className={`agent-status agent-status-${status.kind}`}>
       <span className="spinner" />
-      <span>{LABELS[status.kind]}</span>
+      <span>{t(LABELS[status.kind])}</span>
       {detail && <span className="agent-status-detail">{detail}</span>}
     </div>
   );

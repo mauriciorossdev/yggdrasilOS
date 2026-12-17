@@ -22,6 +22,24 @@ export type ProviderConfig = {
   defaultModel?: string;
 };
 
+/** Risk the user gives a server's tools, by the name the server reports, over what the server declares. */
+type McpToolRisk = { toolRisk?: Record<string, "safe" | "moderate" | "destructive"> };
+
+/**
+ * A tool made of one server tool and fixed arguments: the model picks an action, never the
+ * arguments. Lets something like pausing a video run without asking while the tool behind it
+ * (running code in the page) still does.
+ */
+export type McpShortcut = {
+  tool: string;
+  description: string;
+  /** Unset counts as destructive. */
+  risk?: "safe" | "moderate" | "destructive";
+  actions: Record<string, Record<string, unknown>>;
+};
+
+type McpToolOptions = McpToolRisk & { shortcuts?: Record<string, McpShortcut> };
+
 export type McpServerConfig =
   | {
       transport: "stdio";
@@ -30,13 +48,13 @@ export type McpServerConfig =
       env?: Record<string, string>;
       /** Connect when the gateway boots (default true). When false the server only connects on demand via mcp.reconnect. */
       autoStart?: boolean;
-    }
+    } & McpToolOptions
   | {
       transport: "http";
       url: string;
       headers?: Record<string, string>;
       autoStart?: boolean;
-    };
+    } & McpToolOptions;
 
 export type SessionsConfig = {
   dir?: string;
@@ -78,6 +96,13 @@ export type YggdrasilConfig = {
     streaming?: boolean;
     compactBeforeTurn?: boolean;
     toolApproval?: ToolApprovalPolicy;
+    /** Ask before a tool call seen to delete or overwrite a file, in every approval mode. The built-in tool loop and the Claude Code engine apply it. Default false. */
+    confirmDeletes?: boolean;
+    /**
+     * Lend the project's MCP tools to engines with their own tools (Claude Code), under the
+     * project's approvals. Off by default: those engines load their own MCP servers.
+     */
+    shareMcpTools?: boolean;
     parallelToolCalls?: boolean;
   };
   auth?: import("./auth.js").AuthConfig;

@@ -1,3 +1,4 @@
+import { t } from "../i18n/index.js";
 import type { ChatMessage } from "./chatReducer.js";
 
 /**
@@ -38,5 +39,5 @@ export function fallbackReplyText(text: string, messages: ChatMessage[]): string
     if (m.role === "user") break;
     if (m.role === "tool" && m.toolName && !toolNames.includes(m.toolName)) toolNames.unshift(m.toolName);
   }
-  return toolNames.length > 0 ? `Listo — ${toolNames.join(", ")}.` : "Listo.";
+  return toolNames.length > 0 ? t("chat.doneTools", { tools: toolNames.join(", ") }) : t("chat.done");
 }

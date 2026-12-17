@@ -60,7 +60,8 @@ export type SttCloudSettings = {
   model: string;
 };
 
-export type SttSource = "local" | "cloud";
+/** "parakeet" runs inside the app; "local" is a whisper-server binary the user provides. */
+export type SttSource = "parakeet" | "local" | "cloud";
 
 export type SttSettings = {
   source: SttSource;
@@ -76,7 +77,7 @@ export const STT_CLOUD_PRESETS: Record<SttCloudProvider, { baseUrl: string; mode
 };
 
 export function defaultSttSettings(): SttSettings {
-  return { source: "cloud", cloud: { provider: "openai", ...STT_CLOUD_PRESETS.openai, apiKey: "" } };
+  return { source: "parakeet", cloud: { provider: "openai", ...STT_CLOUD_PRESETS.openai, apiKey: "" } };
 }
 
 /** Nested under a "stt" key — same avatar-settings.json file, same write queue, see saveWhisperSettings's comment. */

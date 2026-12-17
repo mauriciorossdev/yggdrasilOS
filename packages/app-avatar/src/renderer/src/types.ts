@@ -33,6 +33,7 @@ export type ToolApprovalRequestedPayload = {
   toolName: string;
   args: Record<string, unknown>;
   riskLevel?: "destructive" | "moderate" | "safe";
+  deletesFiles?: boolean;
 };
 
 export type ToolApprovalResolvedPayload = {
@@ -111,7 +112,7 @@ export type SttCloudSettings = {
   model: string;
 };
 
-export type SttSource = "local" | "cloud";
+export type SttSource = "parakeet" | "local" | "cloud";
 
 export type SttSettings = {
   source: SttSource;
@@ -140,11 +141,34 @@ export type TtsCloudSettings = {
   voiceId: string;
 };
 
-export type TtsSource = "local" | "cloud";
+export type TtsSource = "system" | "local" | "cloud";
 
 export type TtsSettings = {
   source: TtsSource;
+  systemVoice: string;
   cloud: TtsCloudSettings;
+};
+
+// Mirrors main/voiceSettings.ts.
+export type ApprovalLevel = "restrict" | "auto" | "auto-safe" | "yolo";
+
+export type BrowserSettings = { sideBySide: boolean };
+
+export type VoiceSettings = {
+  handsFree: boolean;
+  wakePhrase: string;
+  /** Other ways the recognizer writes the wake phrase, learned in training. */
+  wakeVariants: string[];
+  /** Interface language; empty follows the computer. */
+  language: "" | "en" | "es";
+  /** Who the user is, told to the assistant: for writing to themselves and filling in forms. */
+  userName: string;
+  userEmail: string;
+  /** The user's own instructions, added to the assistant's prompt. */
+  instructions: string;
+  /** Microphone to listen with; empty is the system's default. */
+  micId: string;
+  approvalLevel: ApprovalLevel;
 };
 
 export type TtsCloudResult = { audio: ArrayBuffer; mimeType: string };

@@ -1,3 +1,4 @@
+import { t } from "../../i18n/index.js";
 import { useEffect, useState } from "react";
 import type { SttCloudProvider, SttSettings, WhisperBackend, WhisperModelName, WhisperSettings } from "../../types.js";
 
@@ -19,7 +20,7 @@ const STT_CLOUD_PRESETS: Record<SttCloudProvider, { baseUrl: string; model: stri
 };
 
 const LANGUAGES: Array<{ code: string; label: string }> = [
-  { code: "auto", label: "Auto-detect" },
+  { code: "auto", label: "" },
   { code: "en", label: "English" },
   { code: "es", label: "Español" },
   { code: "fr", label: "Français" },
@@ -104,32 +105,43 @@ export function WhisperSection({ settings, setSettings, sttSettings, setSttSetti
 
   return (
     <section className="settings-section">
-      <h3>STT (speech-to-text)</h3>
+      <h3>{t("stt.title")}</h3>
 
       <label>
-        Source
+        {t("common.source")}
         <div className="input-with-button">
+          <button
+            type="button"
+            className={sttSettings.source === "parakeet" ? "active" : ""}
+            onClick={() => setSttSettings({ ...sttSettings, source: "parakeet" })}
+          >
+            {t("stt.parakeet")}
+          </button>
           <button
             type="button"
             className={sttSettings.source === "local" ? "active" : ""}
             onClick={() => setSttSettings({ ...sttSettings, source: "local" })}
           >
-            Local (Whisper)
+            {t("stt.whisper")}
           </button>
           <button
             type="button"
             className={sttSettings.source === "cloud" ? "active" : ""}
             onClick={() => setSttSettings({ ...sttSettings, source: "cloud" })}
           >
-            Cloud
+            {t("common.cloud")}
           </button>
         </div>
       </label>
 
+      {sttSettings.source === "parakeet" && (
+        <p className="muted">{t("stt.parakeetHelp")}</p>
+      )}
+
       {sttSettings.source === "cloud" && (
         <>
           <label>
-            Provider
+            {t("common.provider")}
             <select
               value={sttSettings.cloud.provider}
               onChange={(e) => switchCloudProvider(e.target.value as SttCloudProvider)}
@@ -138,11 +150,11 @@ export function WhisperSection({ settings, setSettings, sttSettings, setSttSetti
               <option value="replicate-whisper">Replicate (Whisper)</option>
               <option value="agy">Antigravity CLI (agy)</option>
               <option value="openai">OpenAI</option>
-              <option value="custom">Custom (OpenAI-compatible)</option>
+              <option value="custom">{t("common.custom")}</option>
             </select>
           </label>
           <label>
-            Base URL
+            {t("common.baseUrl")}
             <input
               type="text"
               value={sttSettings.cloud.baseUrl}
@@ -151,7 +163,7 @@ export function WhisperSection({ settings, setSettings, sttSettings, setSttSetti
             />
           </label>
           <label>
-            Model
+            {t("common.model")}
             <input
               type="text"
               value={sttSettings.cloud.model}
@@ -160,7 +172,7 @@ export function WhisperSection({ settings, setSettings, sttSettings, setSttSetti
             />
           </label>
           <label>
-            API key
+            {t("common.apiKey")}
             <input
               type="password"
               value={sttSettings.cloud.apiKey}
@@ -169,7 +181,7 @@ export function WhisperSection({ settings, setSettings, sttSettings, setSttSetti
             />
           </label>
           {!sttSettings.cloud.apiKey && (
-            <p className="provider-warning">⚠ No API key set — cloud transcription won't work until this is filled in.</p>
+            <p className="provider-warning">⚠ {t("stt.noKey")}</p>
           )}
         </>
       )}
@@ -177,7 +189,7 @@ export function WhisperSection({ settings, setSettings, sttSettings, setSttSetti
       {sttSettings.source === "local" && (
         <>
       <label>
-        Backend
+        {t("stt.backend")}
         <div className="input-with-button">
           <button
             type="button"
@@ -197,42 +209,38 @@ export function WhisperSection({ settings, setSettings, sttSettings, setSttSetti
       </label>
       {settings.backend === "gpu" && !bundledBackends.gpu && (
         <p className="provider-warning">
-          ⚠ No bundled CUDA build found. Point "whisper-server.exe path" below at your own CUDA whisper.cpp build
-          manually — needs an NVIDIA GPU and a compatible driver.
+          ⚠ {t("stt.noCuda")}
         </p>
       )}
       <p className="muted">
-        Same model, same settings, different binary — switch back and forth to compare speed. CPU always works; GPU
-        needs an NVIDIA card and a CUDA-enabled whisper-server build.
+        {t("stt.backendHelp")}
       </p>
 
       <label>
-        whisper-server.exe path
+        {t("stt.serverPath")}
         <div className="input-with-button">
           <input
             type="text"
             value={settings.binaryPath}
             onChange={(e) => setSettings({ ...settings, binaryPath: e.target.value })}
-            placeholder="Not found — browse for whisper-server.exe"
+            placeholder={t("stt.serverMissing")}
           />
           <button type="button" onClick={() => void pickBinary()}>
-            Browse…
+            {t("common.browse")}
           </button>
         </div>
       </label>
       <p className="muted">
-        Transcription runs against a persistent whisper-server process (loads the model into RAM once, not on every
-        push-to-talk) — this must point at <code>whisper-server.exe</code>, not <code>whisper-cli.exe</code>.
+        {t("stt.serverHelp")}
       </p>
       {!settings.binaryPath && (
         <p className="provider-warning">
-          ⚠ No whisper-server binary set. Build or download a Windows whisper.cpp release (whisper-server.exe) and
-          point this at it — voice input won't work until then. Text chat still works.
+          ⚠ {t("stt.noServer")}
         </p>
       )}
 
       <label>
-        Models folder
+        {t("stt.modelsDir")}
         <input
           type="text"
           value={settings.modelsDir}
@@ -241,11 +249,11 @@ export function WhisperSection({ settings, setSettings, sttSettings, setSttSetti
       </label>
 
       <label>
-        Language
+        {t("common.language")}
         <select value={settings.language} onChange={(e) => setSettings({ ...settings, language: e.target.value })}>
           {LANGUAGES.map((l) => (
             <option key={l.code} value={l.code}>
-              {l.label}
+              {l.label || t("stt.autoDetect")}
             </option>
           ))}
         </select>
@@ -253,8 +261,7 @@ export function WhisperSection({ settings, setSettings, sttSettings, setSttSetti
 
       <div className="whisper-models">
         <p className="muted">
-          Model size trades off speed for accuracy — tiny/base for fast replies, small/medium for better accuracy on
-          a desktop machine.
+          {t("stt.sizeHelp")}
         </p>
         {availableModels.map((name) => {
           const isDownloaded = downloaded.has(name);
@@ -272,14 +279,14 @@ export function WhisperSection({ settings, setSettings, sttSettings, setSttSetti
                 {name}
               </label>
               {progress !== undefined ? (
-                <span className="muted">Downloading… {Math.round(progress * 100)}%</span>
+                <span className="muted">{t("common.downloading", { percent: Math.round(progress * 100) })}</span>
               ) : isDownloaded ? (
                 <button type="button" onClick={() => void remove(name)}>
-                  Delete
+                  {t("common.delete")}
                 </button>
               ) : (
                 <button type="button" onClick={() => void download(name)}>
-                  Download
+                  {t("common.download")}
                 </button>
               )}
             </div>

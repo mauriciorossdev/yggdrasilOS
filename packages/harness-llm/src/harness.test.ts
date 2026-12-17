@@ -169,4 +169,37 @@ describe("harness-llm", () => {
     expect(seenToolNames).not.toContain("secret_tool");
     expect(secretRan).toBe(false);
   });
+
+  it("takes harness.confirmDeletes from the config, so a delete asks even in yolo", async () => {
+    let calls = 0;
+    registerProvider({
+      id: "mock-provider-delete",
+      label: "Mock",
+      listModels: () => [],
+      chatComplete: async () =>
+        calls++ === 0
+          ? {
+              text: "",
+              model: "m1",
+              finishReason: "tool_calls",
+              toolCalls: [{ id: "1", name: "run_command", arguments: JSON.stringify({ command: "rm notes.txt" }) }],
+            }
+          : { text: "done", model: "m1" },
+    });
+    const asked: unknown[] = [];
+
+    await createLlmHarness({ config: { harness: { confirmDeletes: true, streaming: false } } }).runAttempt({
+      sessionKey: "s1",
+      provider: "mock-provider-delete",
+      modelId: "m1",
+      message: "go",
+      approvalMode: "yolo",
+      approveTool: async (request) => {
+        asked.push(request);
+        return false;
+      },
+    });
+
+    expect(asked).toEqual([expect.objectContaining({ toolName: "run_command", deletesFiles: true })]);
+  });
 });

@@ -1,3 +1,4 @@
+import { tr } from "./language.js";
 import { spawn } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { mkdir, unlink, writeFile } from "node:fs/promises";
@@ -168,10 +169,10 @@ async function transcribeReplicateWhisper(wav: Buffer, settings: SttCloudSetting
 export async function transcribeCloud(wav: Buffer, settings: SttCloudSettings): Promise<string> {
   if (settings.provider === "agy") return transcribeAgy(wav, settings);
   if (!settings.apiKey) {
-    throw new Error(`No API key set for the ${settings.provider} STT provider — set one in Settings → STT.`);
+    throw new Error(tr(`No API key set for the ${settings.provider} STT provider — set one in Settings → STT.`, `Falta la API key del proveedor ${settings.provider}: ponla en Ajustes → Voz a texto.`));
   }
   if (!settings.baseUrl) {
-    throw new Error("No base URL set for the custom STT provider — set one in Settings → STT.");
+    throw new Error(tr("No base URL set for the custom STT provider — set one in Settings → STT.", "Falta la URL base del proveedor: ponla en Ajustes → Voz a texto."));
   }
   if (settings.provider === "replicate") return transcribeReplicateGemini(wav, settings);
   if (settings.provider === "replicate-whisper") return transcribeReplicateWhisper(wav, settings);

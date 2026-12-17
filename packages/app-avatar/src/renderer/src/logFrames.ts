@@ -6,7 +6,8 @@
  * reply doesn't already have.
  */
 const MAX_FRAME_CHARS = 4000;
-const SKIPPED_EVENTS = new Set(["chat.delta"]);
+// fs.contentChanged would loop: the log is inside the watched workspace, so logging the event fires it again.
+const SKIPPED_EVENTS = new Set(["chat.delta", "fs.contentChanged"]);
 
 function record(dir: "out" | "in", frame: string): void {
   try {

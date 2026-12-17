@@ -40,6 +40,8 @@ export type ToolApprovalRequest = {
   riskLevel?: ToolRiskLevel;
   /** The call would send a secret out: only a person may say yes, whatever is set to answer on its own. */
   carriesSecret?: boolean;
+  /** The call deletes or overwrites a file and the project asks to confirm that: same, only a person may say yes. */
+  deletesFiles?: boolean;
   /** The requesting connection's registered device id (see gateway's deviceIdByConnectionId), when known — lets the approval UI offer "trust this device" instead of just "approve this one call". Undefined for the desktop app's own loopback connection, or any connection that never registered a device. */
   deviceId?: string;
 };
@@ -89,6 +91,10 @@ export type HarnessAttemptParams = {
   steering?: TurnSteering;
   /** Loads the tools the host lends to this turn (delegating to other agents). Asking for permission is the engine's job. */
   hostTools?: () => Promise<HostTool[]>;
+  /** The agent's own instructions, for engines that don't build their context from `history`. */
+  systemPrompt?: string;
+  /** `harness.confirmDeletes`: deleting or overwriting a file asks in every approval mode. */
+  confirmDeletes?: boolean;
 };
 
 export type HarnessAttemptResult = {
