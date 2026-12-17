@@ -307,8 +307,10 @@ export function registerTerminalMethods(deps: TerminalMethodsDeps): void {
     const token = process.env.YGGDRASIL_PANE_CONTROL_TOKEN;
     if (!url || !token) return { ok: false };
     const id = String(params.id ?? "");
-    const text = String(params.text ?? "");
     if (!id) throw new Error("id required");
+    // A misnamed field would otherwise type nothing, press Enter and report success.
+    if (typeof params.text !== "string") throw new Error("text required");
+    const text = params.text;
     try {
       const res = await fetch(`${url}/panes/${encodeURIComponent(id)}/write`, {
         method: "POST",
@@ -320,6 +322,27 @@ export function registerTerminalMethods(deps: TerminalMethodsDeps): void {
       // { queued, position } when the pane's agent was busy and the message waits for its turn to end.
       const body = (await res.json().catch(() => ({}))) as { queued?: boolean; position?: number };
       return { ok: true, ...(body.queued ? { queued: true, position: body.position } : {}) };
+    } catch {
+      return { ok: false };
+    }
+  });
+
+  // Puts a pane, or one of the desktop's views, on screen (avatar voice requests).
+  register("desktop.show", async (params) => {
+    const url = process.env.YGGDRASIL_PANE_CONTROL_URL;
+    const token = process.env.YGGDRASIL_PANE_CONTROL_TOKEN;
+    if (!url || !token) return { ok: false };
+    const paneId = typeof params.paneId === "string" ? params.paneId : "";
+    const view = typeof params.view === "string" ? params.view : "";
+    if (!paneId && !view) throw new Error("paneId or view required");
+    const path = paneId ? `/panes/${encodeURIComponent(paneId)}/show` : "/view";
+    try {
+      const res = await fetch(`${url}${path}`, {
+        method: "POST",
+        headers: { "content-type": "application/json", authorization: `Bearer ${token}` },
+        body: JSON.stringify(paneId ? { focusWindow: true } : { view }),
+      });
+      return { ok: res.ok };
     } catch {
       return { ok: false };
     }

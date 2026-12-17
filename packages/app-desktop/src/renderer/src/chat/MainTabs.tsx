@@ -91,6 +91,9 @@ export function MainTabs({
   // looking at it too — see paneControlServer.ts's POST /browser/open.
   useEffect(() => window.yggdrasil.browserTab.onRequestShow(() => setActiveTab("browser")), []);
 
+  // Asked from outside (desktop.show): main only lets built-in view names through.
+  useEffect(() => window.yggdrasil.terminals.onViewShow((view) => setActiveTab(view as MainTab)), []);
+
   // A complemento tab can vanish out from under `active` (its folder deleted,
   // or ChatView pruning openPluginTabs after plugins:changed), and Home only
   // exists in the main window: fall back to Chat instead of a blank panel.

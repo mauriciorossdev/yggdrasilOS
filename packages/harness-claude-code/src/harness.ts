@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import spawn from "cross-spawn";
+import { deletesFiles } from "@yggdrasil/harness-llm";
 import type { AgentHarness, ChatMessage, HostTool, HarnessAttemptParams, HarnessAttemptResult, SteeredMessage } from "@yggdrasil/sdk";
 import { startBridge, type PermissionReply, type PermissionRequest } from "./bridge.js";
 import { claudeArgs, claudeEnv, safeModel, stopClaude } from "./claude.js";
@@ -38,6 +39,13 @@ const stopAll = () => {
   for (const child of live) stopClaude(child);
 };
 process.once("exit", stopAll);
+
+/** Claude's names for what `deletesFiles` knows as `run_command` and `write_file`. */
+function removes(tool: string, input: Record<string, unknown>, root: string): boolean {
+  if (tool === "Bash" || tool === "PowerShell") return deletesFiles("run_command", { command: input.command, cwd: root }, root);
+  if (tool === "Write") return deletesFiles("write_file", { path: input.file_path }, root);
+  return deletesFiles(tool.replace(HOST_PREFIX, ""), input, root);
+}
 
 const clip = (text: string, say: Messages) => (text.length > MAX_RESULT_CHARS ? `${text.slice(0, MAX_RESULT_CHARS)}\n… ${say.truncated}` : text);
 
@@ -164,10 +172,11 @@ export function createClaudeCodeHarness(options: ClaudeCodeOptions = {}): AgentH
     const decide = async (request: PermissionRequest): Promise<PermissionReply> => {
       const allow: PermissionReply = { behavior: "allow", updatedInput: request.input };
       // Auto lets reading through (also outside the project) and still asks for everything else.
-      if (mode === "yolo" || (mode === "auto-safe" && READ_TOOLS.has(request.tool_name))) return allow;
+      const deletes = params.confirmDeletes === true && removes(request.tool_name, request.input, root);
+      if (!deletes && (mode === "yolo" || (mode === "auto-safe" && READ_TOOLS.has(request.tool_name)))) return allow;
       // Yggdrasil's own tools say how risky they are, as they do for its own engine.
       const own = request.tool_name.startsWith(HOST_PREFIX) ? (await hostTools()).find((t) => HOST_PREFIX + t.name === request.tool_name) : undefined;
-      if (own?.riskLevel === "safe" && mode !== "restrict") return allow;
+      if (!deletes && own?.riskLevel === "safe" && mode !== "restrict") return allow;
       const next = queue.then(async (): Promise<PermissionReply> => {
         if (signal?.aborted || !approveTool) return { behavior: "deny", message: say.notApproved };
         const agent = turn.agents.owner(request.tool_use_id)?.name;
@@ -177,6 +186,7 @@ export function createClaudeCodeHarness(options: ClaudeCodeOptions = {}): AgentH
           toolName: agent ? `${request.tool_name} · ${agent}` : request.tool_name,
           args: request.input,
           riskLevel: own?.riskLevel ?? (SAFE_TOOLS.has(request.tool_name) ? "safe" : "moderate"),
+          ...(deletes ? { deletesFiles: true } : {}),
         });
         turn.agents.waiting(request.tool_use_id, false);
         return approved ? allow : { behavior: "deny", message: say.denied };
@@ -192,7 +202,7 @@ export function createClaudeCodeHarness(options: ClaudeCodeOptions = {}): AgentH
         if (!tool) return { content: [{ type: "text", text: `Unknown tool: ${name}` }], isError: true };
         const output = await tool.execute(args ?? {});
         const failed = (output as { delegated?: unknown } | null)?.delegated === false;
-        return { content: [{ type: "text", text: JSON.stringify(output) }], ...(failed ? { isError: true } : {}) };
+        return { content: [{ type: "text", text: typeof output === "string" ? output : JSON.stringify(output) }], ...(failed ? { isError: true } : {}) };
       },
     });
     const dir = await mkdtemp(join(tmpdir(), "ygg-claude-"));
@@ -213,7 +223,7 @@ export function createClaudeCodeHarness(options: ClaudeCodeOptions = {}): AgentH
       );
 
       const userSettings = params.metadata?.claudeUserSettings === true;
-      const args = claudeArgs({ mcpConfig, mode, model: params.modelId, resume: resume || undefined, userSettings });
+      const args = claudeArgs({ mcpConfig, mode, model: params.modelId, resume: resume || undefined, userSettings, systemPrompt: params.systemPrompt });
       const child = spawn(command, [...(options.prefixArgs ?? []), ...args], { cwd: root, env: { ...claudeEnv(), ...(params.hostTools ? { MCP_TOOL_TIMEOUT: String(HOST_TOOL_TIMEOUT_MS) } : {}) }, stdio: ["pipe", "pipe", "pipe"], windowsHide: true });
       live.add(child);
       const stop = () => {

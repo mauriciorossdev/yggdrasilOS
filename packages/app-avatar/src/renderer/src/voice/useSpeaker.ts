@@ -1,22 +1,35 @@
 import { useCallback, useRef, useState } from "react";
 import type { PiperSettings, TtsSettings } from "../types.js";
+import type { VoiceLanguage } from "./approval.js";
 
-export function useSpeaker() {
+type SpeakOptions = {
+  /** Say it even with "read replies aloud" off: a question has to be heard. */
+  force?: boolean;
+};
+
+function systemVoice(name: string, language: VoiceLanguage): SpeechSynthesisVoice | undefined {
+  const voices = window.speechSynthesis.getVoices();
+  return (
+    voices.find((v) => v.name === name && v.lang.startsWith(language)) ??
+    voices.find((v) => v.lang.startsWith(language) && v.default) ??
+    // macOS also lists novelty voices per language; these are the plain ones.
+    voices.find((v) => v.lang.startsWith(language) && /paulina|m[oó]nica|samantha|daniel/i.test(v.name)) ??
+    voices.find((v) => v.lang.startsWith(language))
+  );
+}
+
+export function useSpeaker(language: VoiceLanguage) {
   const [settings, setSettings] = useState<PiperSettings | null>(null);
   const [ttsSettings, setTtsSettings] = useState<TtsSettings | null>(null);
   const [isSpeaking, setIsSpeaking] = useState(false);
   const [isPaused, setIsPaused] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  /** Read by the microphone to stay deaf while the app talks, without waiting for a render. */
+  const speakingRef = useRef(false);
   const audioRef = useRef<HTMLAudioElement | null>(null);
-  const urlRef = useRef<string | null>(null);
-
-  const release = useCallback(() => {
-    if (urlRef.current) URL.revokeObjectURL(urlRef.current);
-    urlRef.current = null;
-    audioRef.current = null;
-    setIsSpeaking(false);
-    setIsPaused(false);
-  }, []);
+  /** Ends the utterance in progress and settles its promise. */
+  const endRef = useRef<(() => void) | null>(null);
+  const turnRef = useRef(0);
 
   const loadSettings = useCallback(async () => {
     const [piper, tts] = await Promise.all([window.yggdrasil.piper.getSettings(), window.yggdrasil.tts.getSettings()]);
@@ -24,54 +37,114 @@ export function useSpeaker() {
     setTtsSettings(tts);
   }, []);
 
-  const speak = useCallback(
-    async (text: string) => {
-      if (!settings?.enabled || !text.trim()) return;
-      const useCloud = ttsSettings?.source === "cloud";
-      // Neither TTS path is actually usable — no local Piper binary set, or
-      // "cloud" selected but never filled in — so just skip speaking instead
-      // of firing a doomed request that only surfaces as an error toast.
-      if (!useCloud && !settings.binaryPath) return;
-      if (useCloud && (!ttsSettings?.cloud.apiKey.trim() || !ttsSettings.cloud.voiceId.trim())) return;
-      // A new reply arriving mid-speech takes over — don't let two utterances overlap.
-      audioRef.current?.pause();
-      release();
-      setError(null);
-      try {
-        const { audio: audioBytes, mimeType } = useCloud
-          ? await window.yggdrasil.tts.synthesizeCloud(text, ttsSettings!.cloud)
-          : { audio: await window.yggdrasil.piper.synthesize(text, settings), mimeType: "audio/wav" };
-        const url = URL.createObjectURL(new Blob([audioBytes], { type: mimeType }));
-        urlRef.current = url;
-        const audio = new Audio(url);
-        audioRef.current = audio;
-        audio.onended = release;
-        audio.onerror = release;
+  const stop = useCallback(() => {
+    turnRef.current++;
+    endRef.current?.();
+  }, []);
+
+  /** Plays one utterance; `end` runs once, whether it finished, failed or was cut off. */
+  const playing = useCallback((start: (end: () => void) => () => void): Promise<void> => {
+    return new Promise<void>((resolve) => {
+      let cancel = () => {};
+      const end = () => {
+        if (endRef.current !== end) return;
+        endRef.current = null;
+        cancel();
+        audioRef.current = null;
+        speakingRef.current = false;
+        setIsSpeaking(false);
         setIsPaused(false);
-        setIsSpeaking(true);
-        await audio.play();
+        resolve();
+      };
+      endRef.current = end;
+      speakingRef.current = true;
+      setIsSpeaking(true);
+      setIsPaused(false);
+      cancel = start(end);
+    });
+  }, []);
+
+  const speakSystem = useCallback(
+    (text: string) =>
+      playing((end) => {
+        const utterance = new SpeechSynthesisUtterance(text);
+        const voice = systemVoice(ttsSettings?.systemVoice ?? "", language);
+        if (voice) utterance.voice = voice;
+        utterance.lang = voice?.lang ?? (language === "es" ? "es-ES" : "en-US");
+        utterance.onend = end;
+        utterance.onerror = end;
+        window.speechSynthesis.speak(utterance);
+        // Chromium sometimes never fires onend: don't leave the microphone deaf.
+        const guard = setTimeout(end, 5_000 + text.length * 120);
+        return () => {
+          clearTimeout(guard);
+          utterance.onend = null;
+          utterance.onerror = null;
+          window.speechSynthesis.cancel();
+        };
+      }),
+    [playing, ttsSettings?.systemVoice, language],
+  );
+
+  const speak = useCallback(
+    async (text: string, options: SpeakOptions = {}): Promise<void> => {
+      if (!text.trim() || (!options.force && settings && !settings.enabled)) return;
+      // A new utterance takes over — don't let two overlap.
+      stop();
+      const turn = turnRef.current;
+      setError(null);
+
+      const source = ttsSettings?.source ?? "system";
+      const usable =
+        source === "cloud"
+          ? !!ttsSettings?.cloud.apiKey.trim()
+          : source === "local" && !!settings?.binaryPath;
+      if (!usable) return speakSystem(text);
+
+      try {
+        const { audio: bytes, mimeType } =
+          source === "cloud"
+            ? await window.yggdrasil.tts.synthesizeCloud(text, ttsSettings!.cloud)
+            : { audio: await window.yggdrasil.piper.synthesize(text, settings!), mimeType: "audio/wav" };
+        if (turn !== turnRef.current) return;
+        const url = URL.createObjectURL(new Blob([bytes], { type: mimeType }));
+        let failed = false;
+        await playing((end) => {
+          const audio = new Audio(url);
+          audioRef.current = audio;
+          audio.onended = end;
+          const fail = () => {
+            failed = true;
+            end();
+          };
+          audio.onerror = fail;
+          void audio.play().catch(fail);
+          return () => {
+            audio.pause();
+            URL.revokeObjectURL(url);
+          };
+        });
+        if (failed) await speakSystem(text);
       } catch (err) {
-        release();
         setError(err instanceof Error ? err.message : String(err));
+        // The chosen voice failing must not leave the user without an answer.
+        if (turn === turnRef.current) await speakSystem(text);
       }
     },
-    [settings, ttsSettings, release],
+    [settings, ttsSettings, stop, playing, speakSystem],
   );
 
   const pause = useCallback(() => {
-    audioRef.current?.pause();
+    if (audioRef.current) audioRef.current.pause();
+    else window.speechSynthesis.pause();
     setIsPaused(true);
   }, []);
 
   const resume = useCallback(() => {
-    void audioRef.current?.play();
+    if (audioRef.current) void audioRef.current.play();
+    else window.speechSynthesis.resume();
     setIsPaused(false);
   }, []);
 
-  const stop = useCallback(() => {
-    audioRef.current?.pause();
-    release();
-  }, [release]);
-
-  return { settings, loadSettings, isSpeaking, isPaused, error, speak, pause, resume, stop };
+  return { loadSettings, isSpeaking, isPaused, speakingRef, error, speak, pause, resume, stop };
 }

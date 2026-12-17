@@ -31,6 +31,7 @@ export function claudeArgs(options: {
   resume?: string;
   /** Behave like the user's own terminal: their settings, CLAUDE.md, hooks and MCP servers. */
   userSettings?: boolean;
+  systemPrompt?: string;
 }): string[] {
   const model = safeModel(options.model);
   return [
@@ -53,6 +54,7 @@ export function claudeArgs(options: {
     // Claude runs read-only tools without asking; "restrict" means asking for those too.
     ...(options.mode === "restrict" ? ["--settings", JSON.stringify({ permissions: { ask: ["Read", "Glob", "Grep", "Bash", "WebFetch", "WebSearch"] } })] : []),
     ...(model ? ["--model", model] : []),
+    ...(options.systemPrompt ? ["--append-system-prompt", options.systemPrompt] : []),
     ...(options.resume ? ["--resume", options.resume] : []),
   ];
 }

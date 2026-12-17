@@ -264,6 +264,8 @@ export class ReplyDispatcher {
           signal: this.options.signal,
           steering: this.options.steering,
           hostTools: this.options.hostTools,
+          systemPrompt: agent.systemPrompt,
+          confirmDeletes: this.options.config.harness?.confirmDeletes,
         });
 
     if (this.sessionStore) {
@@ -410,7 +412,7 @@ function resolveAdmission(
  * the explicit way to run without approvals.
  */
 export function defaultApprover(config: RunChannelTurnParams["config"]): ToolApprovalHandler | undefined {
-  return config.harness?.toolApproval === "never" ? async (request) => !request.carriesSecret : undefined;
+  return config.harness?.toolApproval === "never" ? async (request) => !request.carriesSecret && !request.deletesFiles : undefined;
 }
 
 export async function runChannelTurn(params: RunChannelTurnParams): Promise<RunChannelTurnResult> {

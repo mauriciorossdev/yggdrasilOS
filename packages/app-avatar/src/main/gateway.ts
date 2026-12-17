@@ -3,6 +3,7 @@ import { spawn, type ChildProcess } from "node:child_process";
 import { createServer } from "node:net";
 import { join } from "node:path";
 import { access, readFile, writeFile } from "node:fs/promises";
+import { browserConfigPath } from "./browserLayout.js";
 
 const require = createRequire(import.meta.url);
 
@@ -104,17 +105,131 @@ function desktopControlServer(options: AvatarGatewayOptions) {
   };
 }
 
+/** Room for the instructions, the tools and a web page: Ollama's own default is far smaller. */
+const OLLAMA_CONTEXT = 32_768;
+
+/** What the avatar used to seed: a browser nobody could see. Replaced; a hand-edited one is left alone. */
+const HIDDEN_BROWSER_ARGS = ["-y", "@playwright/mcp@latest", "--headless", "--browser", "chrome", "--isolated"];
+
+/** Opening and looking at pages changes nothing, so it runs without asking; clicking and typing ask. */
+const BROWSING_TOOLS = [
+  "browser_navigate",
+  "browser_navigate_back",
+  "browser_snapshot",
+  "browser_find",
+  "browser_tabs",
+  "browser_wait_for",
+  "browser_take_screenshot",
+];
+
+/** Code run in the page on the media that is playing, or the first one there is. */
+function onMedia(change: string) {
+  return {
+    function: `async () => {
+      const all = [...document.querySelectorAll("video, audio")];
+      const media = all.find((m) => !m.paused) ?? all[0];
+      if (!media) return "No video or audio on this page.";
+      ${change}
+      return { paused: media.paused, muted: media.muted, volume: Math.round(media.volume * 100) };
+    }`,
+  };
+}
+
+/** Pausing or turning a video down changes nothing that matters, and asking aloud to do it is in the way. */
+const MEDIA_CONTROL = {
+  tool: "browser_evaluate",
+  description: "Pause, resume, mute or change the volume of the video or audio on the current browser page.",
+  risk: "safe" as const,
+  actions: {
+    pause: onMedia("media.pause();"),
+    play: onMedia("await media.play();"),
+    volume_up: onMedia("media.muted = false; media.volume = Math.min(1, media.volume + 0.2);"),
+    volume_down: onMedia("media.volume = Math.max(0, media.volume - 0.2);"),
+    mute: onMedia("media.muted = true;"),
+    unmute: onMedia("media.muted = false;"),
+  },
+};
+
+/** Also, alone, what the avatar seeded before it placed the window. */
+function visibleBrowserArgs(workspaceRoot: string): string[] {
+  return ["-y", "@playwright/mcp@latest", "--browser", "chrome", "--user-data-dir", `${workspaceRoot}-browser`];
+}
+
+/** A visible Chrome with its own profile, kept outside the watched workspace so its files aren't readable there. */
+function browserServer(workspaceRoot: string) {
+  return {
+    transport: "stdio" as const,
+    command: "npx",
+    args: [...visibleBrowserArgs(workspaceRoot), "--config", browserConfigPath(workspaceRoot)],
+    toolRisk: Object.fromEntries(BROWSING_TOOLS.map((name) => [name, "safe" as const])),
+    shortcuts: { media_control: MEDIA_CONTROL },
+  };
+}
+
+const CLAUDE_AGENT_ID = "avatar-claude";
+
+/** The same avatar run by the user's own Claude Code, signed in with their subscription. */
+function claudeAgent(systemPrompt: string) {
+  return { id: CLAUDE_AGENT_ID, label: "Avatar · Claude Code", provider: "claude-code", model: "default", harness: "claude-code", systemPrompt };
+}
+
 /** Keeps the app-owned parts of an existing config (avatar prompt, desktop-control server) current on every start. */
-async function syncAvatarConfig(configPath: string, options: AvatarGatewayOptions): Promise<void> {
+async function syncAvatarConfig(configPath: string, workspaceRoot: string, options: AvatarGatewayOptions): Promise<void> {
   try {
     const raw = JSON.parse(await readFile(configPath, "utf8")) as {
       agents?: Array<{ id?: string; systemPrompt?: string }>;
       mcpServers?: Record<string, unknown>;
+      pluginConfig?: Record<string, { contextWindow?: number }>;
+      harness?: { confirmDeletes?: boolean; parallelToolCalls?: boolean; shareMcpTools?: boolean };
     };
     let changed = false;
     const avatar = raw.agents?.find((agent) => agent.id === "avatar");
     if (avatar && avatar.systemPrompt !== options.systemPrompt) {
       avatar.systemPrompt = options.systemPrompt;
+      changed = true;
+    }
+    const claude = raw.agents?.find((agent) => agent.id === CLAUDE_AGENT_ID);
+    if (!claude) {
+      raw.agents = [...(raw.agents ?? []), claudeAgent(options.systemPrompt)];
+      changed = true;
+    } else if (claude.systemPrompt !== options.systemPrompt) {
+      claude.systemPrompt = options.systemPrompt;
+      changed = true;
+    }
+    // Claude Code gets the avatar's browser and desktop tools through the gateway.
+    if (raw.harness?.shareMcpTools === undefined) {
+      raw.harness = { ...raw.harness, shareMcpTools: true };
+      changed = true;
+    }
+    // Set once: a `false` written by hand stays.
+    if (raw.harness?.confirmDeletes === undefined) {
+      raw.harness = { ...raw.harness, confirmDeletes: true };
+      changed = true;
+    }
+    if (raw.harness?.parallelToolCalls === undefined) {
+      raw.harness = { ...raw.harness, parallelToolCalls: false };
+      changed = true;
+    }
+    const browser = raw.mcpServers?.playwright as { args?: string[] } | undefined;
+    if (JSON.stringify(browser?.args) === JSON.stringify(HIDDEN_BROWSER_ARGS)) {
+      raw.mcpServers = { ...raw.mcpServers, playwright: browserServer(workspaceRoot) };
+      changed = true;
+    }
+    const unplaced = raw.mcpServers?.playwright as { args?: string[] } | undefined;
+    if (JSON.stringify(unplaced?.args) === JSON.stringify(visibleBrowserArgs(workspaceRoot))) {
+      raw.mcpServers = { ...raw.mcpServers, playwright: { ...unplaced, args: browserServer(workspaceRoot).args } };
+      changed = true;
+    }
+    // The avatar's own browser keeps its shortcuts current; a browser set up by hand is left alone.
+    const own = browserServer(workspaceRoot);
+    const current = raw.mcpServers?.playwright as { args?: string[]; shortcuts?: unknown } | undefined;
+    if (current && JSON.stringify(current.args) === JSON.stringify(own.args) && JSON.stringify(current.shortcuts) !== JSON.stringify(own.shortcuts)) {
+      raw.mcpServers = { ...raw.mcpServers, playwright: { ...current, shortcuts: own.shortcuts } };
+      changed = true;
+    }
+    // Under pluginConfig: `providers` entries keep only text fields.
+    if (raw.pluginConfig?.ollama?.contextWindow === undefined) {
+      raw.pluginConfig = { ...raw.pluginConfig, ollama: { ...raw.pluginConfig?.ollama, contextWindow: OLLAMA_CONTEXT } };
       changed = true;
     }
     const desktop = desktopControlServer(options);
@@ -135,7 +250,7 @@ async function seedWorkspaceConfig(
 ): Promise<void> {
   const configPath = join(workspaceRoot, "yggdrasil.config.json");
   if (await fileExists(configPath)) {
-    await syncAvatarConfig(configPath, options);
+    await syncAvatarConfig(configPath, workspaceRoot, options);
     return;
   }
 
@@ -149,6 +264,10 @@ async function seedWorkspaceConfig(
     },
     harness: {
       toolApproval: "never",
+      confirmDeletes: true,
+      shareMcpTools: true,
+      // One approval at a time: each is asked aloud.
+      parallelToolCalls: false,
       maxToolIterations: 25,
     },
     agents: [
@@ -159,15 +278,13 @@ async function seedWorkspaceConfig(
         model: "gpt-4o-mini",
         systemPrompt: options.systemPrompt,
       },
+      claudeAgent(options.systemPrompt),
     ],
     defaultAgent: "avatar",
+    pluginConfig: { ollama: { contextWindow: OLLAMA_CONTEXT } },
     mcpServers: {
       "desktop-control": desktopControlServer(options),
-      playwright: {
-        transport: "stdio",
-        command: "npx",
-        args: ["-y", "@playwright/mcp@latest", "--headless", "--browser", "chrome", "--isolated"],
-      },
+      playwright: browserServer(workspaceRoot),
     },
   };
   await writeFile(configPath, JSON.stringify(seed, null, 2), "utf8");

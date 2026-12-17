@@ -39,6 +39,10 @@ async function run(prompt) {
     say("Login expired · Run /login");
     return finish({ is_error: true, result: "Login expired · Run /login" });
   }
+  if (prompt === "remove") {
+    const reply = await approve("Bash", { command: "rm notes.txt" }, "t9");
+    return finish();
+  }
   if (prompt === "tool") {
     say("Running it.");
     emit({ type: "assistant", message: { content: [{ type: "tool_use", id: "t1", name: "Bash", input: { command: "echo hi" } }] } });

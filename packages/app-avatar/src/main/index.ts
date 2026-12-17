@@ -1,9 +1,12 @@
+import { completeSetup, loadSetupState, markNewInstall } from "./setup.js";
+import { mainLanguage, setMainLanguage, tr } from "./language.js";
 import { join } from "node:path";
 import { mkdir, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { randomUUID } from "node:crypto";
 import { app, BrowserWindow, dialog, ipcMain, shell } from "electron";
 import { ensureGateway, type GatewayHandle } from "./gateway.js";
+import { prepareBrowserLayout, registerBrowserIpc } from "./browserWindow.js";
 import { buildAvatarSystemPrompt } from "./avatarPrompt.js";
 import { initSessionLog, logError, logEvent } from "./sessionLog.js";
 import {
@@ -43,6 +46,8 @@ import {
   type TtsSettings,
 } from "./piperSettings.js";
 import { synthesizeCloud } from "./ttsCloud.js";
+import { registerSpeechIpc, stopSpeech } from "./speech/host.js";
+import { loadVoiceSettings, saveVoiceSettings, type VoiceSettings } from "./voiceSettings.js";
 
 // Explicit, unambiguous userData folder name — Electron's default (derived
 // from package.json's scoped "@yggdrasil/app-avatar" name) is unpredictable.
@@ -67,6 +72,9 @@ function createWindow(gatewayUrl: string): BrowserWindow {
     width: 900,
     height: 720,
     show: false,
+    // Same as the desktop app: its own title bar, no native frame.
+    frame: false,
+    backgroundColor: "#1a1918",
     webPreferences: {
       preload: join(__dirname, "../preload/index.mjs"),
       sandbox: false,
@@ -103,6 +111,17 @@ async function resolveInitialPiperBinaryPath(current: string): Promise<string> {
 }
 
 function registerIpc(): void {
+  ipcMain.handle("window:minimize", (event) => BrowserWindow.fromWebContents(event.sender)?.minimize());
+  ipcMain.handle("window:toggleMaximize", (event) => {
+    const window = BrowserWindow.fromWebContents(event.sender);
+    if (!window) return;
+    // As in the desktop app: macOS goes full screen rather than only zooming the frame.
+    if (process.platform === "darwin") window.setFullScreen(!window.isFullScreen());
+    else if (window.isMaximized()) window.unmaximize();
+    else window.maximize();
+  });
+  ipcMain.handle("window:close", (event) => BrowserWindow.fromWebContents(event.sender)?.close());
+
   ipcMain.handle("whisper:getSettings", async (): Promise<WhisperSettings> => {
     const settings = await loadWhisperSettings(app.getPath("userData"));
     settings.binaryPath = await resolveInitialBinaryPath(settings.binaryPath, settings.backend);
@@ -122,7 +141,7 @@ function registerIpc(): void {
 
   ipcMain.handle("whisper:pickBinary", async () => {
     const result = await dialog.showOpenDialog({
-      title: "Select whisper-server.exe",
+      title: tr("Select whisper-server.exe", "Elegir whisper-server.exe"),
       properties: ["openFile"],
       filters: [{ name: "Executable", extensions: ["exe"] }],
     });
@@ -152,11 +171,11 @@ function registerIpc(): void {
     "whisper:transcribe",
     async (_event, audioBytes: ArrayBuffer, settings: WhisperSettings): Promise<string> => {
       if (!(await fileExists(settings.binaryPath))) {
-        throw new Error(`whisper-server binary not found at "${settings.binaryPath}". Set it in Settings → STT.`);
+        throw new Error(tr(`whisper-server binary not found at "${settings.binaryPath}". Set it in Settings → STT.`, `No está el binario de whisper-server en "${settings.binaryPath}". Configúralo en Ajustes → Voz a texto.`));
       }
       const modelPath = join(settings.modelsDir, `ggml-${settings.model}.bin`);
       if (!(await fileExists(modelPath))) {
-        throw new Error(`Whisper model not found at "${modelPath}". Download it in Settings → STT.`);
+        throw new Error(tr(`Whisper model not found at "${modelPath}". Download it in Settings → STT.`, `No está el modelo de Whisper en "${modelPath}". Descárgalo en Ajustes → Voz a texto.`));
       }
 
       const tempDir = join(tmpdir(), "yggdrasil-avatar");
@@ -206,7 +225,7 @@ function registerIpc(): void {
 
   ipcMain.handle("piper:pickBinary", async () => {
     const result = await dialog.showOpenDialog({
-      title: "Select piper.exe",
+      title: tr("Select piper.exe", "Elegir piper.exe"),
       properties: ["openFile"],
       filters: [{ name: "Executable", extensions: ["exe"] }],
     });
@@ -262,7 +281,7 @@ function registerIpc(): void {
       const started = Date.now();
       const info = { provider: settings.provider, model: settings.model, chars: text.length };
       try {
-        const { audio, mimeType } = await synthesizeCloud(text, settings);
+        const { audio, mimeType } = await synthesizeCloud(text, settings, mainLanguage());
         logEvent("tts.done", { ...info, ms: Date.now() - started, bytes: audio.byteLength });
         return {
           audio: audio.buffer.slice(audio.byteOffset, audio.byteOffset + audio.byteLength) as ArrayBuffer,
@@ -275,20 +294,45 @@ function registerIpc(): void {
     },
   );
 
+  // The whole prompt, so that saving Settings or the wizard reaches the running agents.
+  ipcMain.handle("agent:systemPrompt", () => systemPrompt(app.getPath("userData")));
+  ipcMain.handle("setup:getState", () => loadSetupState(app.getPath("userData"), app.getPath("appData")));
+  ipcMain.handle("setup:complete", () => completeSetup(app.getPath("userData")));
+  ipcMain.handle("voice:getSettings", () => loadVoiceSettings(app.getPath("userData")));
+
+  ipcMain.handle("voice:saveSettings", (_event, settings: VoiceSettings) => {
+    setMainLanguage(settings.language, app.getLocale());
+    return saveVoiceSettings(app.getPath("userData"), settings);
+  });
+
   ipcMain.handle("log:write", (_event, kind: string, data: Record<string, unknown>) => {
     logEvent(`renderer.${kind}`, data ?? {});
   });
+}
+
+/** The assistant's prompt, from what is saved. */
+async function systemPrompt(userDataDir: string): Promise<string> {
+  const stt = await loadWhisperSettings(userDataDir);
+  const voice = await loadVoiceSettings(userDataDir);
+  return buildAvatarSystemPrompt(stt.language, mainLanguage(), { ...voice, assistantName: voice.wakePhrase });
 }
 
 app.whenReady().then(async () => {
   const workspaceRoot = app.getPath("userData");
   initSessionLog(workspaceRoot, app.getVersion());
   registerIpc();
+  registerSpeechIpc(workspaceRoot);
+  registerBrowserIpc(workspaceRoot);
 
   await mkdir(workspaceRoot, { recursive: true });
+  // Before anything writes there.
+  await markNewInstall(workspaceRoot);
+  await prepareBrowserLayout(workspaceRoot);
   const stt = await loadWhisperSettings(workspaceRoot);
+  const voice = await loadVoiceSettings(workspaceRoot);
+  setMainLanguage(voice.language, app.getLocale());
   gateway = await ensureGateway(workspaceRoot, pluginSearchDir(), {
-    systemPrompt: buildAvatarSystemPrompt(stt.language),
+    systemPrompt: await systemPrompt(workspaceRoot),
     desktopShimPath: join(__dirname, "desktopControlMcpShim.js"),
     docsDir: join(workspaceRoot, "documents"),
   });
@@ -308,4 +352,5 @@ app.on("before-quit", () => {
   logEvent("session.end");
   gateway?.shutdown();
   stopWhisperServer();
+  stopSpeech();
 });

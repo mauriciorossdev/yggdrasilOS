@@ -408,6 +408,12 @@ const api = {
       ipcRenderer.on("pane:show", listener);
       return () => ipcRenderer.removeListener("pane:show", listener);
     },
+    /** A gateway client (the avatar) asked this window to switch view — see paneRoutes.ts's POST /view. */
+    onViewShow: (handler: (view: string) => void): (() => void) => {
+      const listener = (_event: IpcRendererEvent, view: string) => handler(view);
+      ipcRenderer.on("view:show", listener);
+      return () => ipcRenderer.removeListener("view:show", listener);
+    },
     /** A mobile client just expanded (active: true) or gave up (active: false) this pane's real pty width — see main/paneControlServer.ts's POST /panes/:id/expand|restore. */
     onMobileFocus: (handler: (id: string, active: boolean) => void): (() => void) => {
       const listener = (_event: IpcRendererEvent, payload: { id: string; active: boolean }) =>

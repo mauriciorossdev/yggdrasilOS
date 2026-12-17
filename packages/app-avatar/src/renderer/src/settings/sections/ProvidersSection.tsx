@@ -1,3 +1,4 @@
+import { t } from "../../i18n/index.js";
 import type { ConfigShape, ProviderInfo } from "../../types.js";
 
 type Props = {
@@ -6,6 +7,8 @@ type Props = {
   providers: ProviderInfo[];
   apiKeyEdits: Record<string, string>;
   setApiKeyEdits: (edits: Record<string, string>) => void;
+  /** Without the introduction, for the setup wizard. */
+  basic?: boolean;
 };
 
 // Real default base URL per provider (see packages/provider-*/src/provider.ts's
@@ -17,7 +20,7 @@ const DEFAULT_BASE_URLS: Record<string, string> = {
 };
 const PROVIDERS_WITH_API_KEY = new Set(["openai-compat"]);
 
-export function ProvidersSection({ config, setConfig, providers, apiKeyEdits, setApiKeyEdits }: Props) {
+export function ProvidersSection({ config, setConfig, providers, apiKeyEdits, setApiKeyEdits, basic }: Props) {
   const updateBaseUrl = (id: string, baseUrl: string) => {
     setConfig({
       ...config,
@@ -27,15 +30,12 @@ export function ProvidersSection({ config, setConfig, providers, apiKeyEdits, se
 
   return (
     <section className="settings-section">
-      <h3>Providers</h3>
-      <p className="muted">
-        Point a provider at any host — local Ollama, Ollama Cloud, OpenAI, or any OpenAI-chat-completions-compatible
-        endpoint (e.g. a Claude-compatible proxy) — as <code>http://&lt;host&gt;:&lt;port&gt;</code> or a full URL.
-      </p>
+      <h3>{t("settings.providers")}</h3>
+      {!basic && <p className="muted">{t("providers.help")}</p>}
       {providers.map((p) => (
         <div key={p.id} className="settings-provider">
           <label>
-            {p.label} base URL
+            {t("providers.baseUrl", { name: p.label })}
             <input
               type="text"
               value={config.providers?.[p.id]?.baseUrl ?? ""}
@@ -45,17 +45,17 @@ export function ProvidersSection({ config, setConfig, providers, apiKeyEdits, se
           </label>
           {p.error && (
             <p className="provider-warning">
-              ⚠ Unreachable — {p.error}. Model list unavailable; double-check the URL and that the host is reachable.
+              ⚠ {t("providers.unreachable", { error: p.error })}
             </p>
           )}
           {PROVIDERS_WITH_API_KEY.has(p.id) && (
             <label>
-              {p.label} API key
+              {t("providers.apiKey", { name: p.label })}
               <input
                 type="password"
                 value={apiKeyEdits[p.id] ?? ""}
                 onChange={(e) => setApiKeyEdits({ ...apiKeyEdits, [p.id]: e.target.value })}
-                placeholder="Leave blank to keep the current key"
+                placeholder={t("providers.keepKey")}
                 autoComplete="off"
               />
             </label>

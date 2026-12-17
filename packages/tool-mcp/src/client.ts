@@ -2,7 +2,7 @@ import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js";
 import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
 import type { Transport } from "@modelcontextprotocol/sdk/shared/transport.js";
-import type { McpServerConfig } from "@yggdrasil/config";
+import type { McpServerConfig, McpShortcut } from "@yggdrasil/config";
 import { defineTool, type AgentToolDefinition, type ToolRiskLevel } from "@yggdrasil/tools-sdk";
 
 export type McpConnection = {
@@ -96,25 +96,52 @@ export function mcpRisk(annotations?: { readOnlyHint?: boolean; destructiveHint?
 export async function bridgeMcpTools(
   serverId: string,
   client: Client,
+  toolRisk?: Record<string, ToolRiskLevel>,
+  shortcuts?: Record<string, McpShortcut>,
 ): Promise<AgentToolDefinition[]> {
   const { tools } = await client.listTools();
-  return tools.map((tool) =>
+  const call = async (name: string, args: Record<string, unknown>) => {
+    const result = await client.callTool({ name, arguments: args });
+    const text = extractText(result.content);
+    if (result.isError) {
+      throw new Error(text || `MCP tool "${name}" failed`);
+    }
+    return text || result.content;
+  };
+  // Only over a tool the server has, and never in place of one.
+  const offered = new Set(tools.map((tool) => tool.name));
+  const extra = Object.entries(shortcuts ?? {})
+    .filter(([name, shortcut]) => !offered.has(name) && offered.has(shortcut.tool))
+    .map(([name, shortcut]) =>
+      defineTool({
+        name: mcpToolName(serverId, name),
+        riskLevel: shortcut.risk ?? "destructive",
+        description: shortcut.description,
+        parameters: {
+          type: "object",
+          properties: { action: { type: "string", enum: Object.keys(shortcut.actions) } },
+          required: ["action"],
+        },
+        async execute(_ctx, args) {
+          const action = String((args as { action?: unknown }).action);
+          if (!Object.hasOwn(shortcut.actions, action)) throw new Error(`Unknown action "${action}"`);
+          return call(shortcut.tool, shortcut.actions[action]!);
+        },
+      }),
+    );
+  const bridged = tools.map((tool) =>
     defineTool({
       name: mcpToolName(serverId, tool.name),
-      riskLevel: mcpRisk(tool.annotations),
+      riskLevel: toolRisk?.[tool.name] ?? mcpRisk(tool.annotations),
       description: tool.description ?? `MCP tool "${tool.name}" from server "${serverId}"`,
       parameters: {
         type: "object",
         ...(tool.inputSchema as Record<string, unknown>),
       } as AgentToolDefinition["parameters"],
       async execute(_ctx, args) {
-        const result = await client.callTool({ name: tool.name, arguments: args });
-        const text = extractText(result.content);
-        if (result.isError) {
-          throw new Error(text || `MCP tool "${tool.name}" failed`);
-        }
-        return text || result.content;
+        return call(tool.name, args as Record<string, unknown>);
       },
     }),
   );
+  return [...bridged, ...extra];
 }

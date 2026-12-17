@@ -17,7 +17,7 @@ export type McpServerStatus = {
 
 export type McpManagerDeps = {
   connect(serverId: string, config: McpServerConfig): Promise<McpConnection>;
-  bridge(serverId: string, connection: McpConnection): Promise<AgentToolDefinition[]>;
+  bridge(serverId: string, connection: McpConnection, config: McpServerConfig): Promise<AgentToolDefinition[]>;
   addTool(tool: AgentToolDefinition): void;
   removeTools(names: string[]): void;
   logger: { info(msg: string, meta?: unknown): void; error(msg: string, meta?: unknown): void };
@@ -46,7 +46,30 @@ export type McpTestResult = {
   error?: string;
 };
 
+export type WindowBounds = { x: number; y: number; width: number; height: number };
+
 const TEST_ID = "connection-test";
+
+/** Whole numbers only: they end up inside code the browser server runs. */
+export function parseWindowBounds(raw: unknown): WindowBounds {
+  const { x, y, width, height } = (raw ?? {}) as Record<string, unknown>;
+  if (![x, y, width, height].every(Number.isSafeInteger) || (width as number) <= 0 || (height as number) <= 0) {
+    throw new Error("mcp.placeWindow: bounds must be whole numbers { x, y, width, height }");
+  }
+  return { x: x as number, y: y as number, width: width as number, height: height as number };
+}
+
+/** For Playwright's run-code tool: move the window the page is in, over the DevTools protocol. */
+function placeWindowCode({ x, y, width, height }: WindowBounds): string {
+  return `async (page) => {
+    const cdp = await page.context().newCDPSession(page);
+    const { windowId } = await cdp.send("Browser.getWindowForTarget");
+    // A maximized or full-screen window ignores a new position until it is normal again.
+    await cdp.send("Browser.setWindowBounds", { windowId, bounds: { windowState: "normal" } });
+    await cdp.send("Browser.setWindowBounds", { windowId, bounds: { left: ${x}, top: ${y}, width: ${width}, height: ${height} } });
+    await cdp.detach();
+  }`;
+}
 
 function stringRecord(value: unknown): Record<string, string> | undefined {
   if (!value || typeof value !== "object" || Array.isArray(value)) return undefined;
@@ -148,7 +171,7 @@ export function createMcpManager(deps: McpManagerDeps) {
         await connection.close().catch(() => {});
         return toStatus(id, entry);
       }
-      const tools = await deps.bridge(id, connection);
+      const tools = await deps.bridge(id, connection, config);
       if (entry.generation !== generation) {
         await connection.close().catch(() => {});
         return toStatus(id, entry);
@@ -243,6 +266,14 @@ export function createMcpManager(deps: McpManagerDeps) {
       return connectServer(id, config);
     },
 
+    /** Move a Playwright server's browser window. Opens the browser if it wasn't open. */
+    async placeWindow(id: string, bounds: WindowBounds): Promise<void> {
+      const connection = entries.get(id)?.connection;
+      if (!connection) throw new Error(`mcp.placeWindow: server "${id}" is not connected`);
+      const result = await connection.client.callTool({ name: "browser_run_code_unsafe", arguments: { code: placeWindowCode(bounds) } });
+      if (result.isError) throw new Error(`mcp.placeWindow: ${JSON.stringify(result.content)}`);
+    },
+
     async disconnect(id: string): Promise<void> {
       await disconnectServer(id);
     },
@@ -256,7 +287,7 @@ export function createMcpManager(deps: McpManagerDeps) {
       let connection: McpConnection | undefined;
       try {
         connection = await deps.connect(TEST_ID, config);
-        const defs = await deps.bridge(TEST_ID, connection);
+        const defs = await deps.bridge(TEST_ID, connection, config);
         const prefix = `mcp__${TEST_ID}__`;
         const tools = defs.map((d) => (d.name.startsWith(prefix) ? d.name.slice(prefix.length) : d.name));
         return { ok: true, toolCount: tools.length, tools, durationMs: Date.now() - started };

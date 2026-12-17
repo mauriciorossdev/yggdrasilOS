@@ -110,7 +110,7 @@ function isRemoteCaller(connectionId: string | undefined): boolean {
 
 // Plugin methods that run something the caller chose, so only this computer may call them.
 // mcp.test starts the command in the server config it is given.
-const LOCAL_ONLY_METHODS = new Set(["mcp.test"]);
+const LOCAL_ONLY_METHODS = new Set(["mcp.test", "mcp.placeWindow"]);
 
 // --- device-tools protocol (phone-side tools invoked by the LLM) ---
 // See notes/yggdrasil-mobile/phone-gateway-connectivity-design.md section 3.
@@ -533,6 +533,7 @@ export function createGatewayApprovalHandler(events: GatewayContext["events"]): 
       args: request.args,
       riskLevel: request.riskLevel,
       carriesSecret: request.carriesSecret,
+      deletesFiles: request.deletesFiles,
       deviceId: request.deviceId,
     });
 
@@ -976,9 +977,11 @@ function registerBuiltinMethods(): void {
           signal: controller.signal,
         };
         const tools = await resolveTools(toolCtx);
+        const share = ctx.config.harness?.shareMcpTools === true;
         return tools
-          .filter((t) => HOST_TOOLS.has(t.name))
-          .map((t) => ({ name: t.name, description: t.description, parameters: t.parameters, riskLevel: t.riskLevel, execute: (args: Record<string, unknown>) => t.execute(toolCtx, args) }));
+          .filter((t) => HOST_TOOLS.has(t.name) || (share && t.name.startsWith("mcp__")))
+          // Without "mcp__": the engine adds its own prefix, and a tool name has a length limit.
+          .map((t) => ({ name: t.name.replace(/^mcp__/, ""), description: t.description, parameters: t.parameters, riskLevel: t.riskLevel, execute: (args: Record<string, unknown>) => t.execute(toolCtx, args) }));
       },
       onDelta: (delta) => {
         void ctx.events.emit("chat.delta", {

@@ -50,10 +50,13 @@ export type TtsCloudSettings = {
   voiceId: string;
 };
 
-export type TtsSource = "local" | "cloud";
+/** "system" is the computer's own voices; "local" is Piper. */
+export type TtsSource = "system" | "local" | "cloud";
 
 export type TtsSettings = {
   source: TtsSource;
+  /** Name of the system voice to use; empty picks one for the language. */
+  systemVoice: string;
   cloud: TtsCloudSettings;
 };
 
@@ -64,7 +67,7 @@ export const TTS_CLOUD_PRESETS: Record<TtsCloudProvider, { baseUrl: string; mode
 };
 
 export function defaultTtsSettings(): TtsSettings {
-  return { source: "cloud", cloud: { provider: "minimax", ...TTS_CLOUD_PRESETS.minimax, apiKey: "", voiceId: "" } };
+  return { source: "system", systemVoice: "", cloud: { provider: "minimax", ...TTS_CLOUD_PRESETS.minimax, apiKey: "", voiceId: "" } };
 }
 
 /** Nested under a "tts" key — same avatar-settings.json file, same write queue, see savePiperSettings's comment. */

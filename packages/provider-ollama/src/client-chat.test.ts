@@ -56,3 +56,17 @@ describe("cancellation", () => {
     expect(seen.body?.think).toBe(false);
   });
 });
+
+describe("contextWindow", () => {
+  it("is sent as num_ctx, next to the temperature", async () => {
+    const bodies: Array<{ options?: unknown }> = [];
+    const fetchImpl = (async (_url: string, init: { body: string }) => {
+      bodies.push(JSON.parse(init.body));
+      return new Response(JSON.stringify({ model: "m", message: { role: "assistant", content: "ok" }, done: true }));
+    }) as unknown as typeof fetch;
+    const params = { model: "m", messages: [{ role: "user" as const, content: "hi" }] };
+    await chatComplete({ baseUrl: "http://x", fetchImpl, contextWindow: 32768 }, { ...params, temperature: 0 });
+    await chatComplete({ baseUrl: "http://x", fetchImpl }, params);
+    expect(bodies.map((b) => b.options)).toEqual([{ temperature: 0, num_ctx: 32768 }, undefined]);
+  });
+});

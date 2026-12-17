@@ -3,7 +3,7 @@ import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react"
 import { MinusIcon, XMarkIcon } from "@heroicons/react/20/solid";
 import { useI18n, type MessageKey } from "../i18n/index.js";
 import { loadOnboarding } from "../onboarding/store.js";
-import { createAsciiTree, type AsciiTree } from "../onboarding/asciiTree.js";
+import { createAsciiTree, type AsciiTree } from "@yggdrasil/ui-kit/ascii-tree";
 import type { BootStage } from "../types.js";
 import { useBoot } from "./bootStore.js";
 
