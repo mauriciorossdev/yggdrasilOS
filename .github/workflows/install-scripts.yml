@@ -91,6 +91,33 @@ jobs:
           grep -q '\[gateway' restricted.log || { echo "the app did not start with the restriction on"; exit 1; }
           pkill -f Yggdrasil.AppImage || true
 
+  avatar-macos:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-latest, macos-26-intel]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v7
+      - name: Install the avatar through a pipe, then again
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          export YGG_APP="$RUNNER_TEMP/yggdrasil-avatar.app" YGG_NO_OPEN=1
+          cat scripts/install-avatar.sh | sh
+          codesign --verify --deep --strict "$YGG_APP"
+          test "$(lipo -archs "$YGG_APP/Contents/MacOS/yggdrasil-avatar")" = "$(uname -m)"
+          sh scripts/install-avatar.sh
+      - name: A wrong hash installs nothing
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          export YGG_APP="$RUNNER_TEMP/other/yggdrasil-avatar.app" YGG_NO_OPEN=1
+          curl -fsSL -H "Authorization: Bearer $GITHUB_TOKEN" "https://api.github.com/repos/mauriciorossdev/yggdrasilOS/releases?per_page=100" |
+            sed -E 's/"digest": "sha256:[0-9a-f]{64}"/"digest": "sha256:0000000000000000000000000000000000000000000000000000000000000000"/' > "$RUNNER_TEMP/releases.json"
+          if YGG_RELEASES="file://$RUNNER_TEMP/releases.json" sh scripts/install-avatar.sh; then echo "a wrong hash must stop the install"; exit 1; fi
+          test ! -e "$YGG_APP"
+
   macos:
     strategy:
       fail-fast: false

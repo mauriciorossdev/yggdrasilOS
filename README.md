@@ -42,6 +42,16 @@ Quit Yggdrasil and run the command again to update. Read the scripts first ([ins
 this repository's releases. On macOS this is the recommended way: Gatekeeper doesn't check files fetched like this,
 and it blocks the `.dmg` on first launch (open **System Settings → Privacy & Security** and click **Open Anyway**).
 
+### Voice assistant (macOS)
+
+Yggdrasil Avatar is a separate app you talk to. On Apple silicon or Intel:
+
+```sh
+curl -LsSf https://yggdrasil-os.dev/install-avatar.sh | sh
+```
+
+Or download the `.dmg` from the [releases](https://github.com/mauriciorossdev/yggdrasilOS/releases) page (the one named `app-avatar-v…`). It isn't code signed either, and the same notes apply.
+
 ### Terminal only
 
 If you want the terminal interface or a headless gateway without the desktop app, install the CLI from npm (beta,
