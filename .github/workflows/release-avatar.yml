@@ -16,9 +16,9 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # macOS only for now. Each runner builds its own architecture, and pnpm
-        # installs sherpa-onnx's binary only for the machine it runs on.
-        os: [macos-latest, macos-26-intel]
+        # Each runner builds its own system and architecture, and pnpm installs
+        # sherpa-onnx's binary only for the machine it runs on.
+        os: [macos-latest, macos-26-intel, windows-latest, ubuntu-latest]
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v7
@@ -30,10 +30,21 @@ jobs:
           node-version: "22"
           cache: pnpm
 
+      # The root install also builds the desktop app's better-sqlite3, and the
+      # node-gyp bundled with pnpm doesn't recognise the runner's Visual Studio
+      # 2026 (see release-desktop.yml).
+      - name: Use a node-gyp that knows Visual Studio 2026
+        if: runner.os == 'Windows'
+        shell: bash
+        run: |
+          npm install -g node-gyp@13.1.0
+          echo "npm_config_node_gyp=$(npm prefix -g)/node_modules/node-gyp/bin/node-gyp.js" >> "$GITHUB_ENV"
+
       # The files are named after package.json's version, so a tag that says
       # otherwise would publish a release with the wrong names.
       - name: Check the tag matches the version
         if: github.event_name == 'push'
+        shell: bash
         env:
           TAG: ${{ github.ref_name }}
         run: |
@@ -46,15 +57,32 @@ jobs:
 
       - run: node scripts/generate-third-party-notices.mjs --app app-avatar
 
-      # Signed ad-hoc, with asar off: see release-desktop.yml for why the open
-      # files limit has to be raised.
+      # Signed ad-hoc on macOS, with asar off: see release-desktop.yml for why
+      # the open files limit has to be raised.
       - name: Build installer
+        shell: bash
         run: |
-          sudo sysctl -w kern.maxfiles=524288 kern.maxfilesperproc=262144
-          ulimit -n 262144
-          pnpm --filter @yggdrasil/app-avatar exec electron-builder --mac --publish never
+          if [ "$RUNNER_OS" = "macOS" ]; then
+            sudo sysctl -w kern.maxfiles=524288 kern.maxfilesperproc=262144
+            ulimit -n 262144
+          fi
+          pnpm --filter @yggdrasil/app-avatar exec electron-builder --publish never
         env:
           CSC_IDENTITY_AUTO_DISCOVERY: false
+
+      # The speech library is a native one with its own shared libraries, and the
+      # packaged layout is where it can fail to load. Runs the built app as plain
+      # Node and loads it, which is all this checks.
+      - name: The packaged app loads its speech library
+        shell: bash
+        working-directory: packages/app-avatar/release
+        run: |
+          case "$RUNNER_OS" in
+            macOS) bin="$(ls -d mac*/yggdrasil-avatar.app/Contents/MacOS/yggdrasil-avatar)"; app="$(ls -d mac*/yggdrasil-avatar.app/Contents/Resources/app)" ;;
+            Windows) bin="win-unpacked/yggdrasil-avatar.exe"; app="win-unpacked/resources/app" ;;
+            Linux) bin="linux-unpacked/yggdrasil-avatar"; app="linux-unpacked/resources/app" ;;
+          esac
+          ELECTRON_RUN_AS_NODE=1 "$bin" -e "const n = require(process.argv[1] + '/node_modules/sherpa-onnx-node'); console.log('sherpa-onnx loaded:', Object.keys(n).length, 'exports')" "$PWD/$app"
 
       - uses: actions/upload-artifact@v7
         with:
@@ -62,6 +90,9 @@ jobs:
           path: |
             packages/app-avatar/release/*.dmg
             packages/app-avatar/release/*.zip
+            packages/app-avatar/release/*.exe
+            packages/app-avatar/release/*.AppImage
+            packages/app-avatar/release/*.deb
           if-no-files-found: error
 
   release:
@@ -86,16 +117,18 @@ jobs:
           prerelease=""
           case "$version" in *-*) prerelease="--prerelease" ;; esac
           cat > notes.md <<EOF
-          Yggdrasil Avatar $version: the voice assistant. macOS only for now.
+          Yggdrasil Avatar $version: the voice assistant.
 
-          | Mac | File |
+          | System | File |
           |---|---|
-          | Apple silicon | \`Yggdrasil-Avatar-$version-arm64.dmg\` |
-          | Intel | \`Yggdrasil-Avatar-$version-x64.dmg\` |
+          | macOS (Apple silicon) | \`Yggdrasil-Avatar-$version-arm64.dmg\` |
+          | macOS (Intel) | \`Yggdrasil-Avatar-$version-x64.dmg\` |
+          | Windows | \`Yggdrasil-Avatar-Setup-$version.exe\` |
+          | Linux | \`Yggdrasil-Avatar-$version.AppImage\` or \`yggdrasil-avatar_${version}_amd64.deb\` |
 
-          The app isn't code signed yet, so macOS blocks the first launch: open **System Settings → Privacy & Security** and click **Open Anyway** (or run \`xattr -cr /Applications/yggdrasil-avatar.app\`).
+          The app isn't code signed yet. On macOS the first launch is blocked: open **System Settings → Privacy & Security** and click **Open Anyway** (or run \`xattr -cr /Applications/yggdrasil-avatar.app\`). On Windows, SmartScreen asks for confirmation: **More info → Run anyway**. The AppImage needs FUSE 2 (\`sudo apt install libfuse2\`, or \`libfuse2t64\` on Ubuntu 24.04 or newer).
 
-          The first run downloads the speech model (about 670 MB). The web browser needs [Node.js](https://nodejs.org) 22 or later installed, and the Claude engine needs Claude Code installed and signed in.
+          The first run downloads the speech model (about 670 MB). The web browser needs [Node.js](https://nodejs.org) 22 or later and Google Chrome installed, and the Claude engine needs Claude Code installed and signed in. Linux often has no system voices: pick a cloud voice in Settings, or install speech-dispatcher with espeak-ng.
           EOF
           # --latest=false is required: the desktop app's update notice and the
           # install scripts read this repository's "latest" release.

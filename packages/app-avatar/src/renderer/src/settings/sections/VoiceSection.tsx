@@ -121,6 +121,10 @@ export function VoiceSection({ settings, setSettings, ttsSettings, setTtsSetting
         </div>
       </label>
 
+      {ttsSettings.source === "system" && window.speechSynthesis.getVoices().length === 0 && (
+        <p className="muted">{t("tts.noSystemVoices")}</p>
+      )}
+
       {ttsSettings.source === "system" && (
         <label>
           {t("tts.voice")}

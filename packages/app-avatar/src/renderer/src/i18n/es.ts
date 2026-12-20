@@ -103,6 +103,7 @@ export const es: Record<Key, string> = {
   "tts.piper": "Local (Piper)",
   "tts.voice": "Voz",
   "tts.auto": "Automática, según el idioma",
+  "tts.noSystemVoices": "Este equipo no tiene voces del sistema (es habitual en Linux), así que las respuestas no se leen en voz alta y las aprobaciones habladas no funcionan. Elige una voz en la nube arriba, o instala speech-dispatcher con una voz como espeak-ng.",
   "tts.voiceId": "ID de voz",
   "tts.voiceIdHint": "Ej. de MiniMax: Spanish_FrankLady (ver la lista de voces del proveedor)",
   "tts.noKey": "Falta la API key: la voz en la nube no funciona sin ella.",

@@ -1,11 +1,14 @@
 {
   "name": "@yggdrasil/app-avatar",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "license": "MIT",
   "private": true,
   "type": "module",
   "description": "Voice assistant client for the Yggdrasil gateway \u2014 hands-free with speech recognized on the computer.",
-  "author": "Mauricio Ross",
+  "author": {
+    "name": "Mauricio Ross",
+    "email": "mauriciorossdev@users.noreply.github.com"
+  },
   "main": "./dist/main/index.js",
   "scripts": {
     "dev": "electron-vite dev",
