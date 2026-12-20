@@ -42,15 +42,21 @@ Quit Yggdrasil and run the command again to update. Read the scripts first ([ins
 this repository's releases. On macOS this is the recommended way: Gatekeeper doesn't check files fetched like this,
 and it blocks the `.dmg` on first launch (open **System Settings → Privacy & Security** and click **Open Anyway**).
 
-### Voice assistant (macOS)
+### Voice assistant
 
-Yggdrasil Avatar is a separate app you talk to. On Apple silicon or Intel:
+Yggdrasil Avatar is a separate app you talk to. On macOS (Apple silicon or Intel) and Linux (x86_64):
 
 ```sh
 curl -LsSf https://yggdrasil-os.dev/install-avatar.sh | sh
 ```
 
-Or download the `.dmg` from the [releases](https://github.com/mauriciorossdev/yggdrasilOS/releases) page (the one named `app-avatar-v…`). It isn't code signed either, and the same notes apply.
+On Windows (PowerShell):
+
+```powershell
+irm https://yggdrasil-os.dev/install-avatar.ps1 | iex
+```
+
+Or download the installer for your system from the [releases](https://github.com/mauriciorossdev/yggdrasilOS/releases) page (the one named `app-avatar-v…`). It isn't code signed either, and the same notes apply. The Windows and Linux builds are new and have only been checked by CI so far; see the [avatar README](packages/app-avatar/README.md#windows-and-linux) for what to expect.
 
 ### Terminal only
 

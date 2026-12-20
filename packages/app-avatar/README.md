@@ -211,14 +211,16 @@ pnpm --filter @yggdrasil/app-avatar dist   # installer for the computer it runs 
 ## Releasing
 
 Set the version in `package.json` and push the tag `app-avatar-v<version>` to the public repository:
-`release-avatar.yml` builds the Apple silicon and Intel installers and publishes them. That release is
+`release-avatar.yml` builds the Apple silicon, Intel, Windows and Linux installers and publishes them. That release is
 never marked "latest", which belongs to the desktop app's updates. Run the workflow by hand to check the
 build without releasing.
 
 ## Windows and Linux
 
 The release workflow builds an NSIS installer (Windows) and an AppImage and a `.deb` (Linux), each on its
-own runner. They load the speech library in CI, but nobody has run the app on those systems yet:
+own runner. Install them with `scripts/install-avatar.sh` (Linux) or `scripts/install-avatar.ps1`
+(Windows), the same one-line commands as the desktop app's. They load the speech library in CI, and the
+installers are tested there, but nobody has used the app by voice on those systems yet:
 microphone, voices, the Claude engine and the browser are untested there. Things to know:
 
 - Linux often has no system voices, so replies can't be read aloud and spoken approvals don't work; pick a
