@@ -91,6 +91,91 @@ jobs:
           grep -q '\[gateway' restricted.log || { echo "the app did not start with the restriction on"; exit 1; }
           pkill -f Yggdrasil.AppImage || true
 
+  avatar-linux:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: Install the avatar through a pipe, then again
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          cat scripts/install-avatar.sh | sh
+          test -x "$HOME/.local/bin/yggdrasil-avatar"
+          test -x "$HOME/.local/share/yggdrasil-avatar/Yggdrasil-Avatar.AppImage"
+          cat "$HOME/.local/share/applications/yggdrasil-avatar.desktop"
+          sh scripts/install-avatar.sh
+      - name: A wrong hash installs nothing
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          export YGG_DIR="$RUNNER_TEMP/other"
+          curl -fsSL -H "Authorization: Bearer $GITHUB_TOKEN" "https://api.github.com/repos/mauriciorossdev/yggdrasilOS/releases?per_page=100" |
+            sed -E 's/"digest": "sha256:[0-9a-f]{64}"/"digest": "sha256:0000000000000000000000000000000000000000000000000000000000000000"/' > "$RUNNER_TEMP/releases.json"
+          if YGG_RELEASES="file://$RUNNER_TEMP/releases.json" sh scripts/install-avatar.sh; then echo "a wrong hash must stop the install"; exit 1; fi
+          test ! -e "$YGG_DIR/Yggdrasil-Avatar.AppImage"
+      - name: Launch and refuse while open
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq libfuse2t64 xvfb
+          xvfb-run -a "$HOME/.local/bin/yggdrasil-avatar" >app.log 2>&1 &
+          sleep 30
+          head -60 app.log
+          pgrep -af yggdrasil-avatar || { echo "the app did not stay open"; exit 1; }
+          if sh scripts/install-avatar.sh >again.log 2>&1; then cat again.log; echo "it should refuse while the app is open"; exit 1; fi
+          grep "is open" again.log
+          pkill -f Yggdrasil-Avatar.AppImage || true
+          pkill -f yggdrasil-avatar || true
+
+  avatar-windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: Install the avatar through iex (Windows PowerShell 5.1)
+        shell: powershell
+        env:
+          YGG_SILENT: "1"
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          Get-Content -Raw scripts/install-avatar.ps1 | Invoke-Expression
+          $exe = Get-ChildItem "$env:LOCALAPPDATA\Programs", $env:ProgramFiles -Recurse -Filter yggdrasil-avatar.exe -ErrorAction SilentlyContinue | Select-Object -First 1
+          if (-not $exe) { throw 'yggdrasil-avatar.exe not found' }
+          "EXE=$($exe.FullName)" | Out-File -Append -Encoding utf8 $env:GITHUB_ENV
+          Write-Host $exe.FullName
+      - name: Launch, refuse while open, reinstall
+        shell: powershell
+        env:
+          YGG_SILENT: "1"
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          Start-Process $env:EXE
+          Start-Sleep -Seconds 20
+          if (-not (Get-Process yggdrasil-avatar -ErrorAction SilentlyContinue)) { throw 'the app did not stay open' }
+          $refused = $false
+          try { Get-Content -Raw scripts/install-avatar.ps1 | Invoke-Expression } catch { $refused = "$_" -like '*is open*'; Write-Host $_ }
+          if (-not $refused) { throw 'it should refuse while the app is open' }
+          Get-Process yggdrasil-avatar | Stop-Process -Force
+          Start-Sleep -Seconds 5
+          Get-Content -Raw scripts/install-avatar.ps1 | Invoke-Expression
+      - name: A wrong hash installs nothing
+        shell: powershell
+        env:
+          YGG_SILENT: "1"
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          New-Item -ItemType Directory bad | Out-Null
+          $json = (Invoke-WebRequest -UseBasicParsing -Headers @{ Authorization = "Bearer $env:GITHUB_TOKEN" } -Uri 'https://api.github.com/repos/mauriciorossdev/yggdrasilOS/releases?per_page=100').Content
+          $json = $json -replace '"digest":\s*"sha256:[0-9a-f]{64}"', ('"digest":"sha256:' + ('0' * 64) + '"')
+          Set-Content -Path bad/releases.json -Value $json -Encoding utf8
+          $server = Start-Process python -ArgumentList '-m','http.server','8765','--bind','127.0.0.1','-d','bad' -PassThru
+          Start-Sleep -Seconds 3
+          $env:YGG_RELEASES = 'http://127.0.0.1:8765/releases.json'
+          $failed = $false
+          try { Get-Content -Raw scripts/install-avatar.ps1 | Invoke-Expression } catch { $failed = "$_" -like '*Hash mismatch*'; Write-Host $_ }
+          Stop-Process $server
+          if (-not $failed) { throw 'a wrong hash must stop the install' }
+
   avatar-macos:
     strategy:
       fail-fast: false

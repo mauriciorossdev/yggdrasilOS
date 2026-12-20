@@ -1,9 +1,10 @@
 #!/bin/sh
-# Installs the latest Yggdrasil Avatar release on macOS (Apple silicon or Intel):
+# Installs the latest Yggdrasil Avatar release on macOS (Apple silicon or Intel)
+# or Linux (x86_64):
 #
 #   curl -LsSf https://yggdrasil-os.dev/install-avatar.sh | sh
 #
-# Run it again to update. The app isn't code signed, so running this means
+# Windows: scripts/install-avatar.ps1. Run it again to update. The app isn't code signed, so running this means
 # trusting this repository's releases. The sha256 check catches a broken or
 # incomplete download, not a tampered release. The desktop app: scripts/install.sh.
 #
@@ -14,9 +15,10 @@
 # Overrides:
 #   YGG_RELEASES   the releases list (default the GitHub API)
 #   YGG_DOWNLOADS  where release files are (default the GitHub releases page)
-#   YGG_APP        where to install (default /Applications/yggdrasil-avatar.app,
+#   YGG_APP        macOS: where to install (default /Applications/yggdrasil-avatar.app,
 #                  or ~/Applications when /Applications isn't writable)
-#   YGG_NO_OPEN    1 = don't open the app afterwards
+#   YGG_DIR        Linux: where to put the AppImage (default ~/.local/share/yggdrasil-avatar)
+#   YGG_NO_OPEN    1 = macOS: don't open the app afterwards
 #   GITHUB_TOKEN   sent to the GitHub API if set. Without it GitHub allows 60
 #                  requests an hour per address, which a shared network can use up.
 set -eu
@@ -81,6 +83,16 @@ find_release_file() {
     }'
 }
 
+# Prints the releases list. GitHub allows few unauthenticated requests per
+# address, so a token is sent when there is one.
+read_releases() {
+  if [ -n "${GITHUB_TOKEN:-}" ]; then
+    curl -fsSL -H "Authorization: Bearer $GITHUB_TOKEN" "$1" || die "couldn't read the releases"
+  else
+    curl -fsSL "$1" || die "couldn't read the releases (GitHub limits requests per address; try again later, or set GITHUB_TOKEN)"
+  fi
+}
+
 install_mac() {
   # hw.optional.arm64 stays 1 in a terminal running under Rosetta; uname -m doesn't.
   # Intel Macs don't have it.
@@ -106,11 +118,7 @@ install_mac() {
   trap cleanup EXIT
   trap 'exit 1' INT TERM HUP
 
-  if [ -n "${GITHUB_TOKEN:-}" ]; then
-    list=$(curl -fsSL -H "Authorization: Bearer $GITHUB_TOKEN" "$releases") || die "couldn't read the releases"
-  else
-    list=$(curl -fsSL "$releases") || die "couldn't read the releases (GitHub limits requests per address; try again later, or set GITHUB_TOKEN)"
-  fi
+  list=$(read_releases "$releases")
   found=$(printf '%s\n' "$list" | find_release_file "-$arch-mac.zip")
   [ -n "$found" ] || die "no Yggdrasil Avatar release has a build for this Mac ($arch)"
   # shellcheck disable=SC2086
@@ -148,12 +156,90 @@ install_mac() {
   if [ "${YGG_NO_OPEN:-}" != 1 ]; then open "$app"; fi
 }
 
+# A running AppImage executes from its FUSE mount, so its path isn't in `ps`;
+# every process it starts carries APPIMAGE in its environment.
+linux_running() {
+  for env_file in /proc/[0-9]*/environ; do
+    if tr '\0' '\n' 2>/dev/null <"$env_file" | grep -qxF "APPIMAGE=$1"; then return 0; fi
+  done
+  return 1
+}
+
+install_linux() {
+  [ "$(uname -m)" = x86_64 ] || die "only x86_64 Linux is supported"
+  for tool in curl sha256sum; do
+    command -v "$tool" >/dev/null 2>&1 || die "$tool is required"
+  done
+
+  releases="${YGG_RELEASES:-$DEFAULT_RELEASES}"
+  downloads="${YGG_DOWNLOADS:-$DEFAULT_DOWNLOADS}"
+  dir="${YGG_DIR:-$HOME/.local/share/yggdrasil-avatar}"
+  appimage="$dir/Yggdrasil-Avatar.AppImage"
+  apps="$HOME/.local/share/applications"
+  bin="$HOME/.local/bin"
+  ! linux_running "$appimage" || die "Yggdrasil Avatar is open. Quit it and run this again."
+
+  tmp=$(mktemp -d "${TMPDIR:-/tmp}/yggdrasil-avatar-install.XXXXXX")
+  trap cleanup EXIT
+  trap 'exit 1' INT TERM HUP
+
+  list=$(read_releases "$releases")
+  found=$(printf '%s\n' "$list" | find_release_file ".AppImage")
+  [ -n "$found" ] || die "no Yggdrasil Avatar release has a Linux build"
+  # shellcheck disable=SC2086
+  set -- $found
+  tag=$1 file=$2 sha=$3
+  version="${tag#app-avatar-v}"
+  printf '%s' "$file" | grep -Eq '^[A-Za-z0-9._-]+\.AppImage$' || die "unreadable file name in the release"
+  printf '%s' "$sha" | grep -Eq '^[0-9a-f]{64}$' || die "unreadable hash in the release"
+
+  mkdir -p "$dir" "$apps" "$bin"
+  echo "Downloading Yggdrasil Avatar $version..."
+  curl -fL --progress-bar -o "$tmp/$file" "$downloads/$tag/$file" || die "download failed"
+  [ "$(sha256sum "$tmp/$file" | cut -d' ' -f1)" = "$sha" ] || die "hash mismatch; nothing was installed"
+  chmod +x "$tmp/$file"
+  ! linux_running "$appimage" || die "Yggdrasil Avatar was opened meanwhile. Quit it and run this again."
+  # Copied next to its destination, so the final rename is atomic.
+  cp "$tmp/$file" "$appimage.part"
+  mv -f "$appimage.part" "$appimage"
+  ln -sfn "$appimage" "$bin/yggdrasil-avatar"
+
+  # A missing icon is not worth failing for.
+  curl -fsSL -o "$dir/icon.png" \
+    "https://raw.githubusercontent.com/mauriciorossdev/yggdrasilOS/main/packages/app-avatar/resources/icon.png" || true
+  cat >"$apps/yggdrasil-avatar.desktop" <<EOF
+[Desktop Entry]
+Type=Application
+Name=Yggdrasil Avatar
+Exec="$appimage" %U
+Icon=$dir/icon.png
+Categories=Utility;
+Terminal=false
+EOF
+  if command -v update-desktop-database >/dev/null 2>&1; then update-desktop-database "$apps" >/dev/null 2>&1 || true; fi
+
+  echo "Yggdrasil Avatar $version installed in $appimage"
+  echo "Open it from your applications menu, or run: $bin/yggdrasil-avatar"
+  # AppImages need FUSE 2, which recent distributions no longer install.
+  if ! { ldconfig -p 2>/dev/null || /sbin/ldconfig -p 2>/dev/null; } | grep -q 'libfuse\.so\.2'; then
+    echo
+    echo "To run it you also need FUSE 2:"
+    echo "  Ubuntu 24.04 or newer:  sudo apt install libfuse2t64"
+    echo "  Older Ubuntu, Debian:   sudo apt install libfuse2"
+  fi
+  echo
+  echo "It needs Google Chrome for browser control, and the Yggdrasil desktop app"
+  echo "to open projects by voice. Linux often has no system voices: pick a cloud"
+  echo "voice in Settings > Voice."
+}
+
 # Everything runs from main(), called on the last line, so a download cut short
 # by the pipe runs nothing.
 main() {
   case "$(uname -s)" in
     Darwin) install_mac ;;
-    *) die "Yggdrasil Avatar is only available for macOS so far" ;;
+    Linux) install_linux ;;
+    *) die "unsupported system. On Windows use scripts/install-avatar.ps1" ;;
   esac
 }
 
