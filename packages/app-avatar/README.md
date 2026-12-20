@@ -206,7 +206,7 @@ pnpm --filter @yggdrasil/app-avatar dist   # installer for the computer it runs 
 - Bundling the native `@yggdrasil/provider-anthropic` plugin: it exists in the monorepo, but this app
   doesn't depend on it, so Claude works here only via `provider-openai-compat` pointed at an
   OpenAI-compatible endpoint.
-- Linux, Windows and mobile builds in the release workflow.
+- Mobile builds.
 
 ## Releasing
 
@@ -214,6 +214,19 @@ Set the version in `package.json` and push the tag `app-avatar-v<version>` to th
 `release-avatar.yml` builds the Apple silicon and Intel installers and publishes them. That release is
 never marked "latest", which belongs to the desktop app's updates. Run the workflow by hand to check the
 build without releasing.
+
+## Windows and Linux
+
+The release workflow builds an NSIS installer (Windows) and an AppImage and a `.deb` (Linux), each on its
+own runner. They load the speech library in CI, but nobody has run the app on those systems yet:
+microphone, voices, the Claude engine and the browser are untested there. Things to know:
+
+- Linux often has no system voices, so replies can't be read aloud and spoken approvals don't work; pick a
+  cloud voice in Settings → Voice, or install `speech-dispatcher` with a voice such as `espeak-ng`.
+- The browser needs Node.js and Google Chrome installed. Under Wayland a window can't be placed by the app,
+  so "arrange" and the side-by-side browser don't move anything.
+- The AppImage needs FUSE 2.
+- To open the desktop app by voice, it must be installed (it registers `yggdrasil://`).
 
 ## Installing a macOS build
 

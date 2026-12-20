@@ -68,8 +68,9 @@ async function openGateways(): Promise<OpenGateways> {
   return live;
 }
 
-function isAppRunning(): Promise<boolean> {
-  if (platform() !== "darwin") return Promise.resolve(false);
+async function isAppRunning(): Promise<boolean> {
+  // Elsewhere there is no bundle path to look for; a project with a live gateway means it is open.
+  if (platform() !== "darwin") return Object.keys(await openGateways()).length > 0;
   return new Promise((resolve) => {
     execFile("pgrep", ["-f", `${DESKTOP_APP_BUNDLE}/Contents/MacOS/`], (err) => resolve(!err));
   });
@@ -93,14 +94,36 @@ async function waitForGateway(projectId?: string): Promise<OpenGateways> {
   );
 }
 
+/** What starts the system's own program for a link. `start` would mangle a `&`, so Windows goes through rundll32. */
+function opener(url: string): [string, string[]] {
+  switch (platform()) {
+    case "darwin":
+      return ["open", [url]];
+    case "win32":
+      return ["rundll32", ["url.dll,FileProtocolHandler", url]];
+    default:
+      return ["xdg-open", [url]];
+  }
+}
+
 function openUrl(url: string): void {
-  const [cmd, args] = platform() === "darwin" ? ["open", [url]] : ["xdg-open", [url]];
-  spawn(cmd, args, { detached: true, stdio: "ignore" }).unref();
+  const [cmd, args] = opener(url);
+  const child = spawn(cmd, args, { detached: true, stdio: "ignore" });
+  // No opener installed (a bare Linux): the caller's wait for the gateway reports it.
+  child.on("error", (error) => logError(`couldn't run ${cmd}:`, error.message));
+  child.unref();
 }
 
 async function ensureDesktopRunning(): Promise<string> {
   if (await isAppRunning()) return "ya estaba abierta";
-  spawn("open", ["-a", DESKTOP_APP_BUNDLE], { detached: true, stdio: "ignore" }).unref();
+  if (platform() === "darwin") {
+    const child = spawn("open", ["-a", DESKTOP_APP_BUNDLE], { detached: true, stdio: "ignore" });
+    child.on("error", (error) => logError("couldn't run open:", error.message));
+    child.unref();
+  } else {
+    // The desktop app registers this link on every system and opens its default project for it.
+    openUrl("yggdrasil://open-project");
+  }
   await waitForGateway();
   return "abierta ahora";
 }

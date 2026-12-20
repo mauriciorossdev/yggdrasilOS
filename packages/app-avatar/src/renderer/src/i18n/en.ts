@@ -101,6 +101,7 @@ export const en = {
   "tts.piper": "Local (Piper)",
   "tts.voice": "Voice",
   "tts.auto": "Automatic, for the language",
+  "tts.noSystemVoices": "This computer has no system voices (common on Linux), so replies can't be read aloud and spoken approvals won't work. Choose a cloud voice above, or install speech-dispatcher with a voice such as espeak-ng.",
   "tts.voiceId": "Voice ID",
   "tts.voiceIdHint": "MiniMax e.g. English_radiant_girl — see the provider's voice list",
   "tts.noKey": "No API key set — cloud speech won't work until this is filled in.",

@@ -32,6 +32,8 @@ win:
 nsis:
   oneClick: false
   allowToChangeInstallationDirectory: true
+  # The product name has a space, which GitHub turns into a dot in a file name.
+  artifactName: Yggdrasil-Avatar-Setup-${version}.${ext}
 
 # Built one architecture at a time, on that architecture: pnpm installs sherpa-onnx's binary only for
 # the machine it runs on.
@@ -50,3 +52,18 @@ mac:
 
 dmg:
   artifactName: Yggdrasil-Avatar-${version}-${arch}.${ext}
+
+linux:
+  target:
+    - AppImage
+    - deb
+  icon: resources/icon.png
+  category: Utility
+
+appImage:
+  artifactName: Yggdrasil-Avatar-${version}.${ext}
+
+# The default package name comes from package.json's scoped name, which makes fpm fail.
+deb:
+  packageName: yggdrasil-avatar
+  artifactName: yggdrasil-avatar_${version}_${arch}.${ext}
