@@ -18,6 +18,7 @@ export { listDocumentsTool, readDocumentTool, writeDocumentTool, deleteDocumentT
 // instead of re-implementing it.
 export { resolveWithinNotes };
 export { transcribeAudioTool };
+export { extractPdfText } from "./pdfText.js";
 
 const tools = [listDocumentsTool, readDocumentTool, writeDocumentTool, deleteDocumentTool, renameDocumentTool, transcribeAudioTool];
 

@@ -118,25 +118,19 @@ export function ChatInput({ disabled, isStreaming, canQueue, queueing, stopLabel
     }
   };
 
-  // The paperclip: a native picker that opens on the project. Anything outside it can't be
-  // attached (the gateway reads attachments from the project), so say so instead of skipping it quietly.
-  const pickFiles = async () => {
+  // The paperclip and OS drag and drop attach from anywhere on disk; say why if that fails.
+  const attachFrom = async (load: () => Promise<Attachment[]>) => {
     setAttachNote(null);
     try {
-      const { attachments: picked, rejected } = await window.yggdrasil.files.pickToAttach();
-      picked.forEach(onAttach);
-      if (rejected.length > 0) {
-        setAttachNote(
-          rejected.length === 1 ? t("chat.input.outsideOne") : t("chat.input.outsideMany", { count: rejected.length }),
-        );
-      }
+      (await load()).forEach(onAttach);
     } catch (err) {
       setAttachNote(err instanceof Error ? err.message : String(err));
     }
   };
+  const pickFiles = () => attachFrom(() => window.yggdrasil.files.pickToAttach());
 
   const onDragOver = (e: DragEvent<HTMLFormElement>) => {
-    if (e.dataTransfer.types.includes(FILE_DRAG_MIME)) {
+    if (e.dataTransfer.types.includes(FILE_DRAG_MIME) || e.dataTransfer.types.includes("Files")) {
       e.preventDefault();
       e.dataTransfer.dropEffect = "copy";
     }
@@ -144,7 +138,13 @@ export function ChatInput({ disabled, isStreaming, canQueue, queueing, stopLabel
 
   const onDrop = (e: DragEvent<HTMLFormElement>) => {
     const raw = e.dataTransfer.getData(FILE_DRAG_MIME);
-    if (!raw) return;
+    if (!raw) {
+      const files = Array.from(e.dataTransfer.files);
+      if (files.length === 0) return;
+      e.preventDefault();
+      void attachFrom(() => window.yggdrasil.files.attachDropped(files));
+      return;
+    }
     e.preventDefault();
     try {
       const payload = JSON.parse(raw) as FileDragPayload;
@@ -173,9 +173,9 @@ export function ChatInput({ disabled, isStreaming, canQueue, queueing, stopLabel
         {attachments.length > 0 && (
           <div className="attachment-row">
             {attachments.map((a) => (
-              <div key={a.relativePath} className="attachment-chip">
+              <div key={a.relativePath} className="attachment-chip" title={a.relativePath}>
                 <span className="attachment-chip-name">{basename(a.relativePath)}</span>
-                <button type="button" onClick={() => onRemoveAttachment(a.relativePath)}>
+                <button type="button" aria-label={t("chat.input.removeAttachment")} onClick={() => onRemoveAttachment(a.relativePath)}>
                   <XMarkIcon className="hero-icon" />
                 </button>
               </div>

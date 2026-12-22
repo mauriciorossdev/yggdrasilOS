@@ -20,7 +20,7 @@ import {
   setSheetBaseline,
 } from "../officeFiles.js";
 import { resolveTerminalPath } from "../pathResolve.js";
-import { classifyPickedPaths } from "../pickedAttachments.js";
+import { classifyPickedPaths, kindOfPath, readExternalAttachment } from "../pickedAttachments.js";
 import { getProject } from "../projects.js";
 import { runScriptInSystemTerminal } from "../scriptRunner.js";
 
@@ -132,22 +132,29 @@ export function registerFilesIpc(): void {
     const absolute = await Promise.all(relativePaths.map((p) => resolveInProject(projectId, p)));
     return writeClipboardFilePaths(absolute);
   });
-  // The chat's "attach" button: a native picker that opens on the project. Attachments are
-  // project-relative (the gateway reads them from there), so anything chosen outside it
-  // is reported back instead of being silently dropped.
+  // Chat attachments. They may live anywhere on disk, so only paths the user picked in the
+  // native dialog or dropped on the composer can be read back.
+  const attachable = new Set<string>();
+  const toAttachments = async (projectId: string, paths: string[]) => {
+    const project = await getProject(projectId);
+    if (!project) throw new Error("Unknown project");
+    const attachments = await classifyPickedPaths(project.path, paths, kindOfPath);
+    for (const a of attachments) if (a.external) attachable.add(a.relativePath);
+    return attachments;
+  };
   ipcMain.handle("files:pickToAttach", async (_event, projectId: string) => {
     const project = await getProject(projectId);
     if (!project) throw new Error("Unknown project");
-    const root = resolve(project.path);
     const result = await dialog.showOpenDialog({
-      defaultPath: root,
+      defaultPath: resolve(project.path),
       properties: ["openFile", "openDirectory", "multiSelections"],
     });
-    if (result.canceled) return { attachments: [], rejected: [] };
-    return classifyPickedPaths(root, result.filePaths, async (path) => {
-      const info = await stat(path).catch(() => null);
-      return info ? (info.isDirectory() ? "directory" : "file") : null;
-    });
+    return result.canceled ? [] : toAttachments(projectId, result.filePaths);
+  });
+  ipcMain.handle("files:attachDropped", (_event, projectId: string, paths: string[]) => toAttachments(projectId, paths));
+  ipcMain.handle("files:readAttachment", (_event, path: string) => {
+    if (!attachable.has(path)) throw new Error("This file wasn't attached from this computer");
+    return readExternalAttachment(path);
   });
   // The reliable way to import files: a real OS picker always hands back
   // genuine absolute paths, no matter what quirks a given file has on the

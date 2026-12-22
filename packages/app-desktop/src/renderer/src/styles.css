@@ -3243,8 +3243,10 @@ button.chat-agent-row:hover {
   white-space: nowrap;
 }
 
-.attachment-chip button {
+/* `.chat-input` first: the composer's own button rule (accent fill, wide padding) would win otherwise. */
+.chat-input .attachment-chip button {
   flex-shrink: 0;
+  padding: 0;
   background: none;
   border: none;
   color: var(--ygg-text-muted);
@@ -3259,7 +3261,7 @@ button.chat-agent-row:hover {
   justify-content: center;
 }
 
-.attachment-chip button:hover {
+.chat-input .attachment-chip button:hover:not(:disabled) {
   background: var(--ygg-danger-soft);
   color: var(--ygg-danger);
 }
