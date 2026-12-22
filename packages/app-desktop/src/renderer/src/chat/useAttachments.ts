@@ -23,6 +23,7 @@ export function useAttachments(call: ReturnType<typeof useGateway>["call"]) {
       const blocks = await Promise.all(
         files.map(async (a) => {
           try {
+            if (a.external) return await window.yggdrasil.files.readAttachment(a.relativePath);
             if (a.type === "file") {
               // fs.readDocumentText (not fs.read) — extracts real text out
               // of formats fs.read's plain-utf8 decode would corrupt (a
@@ -39,7 +40,9 @@ export function useAttachments(call: ReturnType<typeof useGateway>["call"]) {
             const listing = res.entries.map((e) => `- ${e.name}${e.type === "directory" ? "/" : ""}`).join("\n");
             return `--- ${a.relativePath}/ (folder) ---\n${listing || "(empty)"}`;
           } catch (err) {
-            return `--- ${a.relativePath} --- (failed to read: ${err instanceof Error ? err.message : String(err)})`;
+            // Images and other binaries have no text: give the agent the path so it can open them.
+            const path = await window.yggdrasil.files.absolutePath(a.relativePath).catch(() => a.relativePath);
+            return `--- ${a.relativePath} --- (failed to read: ${err instanceof Error ? err.message : String(err)}; the file is at ${path})`;
           }
         }),
       );

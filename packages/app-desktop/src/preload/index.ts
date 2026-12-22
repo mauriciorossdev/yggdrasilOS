@@ -789,9 +789,14 @@ const api = {
     /** Stores an image in `assets/` next to the note and returns its address relative to the note. */
     saveAsset: (noteRelativePath: string, fileName: string, data: ArrayBuffer): Promise<{ src: string }> =>
       ipcRenderer.invoke("files:saveAsset", readArg("--ygg-project-id"), noteRelativePath, fileName, new Uint8Array(data)),
-    /** Native picker for the chat's attach button; paths outside the project come back in `rejected`. */
-    pickToAttach: (): Promise<{ attachments: Array<{ relativePath: string; type: "file" | "directory" }>; rejected: string[] }> =>
+    /** Native picker for the chat's attach button; paths outside the project come back as `external`. */
+    pickToAttach: (): Promise<Array<{ relativePath: string; type: "file" | "directory"; external?: true }>> =>
       ipcRenderer.invoke("files:pickToAttach", readArg("--ygg-project-id")),
+    /** Files dropped from the OS on the composer. The paths are resolved here: page code can't make one up. */
+    attachDropped: (files: File[]): Promise<Array<{ relativePath: string; type: "file" | "directory"; external?: true }>> =>
+      ipcRenderer.invoke("files:attachDropped", readArg("--ygg-project-id"), files.map((f) => webUtils.getPathForFile(f)).filter(Boolean)),
+    /** Text of an `external` attachment, ready to go with the message. */
+    readAttachment: (path: string): Promise<string> => ipcRenderer.invoke("files:readAttachment", path),
   },
   clipboard: {
     /** Reads file/folder paths off the OS clipboard after a Finder Copy (see main/clipboardFiles.ts) — macOS only for now. */

@@ -448,10 +448,9 @@ declare global {
         openExternal: (relativePath: string) => Promise<void>;
         absolutePath: (relativePath: string) => Promise<string>;
         saveAsset: (noteRelativePath: string, fileName: string, data: ArrayBuffer) => Promise<{ src: string }>;
-        pickToAttach: () => Promise<{
-          attachments: Array<{ relativePath: string; type: "file" | "directory" }>;
-          rejected: string[];
-        }>;
+        pickToAttach: () => Promise<Array<{ relativePath: string; type: "file" | "directory"; external?: true }>>;
+        attachDropped: (files: File[]) => Promise<Array<{ relativePath: string; type: "file" | "directory"; external?: true }>>;
+        readAttachment: (path: string) => Promise<string>;
       };
       clipboard: {
         readFilePaths: () => Promise<string[]>;

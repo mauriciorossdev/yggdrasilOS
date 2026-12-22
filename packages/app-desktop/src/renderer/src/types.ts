@@ -389,7 +389,8 @@ export type MyShareSummary = {
 // consumed by SessionSidebar.tsx's "Indx" button progress bar.
 export type IndexProgress = { processed: number; total: number };
 
-export type Attachment = { relativePath: string; type: "file" | "directory" };
+/** `external` ones are outside the project and carry an absolute path in `relativePath`. */
+export type Attachment = { relativePath: string; type: "file" | "directory"; external?: true };
 
 // Electron main-process concept (packages/app-desktop/src/main/projects.ts),
 // not a gateway RPC shape — mirrored here for the renderer/preload side.
