@@ -1,7 +1,7 @@
 import { createReadStream, statSync } from "node:fs";
 import { readdir, stat } from "node:fs/promises";
 import { homedir } from "node:os";
-import { join } from "node:path";
+import { basename, dirname, isAbsolute, join, resolve } from "node:path";
 
 /**
  * Parses Claude Code's own native session transcript (the JSONL file it
@@ -36,21 +36,30 @@ export function claudeProjectSlug(absCwd: string): string {
 const DISCOVERY_GRACE_MS = 3000;
 
 /**
- * Finds this pane's own Claude Code transcript by matching filesystem state
- * rather than trusting a predicted filename — confirmed via real-world
- * testing that `claude --session-id <uuid>` is NOT honored when spawned as a
- * genuine interactive pty (an Ink TUI in a real node-pty session): Claude
- * Code silently keeps the flag but still mints its own random session id
- * for the transcript file, unlike headless/-p mode (tool-cli-delegate's own
- * usage), where --session-id IS honored. Picks the most-recently-created
- * .jsonl in this cwd's project dir with a birth time at/after `spawnedAtMs`
- * (within DISCOVERY_GRACE_MS) — good enough for the common case (one
- * `claude` pane spawned at a time per cwd); two panes spawned in the same
- * cwd within the same couple of seconds can still be misattributed, an
- * accepted edge case. Returns undefined if claude hasn't written its file
- * yet (still starting up) — callers should retry on a later poll.
+ * Where a hook says this pane's transcript is, or undefined when the value
+ * can't be one: it has to be a .jsonl directly inside a folder of a
+ * `projects` directory, since the caller is anything holding the pane token.
  */
-export async function discoverTranscriptPath(absCwd: string, spawnedAtMs: number): Promise<string | undefined> {
+export function transcriptPathFromHook(value: unknown): string | undefined {
+  if (typeof value !== "string" || !isAbsolute(value)) return undefined;
+  const path = resolve(value);
+  return path.endsWith(".jsonl") && basename(dirname(dirname(path))) === "projects" ? path : undefined;
+}
+
+/**
+ * Fallback for a pane whose hooks haven't said where its transcript is (they
+ * are off, or haven't run): the most recently created .jsonl in this cwd's
+ * project dir, born at/after `spawnedAtMs` (within DISCOVERY_GRACE_MS) and not
+ * `taken` by another pane. It is a guess: several `claude` panes in one cwd
+ * can still be mixed up, which is why the hooks' answer always wins. `claude
+ * --session-id` isn't an alternative: an interactive pty invocation ignores it
+ * for the transcript's name. Returns undefined if there is no candidate yet.
+ */
+export async function discoverTranscriptPath(
+  absCwd: string,
+  spawnedAtMs: number,
+  taken: ReadonlySet<string> = new Set(),
+): Promise<string | undefined> {
   const dir = join(homedir(), ".claude", "projects", claudeProjectSlug(absCwd));
   let entries: string[];
   try {
@@ -63,6 +72,7 @@ export async function discoverTranscriptPath(absCwd: string, spawnedAtMs: number
   for (const name of entries) {
     if (!name.endsWith(".jsonl")) continue;
     const path = join(dir, name);
+    if (taken.has(path)) continue;
     let s;
     try {
       s = await stat(path);
@@ -98,6 +108,7 @@ type RawLine = {
   timestamp?: string;
   isMeta?: boolean;
   isSidechain?: boolean;
+  isCompactSummary?: boolean;
   message?: {
     role?: string;
     content?: string | RawContentBlock[];
@@ -113,6 +124,15 @@ function toolResultText(content: RawContentBlock["content"]): string {
       .join("\n");
   }
   return "";
+}
+
+/** A slash command is stored as XML-ish tags, and what it printed as another "user" turn: give back what was typed. */
+function typedText(content: string): string {
+  if (/^<local-command-(stdout|stderr|caveat)>/.test(content)) return "";
+  const name = content.startsWith("<command-") && /<command-name>([^<]*)<\/command-name>/.exec(content)?.[1];
+  if (!name) return content;
+  const args = /<command-args>([\s\S]*?)<\/command-args>/.exec(content)?.[1]?.trim();
+  return args ? `${name} ${args}` : name;
 }
 
 /** One JSONL line -> zero or more render-ready messages (an assistant line's content array can mix thinking/tool_use/text blocks). */
@@ -133,11 +153,14 @@ export function parseTranscriptLine(line: string): TranscriptMessage[] {
   if (raw.isMeta || raw.isSidechain) return [];
 
   const timestamp = raw.timestamp ?? "";
+  // The summary Claude writes for itself when it compacts is stored as a "user" turn; nobody typed it.
+  if (raw.isCompactSummary) return [{ kind: "assistant_text", text: "*Conversation compacted*", timestamp }];
   const content = raw.message?.content;
   const isUser = raw.type === "user";
 
   if (typeof content === "string") {
-    return content ? [{ kind: isUser ? "user" : "assistant_text", text: content, timestamp }] : [];
+    const text = isUser ? typedText(content) : content;
+    return text ? [{ kind: isUser ? "user" : "assistant_text", text, timestamp }] : [];
   }
   if (!Array.isArray(content)) return [];
 

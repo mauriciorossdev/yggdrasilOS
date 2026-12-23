@@ -188,7 +188,7 @@ export async function startPaneControlServer(
       ...panes.values(),
       ...extra.map((t) => ({
         id: t.id,
-        title: (t.flowNodeId && teamNodeNames?.get(t.flowNodeId)) || t.id,
+        title: (t.flowNodeId && teamNodeNames?.get(t.flowNodeId)) || t.label || t.id,
         cwd: projectPath,
         createdAt: 0,
         sessionKey: t.sessionKey,

@@ -140,14 +140,15 @@ type TerminalHandle = {
   /** Date.now() at spawn — discoverTranscriptPath's search window start. Set only for command === "claude"; undefined for every other pane (transcript feature doesn't apply). */
   transcriptSpawnedAt?: number;
   /**
-   * Path to this `claude` pane's own Claude Code JSONL transcript, resolved
-   * lazily via claudeTranscript.ts's discoverTranscriptPath (filesystem
-   * discovery, not a predicted filename — --session-id is NOT honored by a
-   * genuinely interactive/pty `claude` invocation, confirmed empirically;
-   * only headless/-p mode honors it). undefined until readTranscript's first
-   * successful discovery; re-attempted on every readTranscript call until found.
+   * Path to this `claude` pane's own Claude Code JSONL transcript: what its
+   * hooks report (setTranscriptPath), or until then a guess from
+   * claudeTranscript.ts's discoverTranscriptPath.
    */
   transcriptPath?: string;
+  /** transcriptPath came from the pane's own hooks, so it is kept even before the file exists. */
+  transcriptReported?: boolean;
+  /** What a script pane runs ("npm run storybook"), to name it in listings. */
+  label?: string;
   /** Byte offset into transcriptPath already consumed by readTranscript — lets repeated polls read only newly-appended bytes instead of re-parsing a potentially huge file every time. */
   transcriptOffset: number;
   /** A trailing partial JSONL line held back from the last readTranscript call (the writer flushed mid-object) — re-prefixed onto the next read rather than dropped. */
@@ -422,6 +423,7 @@ export function createTerminal(
     sessionKey: params.sessionKey,
     command: params.command,
     cwd: spawnCwd.cwd,
+    label: params.id.startsWith("script:") ? [params.command, ...(params.args ?? [])].join(" ") : undefined,
     // Read by the pane (terminal:cwdFallback) to explain why it isn't where it was saved.
     cwdFallback: spawnCwd.missing ? { missing: spawnCwd.missing, cwd: spawnCwd.cwd } : undefined,
     transcriptSpawnedAt: params.command === "claude" ? Date.now() : undefined,
@@ -526,6 +528,7 @@ export function listTerminals(): Array<{
   flowNodeId?: string;
   sessionKey?: string;
   command?: string;
+  label?: string;
 }> {
   return [...terminals.values()].map((h) => ({
     id: h.id,
@@ -533,6 +536,7 @@ export function listTerminals(): Array<{
     flowNodeId: h.flowNodeId,
     sessionKey: h.sessionKey,
     command: h.command,
+    label: h.label,
   }));
 }
 
@@ -566,7 +570,19 @@ export function readTerminalOutputAtWidth(id: TerminalId, cols: number, maxChars
   return readBufferText(handle.mobileTerm).slice(-maxChars);
 }
 
-/** Path to this pane's Claude Code transcript, if it's a `claude` pane spawned with a minted --session-id — see TerminalHandle.transcriptPath. undefined for any other pane, or an unknown id. */
+/** A pane's hooks say which transcript it is writing; it changes on /clear and /resume. */
+export function setTranscriptPath(id: TerminalId, path: string): void {
+  const handle = terminals.get(id);
+  if (!handle) return;
+  handle.transcriptReported = true;
+  if (handle.transcriptPath === path) return;
+  handle.transcriptPath = path;
+  handle.transcriptOffset = 0;
+  handle.transcriptLeftover = "";
+  handle.transcriptCache = [];
+}
+
+/** Path to this pane's Claude Code transcript — see TerminalHandle.transcriptPath. undefined until known, or for an unknown id. */
 export function getTranscriptPath(id: TerminalId): string | undefined {
   return terminals.get(id)?.transcriptPath;
 }
@@ -594,24 +610,31 @@ export async function readTranscript(
   if (!handle || handle.transcriptSpawnedAt === undefined) return { available: false, messages: [] };
 
   if (!handle.transcriptPath) {
-    handle.transcriptPath = await discoverTranscriptPath(handle.cwd, handle.transcriptSpawnedAt);
+    const taken = new Set([...terminals.values()].flatMap((h) => (h !== handle && h.transcriptPath ? [h.transcriptPath] : [])));
+    const found = await discoverTranscriptPath(handle.cwd, handle.transcriptSpawnedAt, taken);
+    // A hook may have reported the real one while we were looking.
+    handle.transcriptPath ??= found;
     if (!handle.transcriptPath) return { available: true, messages: [] };
   }
 
+  const path = handle.transcriptPath;
   try {
     const { messages, newOffset, newLeftover } = await readTranscriptTail(
-      handle.transcriptPath,
+      path,
       handle.transcriptOffset,
       handle.transcriptLeftover,
     );
+    // The pane moved to another file meanwhile (/clear, /resume): these lines belong to the old one.
+    if (handle.transcriptPath !== path) return { available: true, messages: [] };
     if (messages.length > 0) handle.transcriptCache.push(...messages);
     handle.transcriptOffset = newOffset;
     handle.transcriptLeftover = newLeftover;
     return { available: true, messages: handle.transcriptCache.slice(-TRANSCRIPT_TAIL_LIMIT) };
   } catch {
     // Discovery picked a candidate that turned out to be unreadable/gone —
-    // reset and let the next poll's discovery try again from scratch.
-    handle.transcriptPath = undefined;
+    // reset and let the next poll's discovery try again from scratch. A path the
+    // hooks reported is right even while its file isn't written yet.
+    if (!handle.transcriptReported) handle.transcriptPath = undefined;
     return { available: true, messages: handle.transcriptCache.slice(-TRANSCRIPT_TAIL_LIMIT) };
   }
 }
