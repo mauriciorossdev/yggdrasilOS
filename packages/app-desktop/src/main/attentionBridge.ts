@@ -3,7 +3,7 @@
  * run by Claude Code as a hook in every `claude` pane the app opens — see
  * claudePaneSettings.ts's attention hooks and notes/features/attention-inbox.md.
  *
- *   node attentionBridge.js <prompt|ask|notification|stop|end>
+ *   node attentionBridge.js <session|prompt|ask|notification|stop|end>
  *
  * Reads the hook's JSON from stdin and forwards the event to this project's
  * paneControlServer (POST /attention). Where to send it and which pane it is
@@ -41,6 +41,7 @@ function readStdin(): Promise<string> {
 }
 
 type HookInput = {
+  transcript_path?: unknown;
   message?: unknown;
   notification_type?: unknown;
   tool_input?: { questions?: Array<{ question?: unknown }> };
@@ -49,6 +50,7 @@ type HookInput = {
 /** The body POST /attention expects for one hook call. Exported for tests. */
 export function attentionBody(event: string, paneIdValue: string, input: HookInput): Record<string, unknown> {
   const body: Record<string, unknown> = { event, paneId: paneIdValue };
+  if (typeof input.transcript_path === "string") body.transcriptPath = input.transcript_path;
   if (event === "notification") {
     body.message = input.message;
     body.notificationType = input.notification_type;

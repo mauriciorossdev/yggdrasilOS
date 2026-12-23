@@ -3,6 +3,7 @@
 import type { CreatedWorktree } from "@yggdrasil/git-worktrees";
 import type { BrowserWindow } from "electron";
 import { type AttentionEvent, parseAttentionEvent } from "../attention.js";
+import { transcriptPathFromHook } from "../claudeTranscript.js";
 import type { CreatePaneSpec, PaneSummary } from "../paneControlServer.js";
 import type { QueueSource } from "../paneQueue.js";
 import type { SubmitResult, SubmitWhen } from "../paneQueueHost.js";
@@ -14,6 +15,7 @@ import {
   readTerminalOutputAtWidth,
   readTranscript,
   restoreTerminalNativeSize,
+  setTranscriptPath,
   terminalExists,
 } from "../terminals.js";
 import { parseWorktreeOption } from "../worktreeOption.js";
@@ -188,8 +190,9 @@ export async function handlePaneRoutes(ctx: PaneRoutesContext, { req, res, url, 
     // live panes are accepted.
     const body = await readJsonBody(req);
     const paneId = typeof body.paneId === "string" ? body.paneId : "";
-    const event = parseAttentionEvent(body);
-    if (!event) {
+    // "session" only says where the transcript is; it isn't an attention state.
+    const event = body.event === "session" ? null : parseAttentionEvent(body);
+    if (!event && body.event !== "session") {
       sendJson(res, 400, { error: "unknown attention event" });
       return true;
     }
@@ -197,7 +200,9 @@ export async function handlePaneRoutes(ctx: PaneRoutesContext, { req, res, url, 
       sendJson(res, 404, { error: "no such pane in this project" });
       return true;
     }
-    attention?.(paneId, event);
+    const transcript = transcriptPathFromHook(body.transcriptPath);
+    if (transcript) setTranscriptPath(paneId, transcript);
+    if (event) attention?.(paneId, event);
     sendJson(res, 200, { ok: true });
     return true;
   }

@@ -145,6 +145,8 @@ function sanitizeAttention(raw: unknown, d: AttentionSettings): AttentionSetting
 export function attentionHooks(bridgeCommand: string): Record<string, unknown[]> {
   const run = (event: string) => [{ type: "command", command: `${bridgeCommand} ${event}`, timeout: 5 }];
   return {
+    // Fires at start, /clear and /resume: how the app learns which transcript the pane writes.
+    SessionStart: [{ hooks: run("session") }],
     UserPromptSubmit: [{ hooks: run("prompt") }],
     PreToolUse: [{ matcher: "AskUserQuestion", hooks: run("ask") }],
     Notification: [{ hooks: run("notification") }],

@@ -1,5 +1,8 @@
-import { describe, it, expect } from "vitest";
-import { claudeProjectSlug, parseClaudeTranscript } from "./claudeTranscript.js";
+import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { afterEach, describe, it, expect, vi } from "vitest";
+import { claudeProjectSlug, discoverTranscriptPath, parseClaudeTranscript, transcriptPathFromHook } from "./claudeTranscript.js";
 
 function line(obj: unknown): string {
   return JSON.stringify(obj);
@@ -128,5 +131,50 @@ describe("parseClaudeTranscript", () => {
     });
 
     expect(parseClaudeTranscript(raw)).toEqual([{ kind: "assistant_text", text: "ok", timestamp: "t1" }]);
+  });
+});
+
+describe("compaction summary", () => {
+  it("becomes a short marker instead of a message the user never typed", () => {
+    const line = JSON.stringify({ type: "user", isCompactSummary: true, timestamp: "t", message: { content: "This session is being continued..." } });
+    expect(parseClaudeTranscript(line)).toEqual([{ kind: "assistant_text", text: "*Conversation compacted*", timestamp: "t" }]);
+  });
+});
+
+describe("transcriptPathFromHook", () => {
+  it("accepts only a .jsonl inside a projects folder", () => {
+    const good = join(tmpdir(), ".claude", "projects", "-p", "abc.jsonl");
+    expect(transcriptPathFromHook(good)).toBe(good);
+    for (const bad of [undefined, 3, "projects/-p/a.jsonl", join(tmpdir(), "secrets.jsonl"), join(tmpdir(), "projects", "-p", "a.txt")]) {
+      expect(transcriptPathFromHook(bad)).toBeUndefined();
+    }
+  });
+});
+
+describe("discoverTranscriptPath", () => {
+  afterEach(() => vi.unstubAllEnvs());
+
+  it("skips a transcript another pane already has", async () => {
+    const home = await mkdtemp(join(tmpdir(), "ygg-home-"));
+    vi.stubEnv("HOME", home);
+    vi.stubEnv("USERPROFILE", home);
+    const dir = join(home, ".claude", "projects", claudeProjectSlug("/w/app"));
+    await mkdir(dir, { recursive: true });
+    const mine = join(dir, "mine.jsonl");
+    await writeFile(mine, "");
+    expect(await discoverTranscriptPath("/w/app", Date.now() - 1000)).toBe(mine);
+    expect(await discoverTranscriptPath("/w/app", Date.now() - 1000, new Set([mine]))).toBeUndefined();
+    await rm(home, { recursive: true, force: true });
+  });
+});
+
+describe("slash commands", () => {
+  const user = (content: string) => parseClaudeTranscript(JSON.stringify({ type: "user", timestamp: "t", message: { content } }));
+
+  it("shows what was typed, not the tags around it", () => {
+    expect(user("<command-name>/clear</command-name>\n <command-message>clear</command-message>\n <command-args></command-args>")[0]).toMatchObject({ text: "/clear" });
+    expect(user("<command-message>loop</command-message>\n<command-name>/loop</command-name>\n<command-args>5m check</command-args>")[0]).toMatchObject({ text: "/loop 5m check" });
+    expect(user("<local-command-stdout>Resume cancelled</local-command-stdout>")).toEqual([]);
+    expect(user("why does <command-name> show up?")[0]).toMatchObject({ text: "why does <command-name> show up?" });
   });
 });

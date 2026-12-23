@@ -179,6 +179,14 @@ describe("isUserInput", () => {
 });
 
 describe("attentionBody", () => {
+  it("passes on where the pane's transcript is", () => {
+    expect(attentionBody("session", "p1", { transcript_path: "/h/.claude/projects/-p/a.jsonl" })).toEqual({
+      event: "session",
+      paneId: "p1",
+      transcriptPath: "/h/.claude/projects/-p/a.jsonl",
+    });
+  });
+
   it("carries the notification text and type, or the question asked", () => {
     expect(attentionBody("notification", "p1", { message: "Allow?", notification_type: "permission_prompt" })).toEqual({
       event: "notification",

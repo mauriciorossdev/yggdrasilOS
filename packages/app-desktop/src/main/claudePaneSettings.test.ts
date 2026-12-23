@@ -140,7 +140,7 @@ describe("attention hooks", () => {
 
   it("runs the bridge with each event and matches only AskUserQuestion among tools", () => {
     const hooks = attentionHooks(cmd) as Record<string, Array<{ matcher?: string; hooks: Array<{ command: string }> }>>;
-    expect(Object.keys(hooks).sort()).toEqual(["Notification", "PreToolUse", "SessionEnd", "Stop", "UserPromptSubmit"]);
+    expect(Object.keys(hooks).sort()).toEqual(["Notification", "PreToolUse", "SessionEnd", "SessionStart", "Stop", "UserPromptSubmit"]);
     expect(hooks.PreToolUse![0]!.matcher).toBe("AskUserQuestion");
     expect(hooks.Stop![0]!.hooks[0]!.command).toBe(`${cmd} stop`);
   });
