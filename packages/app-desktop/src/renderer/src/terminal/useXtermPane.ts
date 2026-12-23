@@ -4,7 +4,7 @@ import { Terminal } from "@xterm/xterm";
 import { FitAddon } from "@xterm/addon-fit";
 import { WebLinksAddon } from "@xterm/addon-web-links";
 import { openTerminalUrl, terminalLinkHandler } from "./terminalLinks.js";
-import { getThemeColors, onThemeApplied, terminalColors } from "@yggdrasil/ui-kit";
+import { getThemeColors, onThemeApplied, terminalColors, terminalContrast } from "@yggdrasil/ui-kit";
 import { t as tStandalone } from "../i18n/index.js";
 import type { LeafPane } from "./paneTree.js";
 import { attachCopyOnSelect, copiedNotice } from "./copyOnSelect.js";
@@ -43,6 +43,7 @@ export function useXtermPane(params: Params): void {
         fontFamily: 'ui-monospace, "SF Mono", Consolas, monospace',
         fontSize: 13,
         theme: terminalColors(getThemeColors()),
+        minimumContrastRatio: terminalContrast(getThemeColors()),
         // Without this, ConPTY's line-wrap padding makes xterm.js misplace or
         // drop characters (spaces included) when a redrawing TUI like the
         // `claude` CLI repaints a line — see preload's windowsBuildNumber.
@@ -72,6 +73,7 @@ export function useXtermPane(params: Params): void {
       // Re-tone live when the user changes the theme (the terminal cannot read CSS variables).
       entry.unsubTheme = onThemeApplied((core) => {
         term.options.theme = terminalColors(core);
+        term.options.minimumContrastRatio = terminalContrast(core);
       });
       registry.set(leaf.id, entry);
 

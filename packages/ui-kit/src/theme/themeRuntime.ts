@@ -1,3 +1,4 @@
+import { isLightColor } from "./color.js";
 import { DEFAULT_THEME, type ThemeCore, type ThemeSettings } from "./types.js";
 import { resolveCore, themeToCssVars } from "./resolve.js";
 
@@ -11,6 +12,9 @@ const listeners = new Set<(core: ThemeCore) => void>();
 export function applyTheme(settings: ThemeSettings): void {
   const root = document.documentElement.style;
   for (const [name, value] of Object.entries(themeToCssVars(settings))) root.setProperty(name, value);
+  // tokens.css swaps the dark-only colors off this attribute.
+  if (isLightColor(resolveCore(settings).bg)) document.documentElement.dataset.themeMode = "light";
+  else delete document.documentElement.dataset.themeMode;
   // styles.css keys square pane corners off this attribute.
   if (settings.paneCorners === "square") document.documentElement.dataset.paneCorners = "square";
   else delete document.documentElement.dataset.paneCorners;

@@ -4,7 +4,7 @@ import { FitAddon } from "@xterm/addon-fit";
 import "@xterm/xterm/css/xterm.css";
 import type { PluginRecord } from "../types.js";
 import { getThemeColors, onThemeApplied } from "@yggdrasil/ui-kit";
-import { terminalColors } from "@yggdrasil/ui-kit";
+import { terminalColors, terminalContrast } from "@yggdrasil/ui-kit";
 import { terminalLinkHandler } from "../terminal/terminalLinks.js";
 import { buildStudioTerminalLaunch, type StudioTerminalHarness } from "./studioContext.js";
 import { t } from "../i18n/index.js";
@@ -67,6 +67,7 @@ export const StudioTerminalPane = forwardRef<StudioAgentHandle, Props>(function 
       fontFamily: 'ui-monospace, "SF Mono", Consolas, monospace',
       fontSize: 13,
       theme: terminalColors(getThemeColors()),
+      minimumContrastRatio: terminalContrast(getThemeColors()),
     });
     const fitAddon = new FitAddon();
     term.loadAddon(fitAddon);
@@ -88,6 +89,7 @@ export const StudioTerminalPane = forwardRef<StudioAgentHandle, Props>(function 
     term.onData((data) => void window.yggdrasil.terminals.write(id, data));
     const unsubTheme = onThemeApplied((core) => {
       term.options.theme = terminalColors(core);
+      term.options.minimumContrastRatio = terminalContrast(core);
     });
     const unsubData = window.yggdrasil.terminals.onData((tid, chunk) => {
       if (tid === id) term.write(chunk);

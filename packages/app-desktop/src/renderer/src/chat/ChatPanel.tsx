@@ -1,6 +1,7 @@
 import { ApprovalBar, MessageList, waitingElsewhere } from "@yggdrasil/ui-kit";
 import type { useTerminalPanes } from "../terminal/terminalPanesStore.js";
 import { ChatInput } from "./ChatInput.js";
+import { ComposerMenu } from "./ComposerMenu.js";
 import { ComposerToolbar } from "./ComposerToolbar.js";
 import { QueuedMessages } from "./QueuedMessages.js";
 import { useI18n } from "../i18n/index.js";
@@ -15,6 +16,8 @@ type Props = {
   onManageAgents: () => void;
   terminalPanes: ReturnType<typeof useTerminalPanes>["panes"];
   onOpenTerminalPanel: (id: string) => void;
+  /** Narrow column (the Browser tab's dock): the composer pickers fold into one menu. */
+  compact?: boolean;
 };
 
 /** The conversation column: messages, the approval bar, the input and its toolbar. */
@@ -22,6 +25,7 @@ export function ChatPanel(props: Props) {
   const { chat, attachments, onOpenFile: openFile, onManageAgents, terminalPanes, onOpenTerminalPanel: openTerminalPanel } = props;
   const { state, dispatch, send, stop, resumeQueue, queueCall, setMode, cycleMode, respondApproval, selectSession } = chat;
   const { t } = useI18n();
+  const Composer = props.compact ? ComposerMenu : ComposerToolbar;
   const elsewhere = waitingElsewhere(state)[0];
   const queue = state.sessionKey ? state.queues[state.sessionKey] : undefined;
   // An engine's turn can run for minutes without streaming text: keep "Stop" up for all of it.
@@ -73,7 +77,7 @@ export function ChatPanel(props: Props) {
             onRemoveAttachment={attachments.removeAttachment}
             onCycleMode={cycleMode}
           />
-          <ComposerToolbar
+          <Composer
             agents={state.agents}
             activeAgentId={state.activeAgentId}
             onSelectAgent={(agentId) => dispatch({ type: "SET_ACTIVE_AGENT", agentId })}

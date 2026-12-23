@@ -25,12 +25,12 @@ const listeners = new Set<() => void>();
 
 function set(patch: Partial<BrowserAgentState>): void {
   const next = { ...state, ...patch };
-  if (next.dockedId === state.dockedId && next.open === state.open && next.width === state.width && next.slot === state.slot) return;
-  const persistedChanged = next.dockedId !== state.dockedId || next.open !== state.open || next.width !== state.width;
+  if (next.dockedId === state.dockedId && next.chat === state.chat && next.open === state.open && next.width === state.width && next.slot === state.slot) return;
+  const persistedChanged = next.dockedId !== state.dockedId || next.chat !== state.chat || next.open !== state.open || next.width !== state.width;
   state = next;
   if (persistedChanged) {
     try {
-      localStorage.setItem(KEY, JSON.stringify({ dockedId: next.dockedId, open: next.open, width: next.width }));
+      localStorage.setItem(KEY, JSON.stringify({ dockedId: next.dockedId, chat: next.chat, open: next.open, width: next.width }));
     } catch {
       // storage unavailable: preferences just won't survive a restart
     }
@@ -52,7 +52,9 @@ export function useBrowserAgent(): BrowserAgentState {
 }
 
 /** Which pane lives in the dock (null: none — it is back in the Terminal tab's grid). */
-export const dockPane = (id: string | null): void => set({ dockedId: id });
+export const dockPane = (id: string | null): void => set({ dockedId: id, chat: false });
+/** Shows the Chat conversation in the dock; a docked pane goes back to the Terminal grid. */
+export const dockChat = (): void => set({ dockedId: null, chat: true });
 export const setDockOpen = (open: boolean): void => set({ open });
 export const toggleDockOpen = (): void => set({ open: !state.open });
 export const setDockWidth = (width: number): void => set({ width });

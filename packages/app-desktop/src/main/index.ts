@@ -55,6 +55,7 @@ import { getGithubAccount } from "@yggdrasil/tool-github";
 import { writeStatuslineConfig } from "./statuslineConfig.js";
 import { stopWhisperServer } from "./whisperServer.js";
 import { loadIdeSettings, openProjectInIde } from "./ideSettings.js";
+import { installThemesIpc } from "./ipc/themesIpc.js";
 import { defaultThemeSettings, loadThemeSettings, saveThemeSettings, type ThemeSettings } from "./themeSettings.js";
 import { loadClaudePaneSettings, setAttentionBridgeCommand, attentionEnabled, currentAttentionSettings } from "./claudePaneSettings.js";
 import {
@@ -1285,6 +1286,7 @@ function registerIpc(): void {
   ipcMain.handle("theme:reset", () => applyTheme(defaultThemeSettings()));
 
   installDashboardIpc();
+  installThemesIpc();
   lspIpc = installLspIpc({
     userDataDir: app.getPath("userData"),
     projectForSender: (sender) => {

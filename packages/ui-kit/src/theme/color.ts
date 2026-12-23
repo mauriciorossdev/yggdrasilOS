@@ -1,6 +1,11 @@
 // Small hex-color helpers for the theme engine. Only #rrggbb is supported:
 // that is all the settings store accepts (main/themeSettings.ts).
 
+/** True when dark text reads better than white on `bg`: the theme is a light one. */
+export function isLightColor(bg: string): boolean {
+  return contrastRatio(bg, "#000000") > contrastRatio(bg, "#ffffff");
+}
+
 export function isHexColor(value: unknown): value is string {
   return typeof value === "string" && /^#[0-9a-fA-F]{6}$/.test(value);
 }

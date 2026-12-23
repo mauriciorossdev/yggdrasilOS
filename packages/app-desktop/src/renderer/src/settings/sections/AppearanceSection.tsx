@@ -4,6 +4,7 @@ import { PRESETS, findPreset } from "@yggdrasil/ui-kit";
 import { resolveCore, themeWarnings } from "@yggdrasil/ui-kit";
 import { applyTheme } from "@yggdrasil/ui-kit";
 import { useI18n } from "../../i18n/index.js";
+import { MyThemes } from "./MyThemes.js";
 import { Catalog } from "../../ui/Catalog.js";
 import { Button, Input, Select } from "../../ui/index.js";
 import { SettingRow, SettingsGroup } from "../layout.js";
@@ -25,6 +26,8 @@ export function AppearanceSection() {
 
   // Another window (or a reset) changed the theme.
   useEffect(() => window.yggdrasil.theme.onChange(setTheme), []);
+  // `initial` is the theme this window opened with: ask for the one in use now.
+  useEffect(() => void window.yggdrasil.theme.get().then(setTheme), []);
   useEffect(() => () => clearTimeout(timer.current), []);
 
   const commit = (next: ThemeSettings) => {
@@ -119,6 +122,8 @@ export function AppearanceSection() {
       <div className="set-actions">
         <Button onClick={() => void window.yggdrasil.theme.reset()}>{t("set.appearance.reset")}</Button>
       </div>
+
+      <MyThemes core={core} paneCorners={theme.paneCorners} onApply={commit} />
 
       <Catalog />
     </>

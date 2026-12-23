@@ -148,6 +148,16 @@ declare global {
         reset: () => Promise<ThemeSettings>;
         onChange: (handler: (settings: ThemeSettings) => void) => () => void;
       };
+      themes: {
+        list: () => Promise<import("../../main/themeLibrary.js").SavedTheme[]>;
+        save: (
+          name: string,
+          theme: import("../../main/themeLibrary.js").SharedTheme,
+        ) => Promise<import("../../main/themeLibrary.js").SavedTheme>;
+        delete: (id: string) => Promise<void>;
+        export: (id: string) => Promise<boolean>;
+        import: () => Promise<import("../../main/themeLibrary.js").SavedTheme | "invalid" | null>;
+      };
       lsp: {
         start: (language: string) => Promise<unknown>;
         send: (sessionId: string, message: unknown) => void;

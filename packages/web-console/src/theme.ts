@@ -3,7 +3,7 @@ import { applyTheme, DEFAULT_THEME, PRESETS, type ThemeCore, type ThemeSettings 
 /**
  * The console's theme: one of the desktop app's presets, or the console's own light theme,
  * remembered per browser. The light theme lives here, not in the kit: the kit's presets
- * also feed the desktop app's theme picker, and the app isn't styled for a light background.
+ * also feed the desktop app's theme picker, which has no light preset.
  */
 const STORAGE_KEY = "yggdrasil.console.theme";
 export const LIGHT_ID = "light";
