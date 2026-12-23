@@ -13,9 +13,10 @@ export const BROWSER_AGENT_ROLE =
 export const MIN_DOCK_WIDTH = 300;
 export const DEFAULT_DOCK_WIDTH = 420;
 
-export type BrowserAgentPrefs = { dockedId: string | null; open: boolean; width: number };
+/** `chat`: the dock shows the current Chat conversation instead of a terminal pane (`dockedId`). */
+export type BrowserAgentPrefs = { dockedId: string | null; chat: boolean; open: boolean; width: number };
 
-export const DEFAULT_PREFS: BrowserAgentPrefs = { dockedId: null, open: false, width: DEFAULT_DOCK_WIDTH };
+export const DEFAULT_PREFS: BrowserAgentPrefs = { dockedId: null, chat: false, open: false, width: DEFAULT_DOCK_WIDTH };
 
 export function parsePrefs(raw: string | null): BrowserAgentPrefs {
   if (!raw) return DEFAULT_PREFS;
@@ -23,6 +24,7 @@ export function parsePrefs(raw: string | null): BrowserAgentPrefs {
     const p = JSON.parse(raw) as Partial<BrowserAgentPrefs>;
     return {
       dockedId: typeof p.dockedId === "string" && p.dockedId ? p.dockedId : null,
+      chat: p.chat === true && !p.dockedId,
       open: p.open === true,
       width: typeof p.width === "number" && Number.isFinite(p.width) ? Math.max(MIN_DOCK_WIDTH, Math.round(p.width)) : DEFAULT_DOCK_WIDTH,
     };

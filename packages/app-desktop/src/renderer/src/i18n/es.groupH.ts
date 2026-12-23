@@ -2,6 +2,9 @@ import type { enGroupH } from "./en.groupH.js";
 
 export const esGroupH: Record<keyof typeof enGroupH, string> = {
   "browser.newTab": "Nueva pestaña",
+  "browser.agent.useChat": "Usar el chat actual",
+  "browser.agent.change": "Cambiar lo que muestra este panel",
+  "browser.agent.openChatTab": "Abrir en la pestaña Chat",
   "browser.agent.title": "Agente del navegador",
   "browser.agent.moveToTerminal": "Mover a la pestaña Terminal",
   "browser.agent.hide": "Ocultar (el agente sigue en ejecución)",
@@ -31,7 +34,7 @@ export const esGroupH: Record<keyof typeof enGroupH, string> = {
   "browser.viewport.laptop": "Portátil",
   "browser.viewport.desktop": "Escritorio",
   "browser.agent.button": "Agente",
-  "browser.agent.buttonTitle": "Agente del navegador: un agente de terminal que puede leer, guardar y descargar contenido de esta página",
+  "browser.agent.buttonTitle": "Agente del navegador: un agente de terminal que trabaja con esta página, o el chat actual",
   "browser.devtools": "Herramientas de desarrollo (F12)",
   "browser.loadError": "No se pudo cargar la página: {error}",
   "browser.dismiss": "Descartar",

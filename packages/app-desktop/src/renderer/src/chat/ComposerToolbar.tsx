@@ -3,7 +3,7 @@ import type { ModelOverride } from "@yggdrasil/ui-kit";
 import { useI18n } from "../i18n/index.js";
 import type { TerminalPaneSummary } from "../terminal/terminalPanesStore.js";
 
-type Props = {
+export type ComposerProps = {
   agents: AgentInfo[];
   activeAgentId: string | null;
   onSelectAgent: (agentId: string) => void;
@@ -52,7 +52,7 @@ export function ComposerToolbar({
   engines = [],
   sessionEngine = null,
   hasMessages = false,
-}: Props) {
+}: ComposerProps) {
   const { t } = useI18n();
   const engine = engines.find((e) => e.id === activeAgentId);
   const offered = hasMessages && !sessionEngine ? [] : engines;

@@ -2,6 +2,7 @@ import { contextBridge, ipcRenderer, webUtils, type IpcRendererEvent } from "ele
 import type { UpdateState } from "../main/updateFlow.js";
 import type { TelemetryView } from "../main/telemetry.js";
 import type { InstallChoices as PackageInstallChoices, InstallEntry as PackageInstallEntry } from "../main/complementoPackage.js";
+import type { SavedTheme } from "../main/themeLibrary.js";
 import type { CommunityEntry } from "../main/catalog/community.js";
 import type { CommunityReview, PackageExportResult, PackageOpenResult } from "../main/ipc/packageIpc.js";
 import { release } from "node:os";
@@ -164,6 +165,14 @@ const api = {
       ipcRenderer.on("theme:changed", listener);
       return () => ipcRenderer.removeListener("theme:changed", listener);
     },
+  },
+  /** Saved themes (main/themeLibrary.ts). Applying one is just theme.set. */
+  themes: {
+    list: (): Promise<SavedTheme[]> => ipcRenderer.invoke("themes:list"),
+    save: (name: string, theme: SavedTheme["theme"]): Promise<SavedTheme> => ipcRenderer.invoke("themes:save", name, theme),
+    delete: (id: string): Promise<void> => ipcRenderer.invoke("themes:delete", id),
+    export: (id: string): Promise<boolean> => ipcRenderer.invoke("themes:export", id),
+    import: (): Promise<SavedTheme | "invalid" | null> => ipcRenderer.invoke("themes:import"),
   },
   lsp: {
     start: (language: string): Promise<unknown> => ipcRenderer.invoke("lsp:start", language),

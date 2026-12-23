@@ -129,7 +129,7 @@ export function AgentsSidebar({ state, visible, onNewProjectAgent }: Props) {
           <ChevronDoubleRightIcon className="hero-icon" />
         </button>
       </header>
-      <button type="button" className="chat-agents-new" onClick={() => setCreating(true)}>
+      <button type="button" className="new-chat chat-agents-new" onClick={() => setCreating(true)}>
         <PlusIcon className="hero-icon" /> {t("chat.agents.new")}
       </button>
       {creating && (

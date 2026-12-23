@@ -28,6 +28,8 @@ import { PluginToolRuntime } from "../plugins/PluginToolRuntime.js";
 import { DashboardView } from "../dashboard/DashboardView.js";
 import { useTerminalPanes } from "../terminal/terminalPanesStore.js";
 import { ChatPanel } from "./ChatPanel.js";
+import { useBrowserAgent } from "../browser/browserAgentStore.js";
+import { createPortal } from "react-dom";
 import { AgentsSidebar } from "./AgentsSidebar.js";
 import { SidePanelStack } from "./SidePanelStack.js";
 import { useAttachments } from "./useAttachments.js";
@@ -84,6 +86,8 @@ export function ChatView() {
     openFile,
     openPluginPanel,
   });
+  const browserDock = useBrowserAgent();
+  const chatInBrowser = activeMainTab === "browser" && browserDock.open && browserDock.chat && !!browserDock.slot;
   const attachments = useAttachments(call);
   const chat = useChatSession({ call, onEvent, t, attachments, connected });
   const { state, respondApproval, selectSession, newChat, renameSession, deleteSession } = chat;
@@ -161,7 +165,23 @@ export function ChatView() {
               (e.g. saving a file in FileContentPanel) had nowhere visible to
               be answered and just timed out. Same pendingApproval/respondApproval,
               just surfaced as a floating banner when Chat isn't the active tab. */}
-          {state.pendingApproval && activeMainTab !== "chat" && (
+          {/* The same conversation as the Chat tab, inside the Browser tab's dock. */}
+          {chatInBrowser &&
+            createPortal(
+              <div className="chat-column">
+                <ChatPanel
+                  compact
+                  chat={chat}
+                  attachments={attachments}
+                  onOpenFile={openFile}
+                  onManageAgents={() => setSettingsSection("agent")}
+                  terminalPanes={terminalPanes}
+                  onOpenTerminalPanel={openTerminalPanel}
+                />
+              </div>,
+              browserDock.slot!,
+            )}
+          {state.pendingApproval && activeMainTab !== "chat" && !chatInBrowser && (
             <div className="approval-bar-overlay">
               <ApprovalBar key={state.pendingApproval.requestId} approval={state.pendingApproval} onRespond={respondApproval} />
             </div>

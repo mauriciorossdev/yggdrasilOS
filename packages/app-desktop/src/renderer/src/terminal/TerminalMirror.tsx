@@ -2,7 +2,7 @@ import { useEffect, useRef } from "react";
 import { Terminal } from "@xterm/xterm";
 import "@xterm/xterm/css/xterm.css";
 import { getThemeColors, onThemeApplied } from "@yggdrasil/ui-kit";
-import { terminalColors } from "@yggdrasil/ui-kit";
+import { terminalColors, terminalContrast } from "@yggdrasil/ui-kit";
 import { terminalLinkHandler } from "./terminalLinks.js";
 
 /**
@@ -25,6 +25,7 @@ export function TerminalMirror({ id, interactive = false, pinBottom = false }: {
       fontFamily: 'ui-monospace, "SF Mono", Consolas, monospace',
       fontSize: 13,
       theme: terminalColors(getThemeColors()),
+      minimumContrastRatio: terminalContrast(getThemeColors()),
       disableStdin: !interactive,
       cursorBlink: interactive,
       scrollback: 2000,
@@ -50,6 +51,7 @@ export function TerminalMirror({ id, interactive = false, pinBottom = false }: {
     observer.observe(container);
     const unsubTheme = onThemeApplied((core) => {
       term.options.theme = terminalColors(core);
+      term.options.minimumContrastRatio = terminalContrast(core);
     });
 
     let live = true;

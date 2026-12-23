@@ -54,8 +54,31 @@
   --project-border-color: transparent;
   /* Unlike the window line, panels still need an edge with no project color. */
   --project-panel-border-color: var(--ygg-border);
-  --project-accent-color: var(--ygg-accent);
-  /* its pairs (theme/projectColor.ts): text on the color, and the color as text or line */
-  --project-accent-fg: var(--ygg-accent-fg);
-  --project-accent-ink: var(--ygg-accent);
+}
+
+/* A light background (themeRuntime.ts sets the attribute): what tokens above assume about a dark one. */
+:root[data-theme-mode="light"] {
+  color-scheme: light;
+
+  /* tinted with the accent: darkening with black would turn a pastel into grey */
+  --ygg-sidebar: color-mix(in srgb, var(--ygg-bg) 93%, var(--ygg-accent));
+  --ygg-text-strong: var(--ygg-text);
+  --ygg-surface-2: color-mix(in srgb, var(--ygg-surface) 94%, var(--ygg-text));
+  --ygg-border: color-mix(in srgb, var(--ygg-surface) 86%, var(--ygg-text));
+  --ygg-border-strong: color-mix(in srgb, var(--ygg-surface) 74%, var(--ygg-text));
+  --ygg-text-2: color-mix(in srgb, var(--ygg-text) 88%, var(--ygg-bg));
+  --ygg-text-muted: color-mix(in srgb, var(--ygg-text) 66%, var(--ygg-bg));
+  --ygg-text-dim: color-mix(in srgb, var(--ygg-text) 48%, var(--ygg-bg));
+  --ygg-accent-hover: color-mix(in srgb, var(--ygg-accent) 85%, black);
+
+  --ygg-status-working: #8a5a00;
+  --ygg-status-working-soft: color-mix(in srgb, #f0b84a 30%, var(--ygg-bg));
+  --ygg-status-checking: #1d57b0;
+  --ygg-status-checking-soft: color-mix(in srgb, #5b9bf0 22%, var(--ygg-bg));
+  --ygg-status-ready: #1c7236;
+  --ygg-status-ready-soft: color-mix(in srgb, #4cbe6c 24%, var(--ygg-bg));
+  --ygg-danger: #b3321c;
+  --ygg-danger-text: #96270f;
+  --ygg-danger-soft: color-mix(in srgb, #e0715c 20%, var(--ygg-bg));
+  --ygg-danger-border: color-mix(in srgb, #e0715c 55%, var(--ygg-bg));
 }

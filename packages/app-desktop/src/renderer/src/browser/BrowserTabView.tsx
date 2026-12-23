@@ -4,6 +4,7 @@ import {
   ArrowPathIcon,
   ArrowRightIcon,
   ArrowTopRightOnSquareIcon,
+  ArrowsRightLeftIcon,
   ChatBubbleLeftIcon,
   CodeBracketSquareIcon,
   CpuChipIcon,
@@ -25,6 +26,7 @@ import { useI18n } from "../i18n/index.js";
 import { clampDockWidth } from "./browserAgentState.js";
 import { findViewportPreset, fitViewport, VIEWPORT_PRESETS, uncoveredWidth } from "./browserViewports.js";
 import {
+  dockChat,
   dockPane,
   requestCreateBrowserAgent,
   setBrowserAgentSlot,
@@ -34,6 +36,7 @@ import {
   useBrowserAgent,
 } from "./browserAgentStore.js";
 import { requestFocusPane, useTerminalPanes } from "../terminal/terminalPanesStore.js";
+import { requestTab } from "../chat/mainTabsBridge.js";
 import { getActiveTab } from "../ui/mainTabsStore.js";
 import { notifyTerminalTabVisible } from "../terminal/terminalBridge.js";
 import { terminalLaunchClis } from "../onboarding/harnessFilter.js";
@@ -139,6 +142,25 @@ function AgentDock({ launchClis, bodyRef }: DockProps) {
       <div className="browser-agent-resize" onPointerDown={startResize} role="separator" aria-orientation="vertical" />
       <div className="browser-agent-header">
         <span className="browser-agent-title">{t("browser.agent.title")}</span>
+        {(agent.dockedId || agent.chat) && (
+          <button type="button" className="icon-btn" title={t("browser.agent.change")} aria-label={t("browser.agent.change")} onClick={() => dockPane(null)}>
+            <ArrowsRightLeftIcon className="hero-icon" />
+          </button>
+        )}
+        {agent.chat && (
+          <button
+            type="button"
+            className="icon-btn"
+            title={t("browser.agent.openChatTab")}
+            aria-label={t("browser.agent.openChatTab")}
+            onClick={() => {
+              setDockOpen(false);
+              requestTab("chat");
+            }}
+          >
+            <ArrowTopRightOnSquareIcon className="hero-icon" />
+          </button>
+        )}
         {agent.dockedId && (
           <button
             type="button"
@@ -158,12 +180,18 @@ function AgentDock({ launchClis, bodyRef }: DockProps) {
           <XMarkIcon className="hero-icon" />
         </button>
       </div>
-      {agent.dockedId ? (
+      {agent.chat ? (
+        // ChatView renders the conversation in here (it owns the chat state).
+        <div className="browser-agent-slot browser-agent-chat" ref={setBrowserAgentSlot} />
+      ) : agent.dockedId ? (
         <div className="browser-agent-slot" ref={setBrowserAgentSlot} />
       ) : (
         <div className="browser-agent-empty">
           <p className="muted">{t("browser.agent.emptyIntro")}</p>
           <div className="browser-agent-empty-list">
+            <button type="button" className="new-chat" onClick={dockChat}>
+              {t("browser.agent.useChat")}
+            </button>
             {launchClis.map((cli) => (
               <button
                 key={cli.id}

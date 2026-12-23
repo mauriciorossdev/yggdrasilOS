@@ -1,4 +1,3 @@
-import { getThemeColors, onThemeApplied, projectColorVars, type ThemeCore } from "@yggdrasil/ui-kit";
 import { useCallback, useEffect, useState } from "react";
 import {
   ArrowsPointingInIcon,
@@ -74,13 +73,8 @@ export function TitleBar() {
   );
 
   useEffect(() => {
-    // No project color: drop the inline override so tokens.css defaults apply
-    // (the accent default follows the user's theme).
+    // The project color marks the window and its terminals only: buttons keep the theme's accent.
     const root = document.documentElement.style;
-    const paint = (core: ThemeCore) => {
-      if (!borderColor) return;
-      for (const [name, value] of Object.entries(projectColorVars(borderColor, [core.bg, core.surface]))) root.setProperty(name, value);
-    };
     if (borderColor) {
       // Pulse the border glow a couple of times, then let it rest (see .app-shell::before).
       const shell = document.querySelector(".app-shell");
@@ -94,16 +88,10 @@ export function TitleBar() {
       }
       root.setProperty("--project-border-color", borderColor);
       root.setProperty("--project-panel-border-color", borderColor);
-      paint(getThemeColors());
     } else {
       root.removeProperty("--project-border-color");
       root.removeProperty("--project-panel-border-color");
-      root.removeProperty("--project-accent-color");
-      root.removeProperty("--project-accent-fg");
-      root.removeProperty("--project-accent-ink");
     }
-    // The readable shades depend on the theme's backgrounds.
-    return onThemeApplied(paint);
   }, [borderColor]);
 
   const projectId = window.yggdrasil.projectId;

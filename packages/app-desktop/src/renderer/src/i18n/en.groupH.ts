@@ -1,6 +1,9 @@
 // Group H. Keys: <area>.<name>.
 export const enGroupH = {
   "browser.newTab": "New tab",
+  "browser.agent.useChat": "Use the current chat",
+  "browser.agent.change": "Change what's in this panel",
+  "browser.agent.openChatTab": "Open in the Chat tab",
   "browser.agent.title": "Browser agent",
   "browser.agent.moveToTerminal": "Move to the Terminal tab",
   "browser.agent.hide": "Hide (the agent keeps running)",
@@ -30,7 +33,7 @@ export const enGroupH = {
   "browser.viewport.laptop": "Laptop",
   "browser.viewport.desktop": "Desktop",
   "browser.agent.button": "Agent",
-  "browser.agent.buttonTitle": "Browser agent: a terminal agent that can read, save and download from this page",
+  "browser.agent.buttonTitle": "Browser agent: a terminal agent that works with this page, or the current chat",
   "browser.devtools": "Developer tools (F12)",
   "browser.loadError": "Couldn't load the page: {error}",
   "browser.dismiss": "Dismiss",
