@@ -21,10 +21,11 @@ import {
   type YggPackage,
 } from "../complementoPackage.js";
 import { CatalogError } from "../catalog/errors.js";
-import { COMMUNITY_REPO, communitySourceUrl, fetchCommunityPackage, listCommunity, type CommunityEntry } from "../catalog/community.js";
+import { COMMUNITY_REPO, communitySourceUrl, fetchCommunityPackage, fetchCommunityTheme, listCommunity, type CommunityEntry, type CommunityThemeEntry } from "../catalog/community.js";
 import { MAX_PLUGIN_BYTES, readPlugin } from "../dashboardTransfer.js";
 import { PLUGIN_ID_RE, globalPluginsDir, projectPluginsDir, type PluginScope } from "../plugins.js";
 import { getProject } from "../projects.js";
+import { addTheme, ThemeFileError, type SavedTheme } from "../themeLibrary.js";
 
 const logFile = (): string => join(app.getPath("userData"), "catalog-installs.json");
 const backupDir = (): string => join(app.getPath("userData"), "plugins-backup");
@@ -64,7 +65,32 @@ export type CommunityReview = { planId: string; plan: InstallPlan; sourceUrl: st
 export function registerPackageIpc(): void {
   // What the last listing returned. A review is made from this, never from hashes or commits the window sends.
   let community: CommunityEntry[] = [];
-  const refresh = async (): Promise<CommunityEntry[]> => (community = await listCommunity({ cacheDir: join(app.getPath("userData"), "community-cache") }));
+  let communityThemes: CommunityThemeEntry[] = [];
+  const refresh = async (): Promise<CommunityEntry[]> => {
+    const index = await listCommunity({ cacheDir: join(app.getPath("userData"), "community-cache") });
+    communityThemes = index.themes;
+    return (community = index.complementos);
+  };
+
+  ipcMain.handle("package:communityThemes", () =>
+    answer(async (): Promise<CommunityThemeEntry[]> => {
+      await refresh();
+      return communityThemes;
+    }),
+  );
+
+  // Downloads the theme and keeps it in the user's own themes. The window applies what comes back.
+  ipcMain.handle("package:communityTheme", (_event, id: string) =>
+    answer(async (): Promise<SavedTheme> => {
+      if (!communityThemes.some((t) => t.id === id)) await refresh();
+      const entry = communityThemes.find((t) => t.id === id);
+      if (!entry) throw new CatalogError("badSource", "That theme is not in the catalog");
+      // The file was already checked: what can still refuse it is a full list of saved themes.
+      return addTheme(app.getPath("userData"), await fetchCommunityTheme(entry)).catch((err) => {
+        throw err instanceof ThemeFileError ? new CatalogError("themesFull", err.message) : err;
+      });
+    }),
+  );
 
   ipcMain.handle("package:communityList", () => answer(refresh));
 

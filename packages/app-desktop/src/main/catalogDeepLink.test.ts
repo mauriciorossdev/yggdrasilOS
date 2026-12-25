@@ -1,25 +1,31 @@
 import { describe, expect, it } from "vitest";
-import { catalogIdFromUrl } from "./catalogDeepLink.js";
+import { catalogLinkFromUrl } from "./catalogDeepLink.js";
 
-const id = (raw: string) => catalogIdFromUrl(new URL(raw));
+const link = (raw: string) => catalogLinkFromUrl(new URL(raw));
 
-describe("catalogIdFromUrl", () => {
+describe("catalogLinkFromUrl", () => {
   it("reads the id of a catalog link", () => {
-    expect(id("yggdrasil://catalog/ejemplo-reloj")).toBe("ejemplo-reloj");
-    expect(id("yggdrasil://catalog/clock/")).toBe("clock");
+    expect(link("yggdrasil://catalog/ejemplo-reloj")).toEqual({ kind: "complemento", id: "ejemplo-reloj" });
+    expect(link("yggdrasil://catalog/clock/")).toEqual({ kind: "complemento", id: "clock" });
+  });
+
+  it("reads the id of a theme link", () => {
+    expect(link("yggdrasil://catalog/theme/rosa-pastel")).toEqual({ kind: "theme", id: "rosa-pastel" });
+    expect(link("yggdrasil://catalog/theme/a/b")).toBeNull();
+    expect(link("yggdrasil://catalog/theme/..%2Fevil")).toBeNull();
   });
 
   it("ignores other links", () => {
-    expect(id("yggdrasil://open-project?id=x")).toBeNull();
-    expect(id("https://catalog/clock")).toBeNull();
-    expect(id("yggdrasil://catalog")).toBeNull();
+    expect(link("yggdrasil://open-project?id=x")).toBeNull();
+    expect(link("https://catalog/clock")).toBeNull();
+    expect(link("yggdrasil://catalog")).toBeNull();
   });
 
   it("refuses anything that is not a plain id", () => {
-    expect(id("yggdrasil://catalog/..%2Fevil")).toBeNull();
-    expect(id("yggdrasil://catalog/a/b")).toBeNull();
-    expect(id("yggdrasil://catalog/Clock")).toBeNull();
-    expect(id("yggdrasil://catalog/a%20b")).toBeNull();
-    expect(id(`yggdrasil://catalog/${"a".repeat(65)}`)).toBeNull();
+    expect(link("yggdrasil://catalog/..%2Fevil")).toBeNull();
+    expect(link("yggdrasil://catalog/a/b")).toBeNull();
+    expect(link("yggdrasil://catalog/Clock")).toBeNull();
+    expect(link("yggdrasil://catalog/a%20b")).toBeNull();
+    expect(link(`yggdrasil://catalog/${"a".repeat(65)}`)).toBeNull();
   });
 });

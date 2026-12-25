@@ -12777,3 +12777,7 @@ textarea.repo-input.mono { font-family: var(--ygg-font-mono); font-size: 12px; }
   /* The dock never takes the wheel or a scrollbar of its own; TerminalMirror pins it to the bottom in code. */
   overflow: hidden;
 }
+
+.catalog-detail .appearance-swatches {
+  margin-bottom: 8px;
+}

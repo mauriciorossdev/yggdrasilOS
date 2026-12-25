@@ -96,6 +96,7 @@ export const esCatalog: Record<keyof typeof enCatalog, string> = {
   "flow.picker.delete": "Borrar el rol «{name}»",
   "flow.picker.addNode": "Añadir «{name}» como nodo conectado",
   "flow.picker.deleteConfirm": "¿Borrar el rol guardado «{name}»? Se quita para todos tus proyectos.",
+  "catalog.err.themesFull": "«Mis temas» está lleno. Borra uno y vuelve a intentar.",
   "catalog.err.unsafePath": "Ruta no segura: {path}",
   "catalog.err.link": "{path} es un enlace, así que no se escribe nada ahí.",
   "catalog.err.outside": "{path} apunta fuera del proyecto.",

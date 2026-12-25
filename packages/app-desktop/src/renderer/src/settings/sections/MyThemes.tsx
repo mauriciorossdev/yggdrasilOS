@@ -1,8 +1,9 @@
 import { useEffect, useState } from "react";
-import { DEFAULT_PRESET_ID, type ThemeCore, type ThemeSettings } from "@yggdrasil/ui-kit";
+import type { ThemeCore, ThemeSettings } from "@yggdrasil/ui-kit";
 import { useI18n } from "../../i18n/index.js";
 import { Button, Input } from "../../ui/index.js";
 import { SettingRow, SettingsGroup } from "../layout.js";
+import { settingsForTheme } from "../themeSettings.js";
 
 type Saved = Awaited<ReturnType<typeof window.yggdrasil.themes.list>>[number];
 
@@ -21,12 +22,7 @@ export function MyThemes({ core, paneCorners, onApply }: Props) {
   const reload = () => window.yggdrasil.themes.list().then(setThemes);
   useEffect(() => void reload(), []);
 
-  const apply = ({ theme: { paneCorners: corners, ...colors } }: Saved) =>
-    onApply({
-      presetId: DEFAULT_PRESET_ID,
-      overrides: colors,
-      ...(corners === "square" ? { paneCorners: "square" as const } : {}),
-    });
+  const apply = (saved: Saved) => onApply(settingsForTheme(saved.theme));
 
   const run = async (action: () => Promise<unknown>) => {
     setNotice(null);

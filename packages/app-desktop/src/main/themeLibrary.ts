@@ -137,9 +137,15 @@ export function saveTheme(userDataDir: string, rawName: unknown, colors: unknown
 /** An imported theme never replaces one of the user's: a taken name gets a number. */
 export async function importTheme(userDataDir: string, filePath: string): Promise<SavedTheme> {
   if ((await stat(filePath)).size > MAX_FILE_BYTES) throw new ThemeFileError("file too large");
-  const parsed = parseThemeFile(await readFile(filePath, "utf8"));
+  return addTheme(userDataDir, parseThemeFile(await readFile(filePath, "utf8")));
+}
+
+/** Adds a theme that came from outside. Adding the same one again gives back the one already saved. */
+export function addTheme(userDataDir: string, parsed: { name: string; theme: SharedTheme }): Promise<SavedTheme> {
   return change(userDataDir, (themes) => {
-    const same = themes.find((t) => t.name === parsed.name && JSON.stringify(t.theme) === JSON.stringify(parsed.theme));
+    // The one saved before may carry a number, when the user already had another theme with that name.
+    const numbered = (name: string) => name === parsed.name || name.replace(/ \d+$/, "") === parsed.name.slice(0, MAX_NAME - 5);
+    const same = themes.find((t) => numbered(t.name) && JSON.stringify(t.theme) === JSON.stringify(parsed.theme));
     if (same) return { themes, result: same };
     let name = parsed.name;
     for (let n = 2; themes.some((t) => t.name === name); n++) name = `${parsed.name.slice(0, MAX_NAME - 5)} ${n}`;

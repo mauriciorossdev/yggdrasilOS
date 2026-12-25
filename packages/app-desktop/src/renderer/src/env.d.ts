@@ -508,6 +508,8 @@ declare global {
         install: (planId: string, choices: PackageInstallChoices) => Promise<PackageInstallResult>;
         installs: () => Promise<PackageInstallEntry[]>;
         communityList: () => Promise<CatalogResult<CommunityEntry[]>>;
+        communityThemes: () => Promise<CatalogResult<import("./types.js").CommunityThemeEntry[]>>;
+        communityTheme: (id: string) => Promise<CatalogResult<Awaited<ReturnType<Window["yggdrasil"]["themes"]["list"]>>[number]>>;
         communityReview: (id: string) => Promise<CatalogResult<CommunityReview>>;
         uninstall: (dir: string, force: boolean) => Promise<PackageUninstallResult>;
       };
@@ -555,8 +557,8 @@ declare global {
         setVariable: (name: string, value: string) => Promise<CatalogResult<void>>;
         installed: () => Promise<CatalogResult<CatalogInstalled[]>>;
         remove: (type: CatalogType, id: string) => Promise<CatalogResult<{ kept: string[] }>>;
-        onOpenRequest: (handler: (id: string) => void) => () => void;
-        takePendingOpen: () => Promise<string | null>;
+        onOpenRequest: (handler: (link: import("./types.js").CatalogLink) => void) => () => void;
+        takePendingOpen: () => Promise<import("./types.js").CatalogLink | null>;
       };
       skills: {
         list: () => Promise<SkillInfo[]>;

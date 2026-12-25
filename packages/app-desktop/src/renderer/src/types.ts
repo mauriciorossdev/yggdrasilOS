@@ -915,5 +915,19 @@ export type CommunityEntry = {
   size: number;
   updatedAt: string;
 };
+export type CatalogLink = { kind: "complemento" | "theme"; id: string };
+export type CommunityThemeEntry = {
+  id: string;
+  name: string;
+  version: string;
+  description: string;
+  author: string;
+  tags: string[];
+  theme: { bg: string; surface: string; text: string; accent: string; paneCorners: "rounded" | "square" };
+  commit: string;
+  sha256: string;
+  size: number;
+  updatedAt: string;
+};
 export type CommunityReview = { planId: string; plan: PackagePlan; sourceUrl: string; commit: string; author: string };
 
