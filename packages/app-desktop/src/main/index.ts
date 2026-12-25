@@ -121,7 +121,7 @@ import { registerIdeIpc } from "./ipc/ideIpc.js";
 import { registerPreferencesIpc } from "./ipc/preferencesIpc.js";
 import { registerAgentsIpc } from "./ipc/agentsIpc.js";
 import { registerCatalogIpc } from "./ipc/catalogIpc.js";
-import { catalogIdFromUrl } from "./catalogDeepLink.js";
+import { catalogLinkFromUrl, type CatalogLink } from "./catalogDeepLink.js";
 import { killSandbox, sweepSandbox } from "./catalog/sandbox.js";
 import { registerPackageIpc } from "./ipc/packageIpc.js";
 import { registerPluginsIpc } from "./ipc/pluginsIpc.js";
@@ -200,16 +200,16 @@ function handleDeepLink(url: string): void {
   }
   if (parsed.protocol !== `${YGG_PROTOCOL}:`) return;
   if (parsed.hostname === "open-project") void openProjectDeepLink(parsed);
-  const catalogId = catalogIdFromUrl(parsed);
-  if (catalogId) void openCatalogDeepLink(catalogId);
+  const catalogLink = catalogLinkFromUrl(parsed);
+  if (catalogLink) void openCatalogDeepLink(catalogLink);
 }
 
 /** Catalog item asked for by a link, per window, until that window's renderer takes it (it may still be loading). */
-const pendingCatalogOpen = new Map<number, string>();
+const pendingCatalogOpen = new Map<number, CatalogLink>();
 
-/** `yggdrasil://catalog/<id>`: shows the Catalog on that complemento in a window (the default project's if none is
+/** A `yggdrasil://catalog/…` link: shows the Catalog on that item in a window (the default project's if none is
  * open). It only selects the item; installing still goes through the review in the app. */
-async function openCatalogDeepLink(id: string): Promise<void> {
+async function openCatalogDeepLink(link: CatalogLink): Promise<void> {
   const open = () => [...projectWindows.values()].map((e) => e.window).filter((w) => !w.isDestroyed());
   if (open().length === 0) {
     const target = defaultProjectId ? await getProject(defaultProjectId) : null;
@@ -220,8 +220,8 @@ async function openCatalogDeepLink(id: string): Promise<void> {
   if (!win || win.isDestroyed()) return;
   if (win.isMinimized()) win.restore();
   win.focus();
-  pendingCatalogOpen.set(win.webContents.id, id);
-  win.webContents.send("catalog:openRequest", { id });
+  pendingCatalogOpen.set(win.webContents.id, link);
+  win.webContents.send("catalog:openRequest", link);
 }
 
 // Only one Electron process ever runs for this app (createProjectBrowserWindow
@@ -1340,9 +1340,9 @@ function registerIpc(): void {
   registerAgentsIpc();
   registerCatalogIpc();
   ipcMain.handle("catalog:takePendingOpen", (event) => {
-    const id = pendingCatalogOpen.get(event.sender.id) ?? null;
+    const link = pendingCatalogOpen.get(event.sender.id) ?? null;
     pendingCatalogOpen.delete(event.sender.id);
-    return id;
+    return link;
   });
   setPanePromptDir(join(app.getPath("userData"), "pane-prompts"));
   setPaneCliPath(panesCliPath());

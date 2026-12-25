@@ -3,7 +3,8 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { fetchCommunityPackage, listCommunity, parseIndex, type CommunityEntry } from "./community.js";
+import { fetchCommunityPackage, fetchCommunityTheme, listCommunity, parseIndex, parseThemeIndex, type CommunityEntry, type CommunityThemeEntry } from "./community.js";
+import { addTheme, saveTheme, themeFileContent } from "../themeLibrary.js";
 import { packageToText, type YggPackage } from "../complementoPackage.js";
 
 const commit = "a".repeat(40);
@@ -75,12 +76,12 @@ describe("parseIndex", () => {
 describe("listCommunity", () => {
   it("downloads the index, and keeps a copy for when there is no connection", async () => {
     const { fetchImpl, urls } = stub({ "/main/index.json": JSON.stringify({ version: 1, items: [item()] }) });
-    expect((await listCommunity({ fetchImpl, cacheDir: dir, baseUrl: "https://example.test/repo" })).map((e) => e.id)).toEqual(["clock"]);
+    expect((await listCommunity({ fetchImpl, cacheDir: dir, baseUrl: "https://example.test/repo" })).complementos.map((e) => e.id)).toEqual(["clock"]);
     expect(urls).toEqual(["https://example.test/repo/main/index.json"]);
     const offline = (async () => {
       throw new TypeError("fetch failed");
     }) as typeof fetch;
-    expect((await listCommunity({ fetchImpl: offline, cacheDir: dir, baseUrl: "https://example.test/repo" })).map((e) => e.id)).toEqual(["clock"]);
+    expect((await listCommunity({ fetchImpl: offline, cacheDir: dir, baseUrl: "https://example.test/repo" })).complementos.map((e) => e.id)).toEqual(["clock"]);
   });
 
   it("fails when there is no connection and no copy", async () => {
@@ -124,5 +125,53 @@ describe("fetchCommunityPackage", () => {
   it("reports a failed download", async () => {
     const { text } = makePackage();
     await expect(fetchCommunityPackage(entryFor(text), { fetchImpl: stub({ "/package.yggpkg.json": 500 }).fetchImpl, baseUrl: "https://example.test/repo" })).rejects.toThrow(/HTTP 500/);
+  });
+});
+
+const colors = { bg: "#fff0f5", surface: "#ffffff", text: "#4a2a3a", accent: "#d6336c", paneCorners: "rounded" as const };
+const themeItem = (over: Record<string, unknown> = {}) => ({
+  id: "clock", kind: "theme", name: "Pink", version: "1.0.0", description: "Pink", author: "someone", license: "MIT", tags: [],
+  theme: colors, path: "temas/clock/theme.json", sha256: "b".repeat(64), size: 100, commit, updatedAt: "2026-12-23T00:00:00Z", ...over,
+});
+
+describe("shared themes", () => {
+  const base = "https://example.test/repo";
+  const file = themeFileContent({ id: "clock", name: "Pink", theme: colors });
+  const entry = (over: Record<string, unknown> = {}): CommunityThemeEntry => parseThemeIndex({ version: 1, items: [themeItem({ sha256: sha(file), ...over })] })[0]!;
+
+  it("are a list of their own, even with the id of a complemento", () => {
+    const raw = { version: 1, items: [item(), themeItem()] };
+    expect(parseIndex(raw).map((e) => e.name)).toEqual(["Clock"]);
+    expect(parseThemeIndex(raw).map((e) => e.name)).toEqual(["Pink"]);
+  });
+
+  it("are left out with a wrong path or a color that is not a color", () => {
+    const items = [themeItem({ path: "temas/other/theme.json" }), themeItem({ theme: { ...colors, bg: "url(https://example.test/x)" } }), themeItem({ commit: "main" })];
+    expect(parseThemeIndex({ version: 1, items })).toEqual([]);
+  });
+
+  it("stay in the copy kept for when there is no connection", async () => {
+    const { fetchImpl } = stub({ "/main/index.json": JSON.stringify({ version: 1, items: [item(), themeItem()] }) });
+    await listCommunity({ fetchImpl, cacheDir: dir, baseUrl: base });
+    const offline = (async () => {
+      throw new TypeError("fetch failed");
+    }) as typeof fetch;
+    const cached = await listCommunity({ fetchImpl: offline, cacheDir: dir, baseUrl: base });
+    expect([cached.complementos.length, cached.themes.map((t) => t.theme)]).toEqual([1, [colors]]);
+  });
+
+  it("are downloaded from their commit and checked against the index", async () => {
+    const { fetchImpl, urls } = stub({ "/temas/clock/theme.json": file });
+    expect(await fetchCommunityTheme(entry(), { fetchImpl, baseUrl: base })).toEqual({ name: "Pink", theme: colors });
+    expect(urls).toEqual([`${base}/${commit}/temas/clock/theme.json`]);
+    await expect(fetchCommunityTheme(entry({ sha256: "c".repeat(64) }), { fetchImpl, baseUrl: base })).rejects.toThrow(/hash/);
+    await expect(fetchCommunityTheme(entry({ version: "2.0.0" }), { fetchImpl, baseUrl: base })).rejects.toThrow(/not the one/);
+  });
+
+  it("are kept once however many times they are applied", async () => {
+    await saveTheme(dir, "Pink", { ...colors, accent: "#000000" });
+    const first = await addTheme(dir, { name: "Pink", theme: colors });
+    expect(first.name).toBe("Pink 2");
+    expect(await addTheme(dir, { name: "Pink", theme: colors })).toEqual(first);
   });
 });

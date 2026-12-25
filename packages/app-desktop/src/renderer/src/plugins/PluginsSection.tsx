@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { ArrowDownTrayIcon, ArrowPathIcon, Squares2X2Icon } from "@heroicons/react/20/solid";
-import type { PackageExportResult, PackageInstallEntry, PackageOpenResult, PluginRecord } from "../types.js";
+import type { PackageExportResult, PackageInstallEntry, PackageOpenResult, PluginRecord, CatalogLink } from "../types.js";
 import { CatalogModal } from "../catalog/CatalogModal.js";
 import { PackageExportBlocked, PackageImportReview } from "./PackageDialogs.js";
 import { CollapsibleSection } from "../components/CollapsibleSection.js";
@@ -28,16 +28,16 @@ export function PluginsSection({ plugins, onOpen, onOpenTab, onOpenPanel, onRelo
   const [installs, setInstalls] = useState<PackageInstallEntry[]>([]);
   const [notice, setNotice] = useState<string | null>(null);
   const [catalogOpen, setCatalogOpen] = useState(false);
-  const [catalogFocus, setCatalogFocus] = useState<string | null>(null);
+  const [catalogFocus, setCatalogFocus] = useState<CatalogLink | null>(null);
 
-  // A yggdrasil://catalog/<id> link from the website: open the community catalog on that item. A link that came
+  // A yggdrasil://catalog/… link from the website: open the community catalog on that item. A link that came
   // while this window was loading is waiting in main.
   useEffect(() => {
-    const show = (id: string) => {
-      setCatalogFocus(id);
+    const show = (link: CatalogLink) => {
+      setCatalogFocus(link);
       setCatalogOpen(true);
     };
-    void window.yggdrasil.catalog.takePendingOpen().then((id) => id && show(id));
+    void window.yggdrasil.catalog.takePendingOpen().then((link) => link && show(link));
     return window.yggdrasil.catalog.onOpenRequest(show);
   }, []);
 
@@ -177,7 +177,7 @@ export function PluginsSection({ plugins, onOpen, onOpenTab, onOpenPanel, onRelo
       {catalogOpen && (
         <CatalogModal
           initialSource="yggdrasil"
-          focusId={catalogFocus}
+          focus={catalogFocus}
           onClose={() => {
             setCatalogOpen(false);
             setCatalogFocus(null);

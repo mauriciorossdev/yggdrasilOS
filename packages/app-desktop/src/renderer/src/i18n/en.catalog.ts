@@ -94,6 +94,7 @@ export const enCatalog = {
   "flow.picker.delete": "Delete the role “{name}”",
   "flow.picker.addNode": "Add “{name}” as a connected node",
   "flow.picker.deleteConfirm": "Delete the saved role “{name}”? It is removed for all your projects.",
+  "catalog.err.themesFull": "“My themes” is full. Delete one and try again.",
   "catalog.err.unsafePath": "Unsafe path: {path}",
   "catalog.err.link": "{path} is a link, so nothing is written there.",
   "catalog.err.outside": "{path} points outside the project.",

@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useI18n, type MessageKey } from "../i18n/index.js";
 import { Button, Chip, Input, Modal, Select, Tabs } from "../ui/index.js";
-import type { CatalogEntry, CatalogInstalled, CatalogPreview, CatalogType } from "../types.js";
+import type { CatalogLink, CatalogEntry, CatalogInstalled, CatalogPreview, CatalogType } from "../types.js";
 import { CatalogTools } from "./CatalogTools.js";
 import { CatalogVariables } from "./CatalogVariables.js";
 import { CommunityCatalog } from "./CommunityCatalog.js";
+import { CommunityThemes } from "./CommunityThemes.js";
 import { errorText } from "./errorText.js";
 import { ROLES_CHANGED } from "./rolesChanged.js";
 import { filterCatalog, readableDescription } from "./filterCatalog.js";
@@ -21,11 +22,18 @@ const MAX_ROWS = 100;
  * Search the aitmpl catalogue, read everything a component brings and install it in this project. Nothing is
  * installed without ticking the notice, and the files come from main, which kept the reviewed copy.
  */
-export function CatalogModal({ onClose, onChanged, initialSource = "aitmpl", focusId }: { onClose: () => void; onChanged?: () => void; initialSource?: "aitmpl" | "yggdrasil"; focusId?: string | null }) {
+export function CatalogModal({ onClose, onChanged, initialSource = "aitmpl", focus }: { onClose: () => void; onChanged?: () => void; initialSource?: "aitmpl" | "yggdrasil"; focus?: CatalogLink | null }) {
   const { t } = useI18n();
   const [source, setSource] = useState<"aitmpl" | "yggdrasil">(initialSource);
   const tr = useRef(t);
   tr.current = t;
+  const [shared, setShared] = useState<"complementos" | "themes">(focus?.kind === "theme" ? "themes" : "complementos");
+  // A link can arrive with the window already open, on another tab.
+  useEffect(() => {
+    if (!focus) return;
+    setSource("yggdrasil");
+    setShared(focus.kind === "theme" ? "themes" : "complementos");
+  }, [focus]);
   const [type, setType] = useState<CatalogType>("agent");
   const [entries, setEntries] = useState<CatalogEntry[] | null>(null);
   const [installed, setInstalled] = useState<CatalogInstalled[]>([]);
@@ -143,7 +151,21 @@ export function CatalogModal({ onClose, onChanged, initialSource = "aitmpl", foc
         onSelect={(id) => setSource(id as "aitmpl" | "yggdrasil")}
       />
       {source === "yggdrasil" ? (
-        <CommunityCatalog onChanged={onChanged} focusId={focusId} />
+        <>
+          <Tabs
+            tabs={[
+              { id: "complementos", label: t("community.kindComplementos") },
+              { id: "themes", label: t("community.kindThemes") },
+            ]}
+            active={shared}
+            onSelect={(id) => setShared(id as "complementos" | "themes")}
+          />
+          {shared === "themes" ? (
+            <CommunityThemes focusId={focus?.kind === "theme" ? focus.id : null} />
+          ) : (
+            <CommunityCatalog onChanged={onChanged} focusId={focus?.kind === "complemento" ? focus.id : null} />
+          )}
+        </>
       ) : (
         <>
       <p className="catalog-intro">{t("catalog.intro")}</p>
