@@ -13,11 +13,11 @@
     "dev": "tsc -p tsconfig.json --watch --preserveWatchOutput & node --watch dist/index.js"
   },
   "dependencies": {
-    "better-sqlite3": "^13.0.3"
+    "better-sqlite3": "^13.2.0"
   },
   "devDependencies": {
     "@types/better-sqlite3": "^7.6.12",
-    "typescript": "^7.0.2"
+    "typescript": "^7.1.2"
   },
   "engines": {
     "node": ">=22"

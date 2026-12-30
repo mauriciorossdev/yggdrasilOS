@@ -13,10 +13,10 @@
   "dependencies": {
     "@yggdrasil/sdk": "workspace:*",
     "@yggdrasil/config": "workspace:*",
-    "@slack/bolt": "^5.1.0"
+    "@slack/bolt": "^5.2.1"
   },
   "devDependencies": {
-    "typescript": "^7.0.2"
+    "typescript": "^7.1.2"
   },
   "files": [
     "dist",

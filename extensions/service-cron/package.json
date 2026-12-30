@@ -16,7 +16,7 @@
     "@yggdrasil/config": "workspace:*",
     "@yggdrasil/kernel": "workspace:*",
     "@yggdrasil/pipeline": "workspace:*",
-    "node-cron": "^4.6.0"
+    "node-cron": "^4.6.2"
   },
   "files": [
     "dist",
