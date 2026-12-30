@@ -29,6 +29,7 @@ export { KitHostProvider, useKitHost, type KitHost } from "./host.js";
 export * from "./chat/chatReducer.js";
 export { useChatEvents } from "./chat/useChatEvents.js";
 export { MessageList } from "./chat/MessageList.js";
+export type { AgentRunInfo, EngineAgentPayload } from "./types.js";
 export { Markdown } from "./chat/Markdown.js";
 export { ApprovalBar } from "./chat/ApprovalBar.js";
 export * from "./chat/toolFormat.js";

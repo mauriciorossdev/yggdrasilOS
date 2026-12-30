@@ -1,4 +1,4 @@
-import type { ChatState } from "./chatReducer.js";
+import { isWorking, type ChatState } from "./chatReducer.js";
 
 export type AgentStatus =
   | { kind: "approval"; toolName: string }
@@ -6,6 +6,7 @@ export type AgentStatus =
   | { kind: "responding" }
   | { kind: "thinking" }
   | { kind: "speaking" }
+  | { kind: "delegated" }
   | null;
 
 /**
@@ -23,7 +24,9 @@ export function deriveAgentStatus(state: ChatState, isSpeaking: boolean): AgentS
   if (waiting) return { kind: "approval", toolName: waiting.toolName };
   if (state.runningTools.length > 0) return { kind: "running", tools: state.runningTools };
   if (state.isStreaming) return { kind: "responding" };
-  if (state.isTurnActive) return { kind: "thinking" };
+  const delegated = state.awaitingAgents && state.messages.some((m) => isWorking(m.agent));
+  if (state.isTurnActive && !delegated) return { kind: "thinking" };
   if (isSpeaking) return { kind: "speaking" };
+  if (state.isTurnActive) return { kind: "delegated" };
   return null;
 }

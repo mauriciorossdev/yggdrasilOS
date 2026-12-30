@@ -46,7 +46,7 @@ export type TurnHandlers = {
   /** A top-level agent changed; it carries its whole subtree. */
   onAgent?: (run: AgentRun) => void;
   /** Text the main conversation wrote before a tool or agent call: it comes before it. */
-  onSegment?: (text: string) => void;
+  onSegment?: (text: string, reply: boolean) => void;
 };
 
 const isAgentTool = (name: string) => name === "Agent" || name === "Task";
@@ -87,16 +87,26 @@ export class TurnCollector {
     return this.texts.length ? this.texts.slice(this.segmented).join("\n\n").trim() : this.text;
   }
 
+  /** A background agent ended and Claude hasn't started the turn in which it reports it. */
+  awaitingReport = false;
+
+  /** No report came after all: the last result stands. */
+  settle(): void {
+    this.awaitingReport = false;
+    this.finished = true;
+  }
+
   /** A result arrived and no background agent is still working. */
   get done(): boolean {
     return this.finished && this.background.size === 0;
   }
 
   /** What was written so far stays above whatever comes next (a tool, an agent, a new user message). */
-  closeSegment(): void {
+  /** `reply`: an answer to the user, not a notice before a tool. */
+  closeSegment(reply = false): void {
     const segment = this.texts.slice(this.segmented).join("\n\n").trim();
     this.segmented = this.texts.length;
-    if (segment) this.handlers.onSegment?.(segment);
+    if (segment) this.handlers.onSegment?.(segment, reply);
   }
 
   feed(e: ClaudeEvent): void {
@@ -107,11 +117,18 @@ export class TurnCollector {
         if (e.subtype === "init") {
           this.usage.apiKeySource = e.apiKeySource;
           this.usage.model = e.model;
+          // Each turn of the conversation starts with one, also those Claude starts itself.
+          this.finished = false;
+          this.awaitingReport = false;
         } else if (e.subtype === "task_started") {
           if (e.is_backgrounded && e.task_id) this.background.add(e.task_id);
           if (e.tool_use_id) this.agents.describe(e.tool_use_id, { type: e.subagent_type, background: e.is_backgrounded });
         } else if (e.subtype === "task_notification") {
-          if (e.task_id) this.background.delete(e.task_id);
+          // Claude reports a background agent in a turn of its own: the input stays open for it.
+          if (e.task_id && this.background.delete(e.task_id) && this.finished) {
+            this.finished = false;
+            this.awaitingReport = true;
+          }
           if (e.tool_use_id) this.agents.end(e.tool_use_id, e.status === "failed" ? "failed" : e.status === "stopped" ? "stopped" : "done");
         }
         return;
@@ -173,6 +190,8 @@ export class TurnCollector {
       }
       case "result": {
         this.finished = true;
+        // An agent still works in the background: what was answered can't wait for it.
+        if (this.background.size > 0) this.closeSegment(true);
         // `subtype` says "success" even for "Login expired": is_error is what counts.
         this.error = e.is_error ? e.result || e.subtype || "error" : undefined;
         // A message sent mid-turn can get its own result: add them up.

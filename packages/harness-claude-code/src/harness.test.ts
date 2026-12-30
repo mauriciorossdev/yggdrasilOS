@@ -63,6 +63,21 @@ describe("Claude Code engine", () => {
     expect(asked.map((r) => r.args.folder)).toEqual([project]);
   });
 
+  it("still takes messages while a second background agent works", async () => {
+    const { run } = setup();
+    const result = await run("chain", {
+      steering: {
+        listen: (listener) => {
+          setTimeout(() => expect(listener({ text: "and this", consumed: () => {} })).toBe(true), 200);
+          return () => {};
+        },
+      },
+    });
+    expect(result.classification).toBe("ok");
+    expect(result.text).toBe("one launched\n\ntwo launched\n\nGot: and this\n\nboth done");
+    expect(result.historyText).toBe("both done");
+  });
+
   it("takes a message sent mid-turn and saves it where the model read it", async () => {
     const { run } = setup();
     let consumed = 0;
@@ -95,6 +110,16 @@ describe("Claude Code engine", () => {
       fiveHour: { usedPercentage: 11, resetsAt: 100 },
       sevenDay: { usedPercentage: 40, resetsAt: 200 },
     });
+  });
+
+  it("announces the text before a tool as the tool starts, and keeps the rest apart", async () => {
+    const { run, events } = setup();
+    const result = await run("tool");
+    const names = events.map((e) => e.name);
+    expect(names.indexOf("chat.segment")).toBeGreaterThanOrEqual(0);
+    expect(names.indexOf("chat.segment")).toBeLessThan(names.indexOf("tool.execute"));
+    expect(events.find((e) => e.name === "chat.segment")?.payload).toEqual({ sessionKey: "s1", text: "Running it." });
+    expect(result.historyText).toBe("Done.");
   });
 
   it("sends permissions to the approval bar and records the tool", async () => {
@@ -160,7 +185,11 @@ describe("Claude Code engine", () => {
 
   it("keeps a background agent running until it reports, hiding the launch note", async () => {
     const { run, events } = setup();
-    expect((await run("background")).text).toBe("launched\n\nthe agent finished");
+    const result = await run("background");
+    expect(result.text).toBe("launched\n\nthe agent finished");
+    // Answered while the agent still worked, and not repeated at the end.
+    expect(events.filter((e) => e.name === "chat.segment").map((e) => e.payload)).toMatchObject([{ text: "launched", reply: true }]);
+    expect(result.historyText).toBe("the agent finished");
     const updates = events.filter((e) => e.name === "engine.agent").map((e) => e.payload.agent as AgentRun);
     expect(updates.map((a) => a.status)).toEqual(["running", "running", "done"]);
     expect(updates.at(-1)).toMatchObject({ name: "Wait", background: true, steps: [] });

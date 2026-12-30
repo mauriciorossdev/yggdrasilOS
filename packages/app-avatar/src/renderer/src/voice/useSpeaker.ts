@@ -1,11 +1,12 @@
 import { useCallback, useRef, useState } from "react";
 import type { PiperSettings, TtsSettings } from "../types.js";
 import type { VoiceLanguage } from "./approval.js";
+import { SpeechQueue, type QueueOptions } from "./speechQueue.js";
 
 type SpeakOptions = {
   /** Say it even with "read replies aloud" off: a question has to be heard. */
   force?: boolean;
-};
+} & QueueOptions;
 
 function systemVoice(name: string, language: VoiceLanguage): SpeechSynthesisVoice | undefined {
   const voices = window.speechSynthesis.getVoices();
@@ -37,7 +38,7 @@ export function useSpeaker(language: VoiceLanguage) {
     setTtsSettings(tts);
   }, []);
 
-  const stop = useCallback(() => {
+  const interrupt = useCallback(() => {
     turnRef.current++;
     endRef.current?.();
   }, []);
@@ -86,11 +87,11 @@ export function useSpeaker(language: VoiceLanguage) {
     [playing, ttsSettings?.systemVoice, language],
   );
 
-  const speak = useCallback(
-    async (text: string, options: SpeakOptions = {}): Promise<void> => {
+  const playNow = useCallback(
+    async (text: string, options: SpeakOptions): Promise<void> => {
       if (!text.trim() || (!options.force && settings && !settings.enabled)) return;
-      // A new utterance takes over — don't let two overlap.
-      stop();
+      // Never two voices at once.
+      interrupt();
       const turn = turnRef.current;
       setError(null);
 
@@ -131,8 +132,26 @@ export function useSpeaker(language: VoiceLanguage) {
         if (turn === turnRef.current) await speakSystem(text);
       }
     },
-    [settings, ttsSettings, stop, playing, speakSystem],
+    [settings, ttsSettings, interrupt, playing, speakSystem],
   );
+
+  // The queue outlives renders: it plays with whatever settings are current when a turn comes.
+  const playRef = useRef(playNow);
+  playRef.current = playNow;
+  const [queue] = useState(() => new SpeechQueue());
+
+  const speak = useCallback(
+    (text: string, { force, droppable, wanted }: SpeakOptions = {}): Promise<void> => {
+      return queue.add(() => playRef.current(text, { force }), { droppable, wanted });
+    },
+    [queue],
+  );
+
+  /** Silence: the words playing and the ones waiting. */
+  const stop = useCallback(() => {
+    queue.clear();
+    interrupt();
+  }, [queue, interrupt]);
 
   const pause = useCallback(() => {
     if (audioRef.current) audioRef.current.pause();

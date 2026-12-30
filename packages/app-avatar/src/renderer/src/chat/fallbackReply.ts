@@ -13,7 +13,7 @@ import type { ChatMessage } from "./chatReducer.js";
  */
 const JUNK_REPLY_PATTERNS = [/^\(the model returned an? empty response\)\.?$/i];
 
-function isJunkReply(text: string): boolean {
+export function isJunkReply(text: string): boolean {
   return JUNK_REPLY_PATTERNS.some((re) => re.test(text));
 }
 

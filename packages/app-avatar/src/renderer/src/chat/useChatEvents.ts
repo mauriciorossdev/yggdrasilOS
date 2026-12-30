@@ -1,8 +1,10 @@
 import { useEffect, useRef } from "react";
 import type { GatewayWsEvent } from "@yggdrasil/client-web";
+import type { EngineAgentPayload } from "@yggdrasil/ui-kit";
 import type {
   ChatDeltaPayload,
   ChatFinalPayload,
+  ChatSegmentPayload,
   ToolApprovalRequestedPayload,
   ToolApprovalResolvedPayload,
   ToolExecutePayload,
@@ -28,6 +30,22 @@ export function useChatEvents(
         case "chat.delta": {
           const p = ev.payload as ChatDeltaPayload;
           if (matchesSession(p)) dispatch({ type: "CHAT_DELTA", payload: p });
+          break;
+        }
+        case "engine.agent": {
+          const p = ev.payload as EngineAgentPayload;
+          if (matchesSession(p)) dispatch({ type: "ENGINE_AGENT", payload: p });
+          break;
+        }
+        case "chat.segment": {
+          const p = ev.payload as ChatSegmentPayload;
+          if (matchesSession(p)) dispatch({ type: "CHAT_SEGMENT", payload: p });
+          break;
+        }
+        // A queued message whose turn threw: no chat.final follows.
+        case "chat.queue.failed": {
+          const p = ev.payload as { sessionKey?: string; message: string };
+          if (matchesSession(p)) dispatch({ type: "ADD_SYSTEM_MESSAGE", text: `Error: ${p.message}` });
           break;
         }
         case "chat.final": {

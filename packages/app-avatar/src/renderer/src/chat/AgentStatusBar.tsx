@@ -7,6 +7,7 @@ const LABELS: Record<Exclude<AgentStatus, null>["kind"], Key> = {
   running: "status.running",
   approval: "status.approval",
   speaking: "status.speaking",
+  delegated: "status.delegated",
 };
 
 export function AgentStatusBar({ status }: { status: AgentStatus }) {

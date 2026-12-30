@@ -369,6 +369,9 @@ export async function startGatewayServer(options: GatewayServerOptions): Promise
     const unsubEngineUsage = context.events.on("engine.usage", (payload) => {
       sendEvent({ type: "event", event: "engine.usage", payload });
     });
+    const unsubSegment = context.events.on("chat.segment", (payload) => {
+      sendEvent({ type: "event", event: "chat.segment", payload });
+    });
     const unsubEngineAgent = context.events.on("engine.agent", (payload) => {
       sendEvent({ type: "event", event: "engine.agent", payload });
     });
@@ -560,6 +563,7 @@ export async function startGatewayServer(options: GatewayServerOptions): Promise
       unsubDelta();
       unsubEngineUsage();
       unsubEngineAgent();
+      unsubSegment();
       for (const unsubscribe of unsubQueue) unsubscribe();
       unsubApprovalReq();
       unsubApprovalRes();

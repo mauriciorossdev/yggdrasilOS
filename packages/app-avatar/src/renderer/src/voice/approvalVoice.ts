@@ -10,8 +10,8 @@ export const ANSWER_TIMEOUT_MS = 30_000;
 
 type Deps = {
   language: () => VoiceLanguage;
-  /** Resolves once the words have finished playing. */
-  speak: (text: string) => Promise<void>;
+  /** Resolves once the words have finished playing. They wait their turn: `wanted` drops them if too late. */
+  speak: (text: string, wanted?: () => boolean) => Promise<void>;
   respond: (requestId: string, approved: boolean) => void;
 };
 
@@ -74,7 +74,7 @@ export class ApprovalVoice {
   private async ask(current: NonNullable<ApprovalVoice["current"]>, text: string): Promise<void> {
     clearTimeout(this.timer);
     current.listening = false;
-    await this.deps.speak(text).catch(() => undefined);
+    await this.deps.speak(text, () => this.current === current).catch(() => undefined);
     if (this.current !== current) return;
     current.listening = true;
     this.timer = setTimeout(() => this.settle(false, approvalPhrases(this.deps.language()).timeout), ANSWER_TIMEOUT_MS);
