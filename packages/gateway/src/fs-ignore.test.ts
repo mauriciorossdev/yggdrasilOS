@@ -2,7 +2,7 @@ import { describe, it, expect, afterEach } from "vitest";
 import { mkdtemp, mkdir, writeFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { loadIgnoreMatcher, toIgnoreTestPath } from "./fs-ignore.js";
+import { changeScope, loadIgnoreMatcher, toIgnoreTestPath } from "./fs-ignore.js";
 
 describe("loadIgnoreMatcher", () => {
   let root: string;
@@ -65,5 +65,26 @@ describe("loadIgnoreMatcher", () => {
     expect(ig.ignores(toIgnoreTestPath(root, join(root, "dist", "bundle.js")))).toBe(true);
     expect(ig.ignores(toIgnoreTestPath(root, join(root, "debug.log")))).toBe(true);
     expect(ig.ignores(toIgnoreTestPath(root, join(root, "src")))).toBe(false);
+  });
+});
+
+describe("changeScope", () => {
+  let root: string;
+
+  afterEach(async () => {
+    if (root) await rm(root, { recursive: true, force: true });
+  });
+
+  it("lists ignored files without indexing them, and stays silent inside ignored folders", async () => {
+    root = await mkdtemp(join(tmpdir(), "fs-ignore-"));
+    await writeFile(join(root, ".gitignore"), ".env\nlogs/\n");
+    const ig = await loadIgnoreMatcher(root);
+
+    expect(changeScope(ig, "src/app.ts")).toBe("all");
+    expect(changeScope(ig, ".env")).toBe("listing");
+    expect(changeScope(ig, "apps/web/.env")).toBe("listing");
+    expect(changeScope(ig, "node_modules")).toBe("listing");
+    expect(changeScope(ig, "node_modules/dep/index.js")).toBe("none");
+    expect(changeScope(ig, "logs/today.txt")).toBe("none");
   });
 });

@@ -37,7 +37,7 @@ export function FolderView({ dir, rootLabel, onNavigate, onOpenFile, leading }: 
 
   const load = useCallback(async () => {
     try {
-      const res = await call<FsListResult>("fs.list", { relativePath: dir });
+      const res = await call<FsListResult>("fs.list", { relativePath: dir, includeIgnored: true });
       setEntries(sortEntries(res.entries));
       setTruncated(Boolean(res.truncated));
       setError(null);

@@ -112,7 +112,7 @@ export function FileTree({
 
   const reload = useCallback(async () => {
     try {
-      const res = await call<FsListResult>("fs.list", { relativePath: rootRelativePath });
+      const res = await call<FsListResult>("fs.list", { relativePath: rootRelativePath, includeIgnored: true });
       setEntries(res.entries);
       setTruncated(res.truncated ?? false);
       setError(null);

@@ -108,7 +108,9 @@ export function registerFsMethods(deps: FsMethodsDeps): void {
     const relativePath = params.relativePath !== undefined ? String(params.relativePath) : "";
     const target = resolveWithinRoot(root, "fs.list", relativePath);
 
-    const ig = await loadIgnoreMatcher(root);
+    // File trees ask for everything (.env is usually gitignored). Callers that
+    // walk folders recursively, like plugins, keep the filtered default.
+    const ig = params.includeIgnored === true ? undefined : await loadIgnoreMatcher(root);
 
     // opendir()'s async iterator, not readdir(), so a pathological directory
     // (node_modules with 100k+ entries, a cloud-synced folder where each
@@ -121,7 +123,7 @@ export function registerFsMethods(deps: FsMethodsDeps): void {
     const dir = await opendir(target);
     try {
       for await (const e of dir) {
-        if (ig.ignores(toIgnoreTestPath(root, join(target, e.name)))) continue;
+        if (ig?.ignores(toIgnoreTestPath(root, join(target, e.name)))) continue;
         if (typed.length >= FS_LIST_MAX_ENTRIES) {
           truncated = true;
           break;
