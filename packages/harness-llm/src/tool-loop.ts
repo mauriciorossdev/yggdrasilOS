@@ -62,6 +62,8 @@ export type ToolLoopOptions = {
   /** Ask before anything that deletes or overwrites a file, whatever the approval mode. */
   confirmDeletes?: boolean;
   onDelta?: (text: string) => void;
+  /** Text that is complete because a tool call (or another model call) follows it. */
+  onSegment?: (text: string, reply?: boolean) => void;
   executeTool: (name: string, args: Record<string, unknown>) => Promise<unknown>;
   /** The project's folder, for tools whose risk depends on where they point. */
   workspaceRoot?: string;
@@ -446,6 +448,7 @@ export async function runToolLoop(options: ToolLoopOptions): Promise<HarnessAtte
       // Checked before the assistant tool_calls message is stored so history never
       // holds tool calls that have no matching tool results.
       if (options.signal?.aborted) return cancelled();
+      if (result.text?.trim()) options.onSegment?.(result.text.trim());
       messages.push({
         role: "assistant",
         content: result.text || "",
@@ -514,6 +517,7 @@ export async function runToolLoop(options: ToolLoopOptions): Promise<HarnessAtte
     // "I will run X:" and then the turn ends. Keep what it said (it is real output), then push it to act.
     if (text && guards.nudgeUnannounced && options.tools.length > 0 && actionNudges < MAX_ACTION_NUDGES && looksUnfinished(text)) {
       actionNudges++;
+      options.onSegment?.(text);
       options.onGuard?.({ kind: "action-nudge" });
       messages.push({ role: "assistant", content: result.text });
       nudge(NUDGES.unannounced);
@@ -523,7 +527,10 @@ export async function runToolLoop(options: ToolLoopOptions): Promise<HarnessAtte
     // Sent while this answer was being written: keep the answer and go on with them.
     const late = options.takeSteering?.() ?? [];
     if (late.length) {
-      if (text) messages.push({ role: "assistant", content: result.text });
+      if (text) {
+        options.onSegment?.(text, true);
+        messages.push({ role: "assistant", content: result.text });
+      }
       steer(late);
       continue;
     }

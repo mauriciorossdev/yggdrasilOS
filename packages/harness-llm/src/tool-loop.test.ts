@@ -99,6 +99,40 @@ describe("tool-loop", () => {
     expect(events[0]?.image).toEqual({ base64: "abc123", mimeType: "image/png", path: undefined });
   });
 
+  it("hands over the text before a tool call before the tool runs", async () => {
+    let call = 0;
+    const provider: ProviderPlugin = {
+      id: "mock-segment",
+      label: "Mock",
+      listModels: () => [],
+      chatComplete: async () => {
+        call += 1;
+        return call === 1
+          ? { text: "Let me check.", model: "m", finishReason: "tool_calls", toolCalls: [{ id: "c1", name: "echo", arguments: "{}" }] }
+          : { text: "All good.", model: "m", finishReason: "stop" };
+      },
+    };
+    registerProvider(provider);
+
+    const order: string[] = [];
+    const result = await runToolLoop({
+      provider,
+      providerCfg: {},
+      model: "m",
+      messages: [{ role: "user", content: "test" }],
+      tools: [{ type: "function", function: { name: "echo", description: "echo", parameters: { type: "object", properties: {} } } }],
+      maxIterations: 4,
+      onSegment: (text) => order.push(text),
+      executeTool: async () => {
+        order.push("tool");
+        return {};
+      },
+    });
+
+    expect(order).toEqual(["Let me check.", "tool"]);
+    expect(result.text).toBe("All good.");
+  });
+
   it("streams deltas when provider supports chatCompleteStream", async () => {
     const provider: ProviderPlugin = {
       id: "stream-mock",

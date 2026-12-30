@@ -49,6 +49,9 @@ function removes(tool: string, input: Record<string, unknown>, root: string): bo
 
 const clip = (text: string, say: Messages) => (text.length > MAX_RESULT_CHARS ? `${text.slice(0, MAX_RESULT_CHARS)}\n… ${say.truncated}` : text);
 
+/** How long to wait for Claude to start reporting a background agent that ended. */
+const REPORT_WAIT_MS = 30_000;
+
 export function createClaudeCodeHarness(options: ClaudeCodeOptions = {}): AgentHarness {
   const state = new EngineState(options.stateDir);
   const command = options.command ?? "claude";
@@ -160,7 +163,11 @@ export function createClaudeCodeHarness(options: ClaudeCodeOptions = {}): AgentH
       entry.agentRun = agent;
       void events?.emit("engine.agent", { sessionKey, agent });
     };
-    const onSegment = (text: string) => sessionAppend.push({ role: "assistant", content: text });
+    const onSegment = (text: string, reply: boolean) => {
+      sessionAppend.push({ role: "assistant", content: text });
+      // Sent as the tool starts, so a client can show (or say) it without waiting for the whole reply.
+      void events?.emit("chat.segment", { sessionKey, text, ...(reply ? { reply } : {}) });
+    };
     const turn = new TurnCollector({ onDelta: params.onDelta, onToolDone, onAgent, onSegment });
     turn.agents.stoppedMark = say.stoppedMark;
 
@@ -238,11 +245,12 @@ export function createClaudeCodeHarness(options: ClaudeCodeOptions = {}): AgentH
         const at = steered.findIndex((m) => m.text === content);
         if (at < 0) return;
         const [message] = steered.splice(at, 1);
-        turn.closeSegment();
+        turn.closeSegment(true);
         sessionAppend.push({ role: "user", content: message!.text });
         message!.consumed();
       };
 
+      let reportTimer: NodeJS.Timeout | undefined;
       let buffer = "";
       let stderr = "";
       let saved: string | undefined;
@@ -265,7 +273,14 @@ export function createClaudeCodeHarness(options: ClaudeCodeOptions = {}): AgentH
             saved = turn.sessionId;
             void state.setSession(root, sessionKey, saved);
           }
+          clearTimeout(reportTimer);
           if (turn.done) child.stdin!.end();
+          else if (turn.awaitingReport) {
+            reportTimer = setTimeout(() => {
+              turn.settle();
+              if (turn.done) child.stdin!.end();
+            }, REPORT_WAIT_MS);
+          }
         }
       });
       child.stderr!.on("data", (data) => (stderr = (stderr + String(data)).slice(-600)));
@@ -284,6 +299,7 @@ export function createClaudeCodeHarness(options: ClaudeCodeOptions = {}): AgentH
         child.once("error", resolve);
         child.once("close", resolve);
       });
+      clearTimeout(reportTimer);
       live.delete(child);
       stopListening?.();
       signal?.removeEventListener("abort", stop);

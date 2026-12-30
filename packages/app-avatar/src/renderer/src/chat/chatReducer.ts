@@ -1,17 +1,19 @@
+import type { AgentRunInfo, EngineAgentPayload } from "@yggdrasil/ui-kit";
 import { t } from "../i18n/index.js";
 import type {
   AgentInfo,
   ChatDeltaPayload,
   ChatFinalPayload,
+  ChatSegmentPayload,
   ProviderInfo,
   ToolApprovalRequestedPayload,
   ToolApprovalResolvedPayload,
   ToolExecutePayload,
   TurnEndPayload,
 } from "../types.js";
-import { fallbackReplyText } from "./fallbackReply.js";
+import { fallbackReplyText, isJunkReply } from "./fallbackReply.js";
 
-export type MessageRole = "user" | "assistant" | "system" | "tool";
+export type MessageRole = "user" | "assistant" | "system" | "tool" | "agent";
 
 export type ChatMessage = {
   id: string;
@@ -21,6 +23,8 @@ export type ChatMessage = {
   toolName?: string;
   toolStatus?: "running" | "ok" | "error";
   toolArgs?: Record<string, unknown>;
+  /** A subagent's section, drawn like in the desktop chat. */
+  agent?: AgentRunInfo;
 };
 
 export type PendingApproval = {
@@ -37,6 +41,10 @@ export type ChatState = {
   streamingText: string;
   isStreaming: boolean;
   isTurnActive: boolean;
+  /** The user stopped this turn: what still arrives from it is ignored. */
+  stopped: boolean;
+  /** The model answered and only waits for its background agents. */
+  awaitingAgents: boolean;
 
   agents: AgentInfo[];
   activeAgentId: string | null;
@@ -56,6 +64,8 @@ export function initialChatState(): ChatState {
     streamingText: "",
     isStreaming: false,
     isTurnActive: false,
+    stopped: false,
+    awaitingAgents: false,
     agents: [],
     activeAgentId: null,
     defaultAgent: null,
@@ -71,7 +81,10 @@ export type ChatAction =
   | { type: "ADD_USER_MESSAGE"; text: string }
   | { type: "ADD_SYSTEM_MESSAGE"; text: string }
   | { type: "CHAT_DELTA"; payload: ChatDeltaPayload }
+  | { type: "CHAT_SEGMENT"; payload: ChatSegmentPayload }
   | { type: "CHAT_FINAL"; payload: ChatFinalPayload }
+  | { type: "STOP" }
+  | { type: "ENGINE_AGENT"; payload: EngineAgentPayload }
   | { type: "TURN_START" }
   | { type: "TURN_END"; payload: TurnEndPayload }
   | { type: "TOOL_EXECUTE"; payload: ToolExecutePayload }
@@ -79,6 +92,21 @@ export type ChatAction =
   | { type: "TOOL_APPROVAL_RESOLVED"; payload: ToolApprovalResolvedPayload }
   | { type: "SET_AGENTS"; agents: AgentInfo[]; defaultAgent: string }
   | { type: "SET_PROVIDERS"; providers: ProviderInfo[] };
+
+/** The section of a turn that was stopped: nothing in it is still working. */
+function halted(agent: AgentRunInfo): AgentRunInfo {
+  const live = agent.status === "running" || agent.status === "waiting";
+  return {
+    ...agent,
+    status: live ? "stopped" : agent.status,
+    steps: agent.steps.map((step) => (step.kind === "agent" ? { ...step, agent: halted(step.agent) } : step)),
+  };
+}
+
+/** A subagent working on its own, while the conversation goes on. */
+export function isWorking(agent: AgentRunInfo | undefined): boolean {
+  return !!agent?.background && (agent.status === "running" || agent.status === "waiting");
+}
 
 let messageCounter = 0;
 function nextMessageId(): string {
@@ -104,6 +132,7 @@ export function chatReducer(state: ChatState, action: ChatAction): ChatState {
     case "ADD_USER_MESSAGE":
       return {
         ...state,
+        awaitingAgents: false,
         messages: [...state.messages, { id: nextMessageId(), role: "user", text: action.text, timestamp: Date.now() }],
       };
 
@@ -113,10 +142,58 @@ export function chatReducer(state: ChatState, action: ChatAction): ChatState {
         messages: [...state.messages, { id: nextMessageId(), role: "system", text: action.text, timestamp: Date.now() }],
       };
 
+    case "STOP": {
+      // What was already written stays.
+      const partial: ChatMessage[] = state.streamingText.trim()
+        ? [{ id: nextMessageId(), role: "assistant", text: state.streamingText.trim(), timestamp: Date.now() }]
+        : [];
+      return {
+        ...state,
+        messages: [
+          ...state.messages.map((m) => (m.agent ? { ...m, agent: halted(m.agent) } : m)),
+          ...partial,
+          { id: nextMessageId(), role: "system", text: t("chat.stopped"), timestamp: Date.now() },
+        ],
+        streamingText: "",
+        isStreaming: false,
+        isTurnActive: false,
+        stopped: true,
+        awaitingAgents: false,
+        pendingApprovals: [],
+        runningTools: [],
+      };
+    }
+
+    case "ENGINE_AGENT": {
+      if (state.stopped) return state;
+      const { agent } = action.payload;
+      const id = `agent-${agent.id}`;
+      const message: ChatMessage = { id, role: "agent", text: agent.name, timestamp: agent.startedAt, agent };
+      // Updated in place, so the section stays where the agent was started.
+      const known = state.messages.some((m) => m.id === id);
+      return { ...state, messages: known ? state.messages.map((m) => (m.id === id ? message : m)) : [...state.messages, message] };
+    }
+
     case "CHAT_DELTA":
-      return { ...state, streamingText: state.streamingText + action.payload.text, isStreaming: true };
+      if (state.stopped) return state;
+      return {
+        ...state,
+        streamingText: state.streamingText ? state.streamingText + action.payload.text : action.payload.text.trimStart(),
+        isStreaming: true,
+        awaitingAgents: false,
+      };
+
+    case "CHAT_SEGMENT": {
+      if (state.stopped) return state;
+      const text = action.payload.text.trim();
+      const shown: ChatMessage[] =
+        text && !isJunkReply(text) ? [{ id: nextMessageId(), role: "assistant", text, timestamp: Date.now() }] : [];
+      const awaitingAgents = action.payload.reply === true && state.messages.some((m) => isWorking(m.agent));
+      return { ...state, messages: [...state.messages, ...shown], streamingText: "", isStreaming: false, awaitingAgents };
+    }
 
     case "CHAT_FINAL":
+      if (state.stopped) return { ...state, stopped: false, streamingText: "", isStreaming: false };
       return {
         ...state,
         messages: [
@@ -124,21 +201,23 @@ export function chatReducer(state: ChatState, action: ChatAction): ChatState {
           {
             id: nextMessageId(),
             role: "assistant",
-            text: fallbackReplyText(action.payload.text, state.messages),
+            text: fallbackReplyText(action.payload.closingText ?? action.payload.text, state.messages),
             timestamp: Date.now(),
           },
         ],
         streamingText: "",
         isStreaming: false,
+        awaitingAgents: false,
       };
 
     case "TURN_START":
-      return { ...state, isTurnActive: true };
+      return { ...state, isTurnActive: true, stopped: false, awaitingAgents: false };
 
     case "TURN_END":
       return { ...state, isTurnActive: false };
 
     case "TOOL_EXECUTE": {
+      if (state.stopped) return state;
       const { toolName, status } = action.payload;
       if (status === "running") {
         return { ...state, runningTools: [...state.runningTools, toolName] };

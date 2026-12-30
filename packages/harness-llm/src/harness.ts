@@ -109,6 +109,7 @@ export function createLlmHarness(options?: { config?: YggdrasilConfig }): AgentH
           streaming,
           parallelToolCalls,
           onDelta: params.onDelta,
+          onSegment: (text, reply) => void params.events?.emit("chat.segment", { sessionKey: params.sessionKey, text, ...(reply ? { reply } : {}) }),
           executeTool: (name, args) => {
             if (!isToolAllowedForAgent(agent, name)) {
               throw new Error(`Tool "${name}" is not allowed for agent "${agent.id}"`);

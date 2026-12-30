@@ -45,6 +45,8 @@ export type ReplyDispatcherOptions = {
 
 export type DispatchResult = {
   replyText: string;
+  /** The part of [replyText] after the last tool call, when the engine tells them apart. */
+  closingText?: string;
   harnessId: string;
   sessionKey: string;
   /** How the harness says the turn went ("ok", "error", "cancelled"…). */
@@ -287,6 +289,7 @@ export class ReplyDispatcher {
 
     return {
       replyText: result.text,
+      closingText: result.historyText,
       harnessId,
       sessionKey: message.sessionKey,
       outcome: result.classification,
@@ -391,6 +394,7 @@ export type RunChannelTurnParams = {
 export type RunChannelTurnResult = {
   admission: ChannelTurnAdmission;
   replyText?: string;
+  closingText?: string;
   sessionKey: string;
   harnessId?: string;
   outcome?: DispatchResult["outcome"];
@@ -451,6 +455,7 @@ export async function runChannelTurn(params: RunChannelTurnParams): Promise<RunC
   return {
     admission: "dispatch",
     replyText: dispatch.replyText,
+    closingText: dispatch.closingText,
     harnessId: dispatch.harnessId,
     outcome: dispatch.outcome,
     sessionKey: params.message.sessionKey,

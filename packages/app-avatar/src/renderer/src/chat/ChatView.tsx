@@ -8,7 +8,7 @@ import { chatReducer, initialChatState } from "./chatReducer.js";
 import { useChatEvents } from "./useChatEvents.js";
 import { AgentStatusBar } from "./AgentStatusBar.js";
 import { deriveAgentStatus } from "./agentStatus.js";
-import { fallbackReplyText } from "./fallbackReply.js";
+import { fallbackReplyText, isJunkReply } from "./fallbackReply.js";
 import { useRecorder } from "../mic/useRecorder.js";
 import { useSpeaker } from "../voice/useSpeaker.js";
 import { useHandsFree } from "../voice/useHandsFree.js";
@@ -17,7 +17,7 @@ import type { VoiceLanguage } from "../voice/approval.js";
 import { afterWakePhrase } from "../voice/wake.js";
 import { voiceCommand } from "../voice/commands.js";
 import { SettingsView } from "../settings/SettingsView.js";
-import type { AgentInfo, ChatFinalPayload, ChatSendResult, ProviderInfo } from "../types.js";
+import type { AgentInfo, ChatFinalPayload, ChatSegmentPayload, ProviderInfo } from "../types.js";
 import type { SttSettings, VoiceSettings, WhisperSettings } from "../types.js";
 
 const CHANNEL_ID = "avatar";
@@ -81,13 +81,26 @@ export function ChatView() {
   // message — only the ref needs to stay current, not the closure.
   const messagesRef = useRef(state.messages);
   messagesRef.current = state.messages;
+  const stoppedRef = useRef(state.stopped);
+  stoppedRef.current = state.stopped;
 
   useEffect(() => {
     return onEvent((ev) => {
-      if (ev.event !== "chat.final") return;
+      if (ev.event !== "chat.segment" && ev.event !== "chat.final") return;
       const p = ev.payload as ChatFinalPayload;
-      if (!p.sessionKey || p.sessionKey === state.sessionKey) {
-        void speaker.speak(fallbackReplyText(p.text, messagesRef.current)).then(() => {
+      if (p.sessionKey && p.sessionKey !== state.sessionKey) return;
+      // Nothing more is said about a turn the user stopped.
+      if (stoppedRef.current) return;
+      if (ev.event === "chat.segment") {
+        // "Let me check…": said now, while the work it announces goes on.
+        const { text, reply } = p as ChatSegmentPayload;
+        if (isJunkReply(text.trim())) return;
+        // An answer given while a subagent works is said whole, and can be followed up without the wake phrase.
+        void speaker.speak(text, { droppable: !reply }).then(() => {
+          if (reply) followUpRef.current = Date.now() + FOLLOW_UP_MS;
+        });
+      } else {
+        void speaker.speak(fallbackReplyText(p.closingText ?? p.text, messagesRef.current)).then(() => {
           followUpRef.current = Date.now() + FOLLOW_UP_MS;
         });
       }
@@ -145,31 +158,28 @@ export function ChatView() {
       const trimmed = text.trim();
       if (!trimmed || !state.sessionKey) return;
       dispatch({ type: "ADD_USER_MESSAGE", text: trimmed });
+      // A new request: what was left to say about the previous one is over.
+      // Not while a permission is being asked aloud: the answer would be to words never heard.
+      if (state.pendingApprovals.length === 0) speaker.stop();
       try {
         // The gateway keeps the mode in memory only, so it is set again with every request.
         await call("tools.setApprovalMode", { sessionKey: state.sessionKey, mode: voiceSettings?.approvalLevel ?? "auto" });
-        await call<ChatSendResult>(
-          "chat.send",
-          {
-            message: trimmed,
-            sessionKey: state.sessionKey,
-            agentId: state.activeAgentId ?? undefined,
-            channelId: CHANNEL_ID,
-            accountId: ACCOUNT_ID,
-            senderId: "user",
-          },
-          // Local models can be slow to start — this only bounds the RPC ack;
-          // the reply itself always arrives via chat.delta/chat.final events.
-          { timeoutMs: 180_000 },
-        );
+        // Through the queue: it answers at once, and a message sent while a turn works reaches that turn.
+        const { item } = await call<{ item: { id: string } }>("chat.queue.add", {
+          message: trimmed,
+          sessionKey: state.sessionKey,
+          agentId: state.activeAgentId ?? undefined,
+          channelId: CHANNEL_ID,
+          accountId: ACCOUNT_ID,
+          senderId: "user",
+        });
+        // Does nothing when the message already started its own turn.
+        await call("chat.queue.sendNow", { sessionKey: state.sessionKey, id: item.id });
       } catch (err) {
-        const message = err instanceof Error ? err.message : String(err);
-        if (!message.startsWith("Timeout")) {
-          dispatch({ type: "ADD_SYSTEM_MESSAGE", text: `Error: ${message}` });
-        }
+        dispatch({ type: "ADD_SYSTEM_MESSAGE", text: `Error: ${err instanceof Error ? err.message : String(err)}` });
       }
     },
-    [call, state.sessionKey, state.activeAgentId, voiceSettings?.approvalLevel],
+    [call, state.sessionKey, state.activeAgentId, voiceSettings?.approvalLevel, state.pendingApprovals.length, speaker.stop],
   );
 
   /** Returns why it couldn't, to show or say; null when both windows are in place. */
@@ -244,6 +254,32 @@ export function ChatView() {
     [call],
   );
 
+  const busy = state.isTurnActive || state.isStreaming;
+
+  /** Ends the turn in progress: the model, its tools, what is being said and any question about it. */
+  const stopTurn = () => {
+    if (!state.sessionKey) return;
+    const waiting = state.pendingApprovals;
+    stoppedRef.current = true;
+    approvalVoice.clear();
+    speaker.stop();
+    dispatch({ type: "STOP" });
+    void call("chat.cancel", { sessionKey: state.sessionKey, clearQueue: true })
+      .catch(() => undefined)
+      .then(() => waiting.forEach((approval) => respondToApproval(approval.requestId, false)));
+  };
+  const stopRef = useRef(stopTurn);
+  stopRef.current = stopTurn;
+
+  useEffect(() => {
+    if (!busy || showSettings) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") stopRef.current();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [busy, showSettings]);
+
   // Spoken approvals. The object outlives renders, so it reads what changes through a ref.
   const latest = useRef({ language, speak: speaker.speak, respond: respondToApproval });
   latest.current = { language, speak: speaker.speak, respond: respondToApproval };
@@ -251,7 +287,7 @@ export function ChatView() {
     () =>
       new ApprovalVoice({
         language: () => latest.current.language,
-        speak: (text) => latest.current.speak(text, { force: true }),
+        speak: (text, wanted) => latest.current.speak(text, { force: true, wanted }),
         respond: (requestId, approved) => latest.current.respond(requestId, approved),
       }),
   );
@@ -363,7 +399,7 @@ export function ChatView() {
         messages={state.messages}
         streamingText={state.streamingText}
         isStreaming={state.isStreaming}
-        isTurnActive={state.isTurnActive}
+        isTurnActive={state.isTurnActive && !state.awaitingAgents}
         runningTools={state.runningTools}
         empty={{ title: t("chat.emptyTitle"), body: t("chat.emptyBody") }}
       />
@@ -414,6 +450,11 @@ export function ChatView() {
             />
           </div>
         </div>
+        {busy && (
+          <button type="button" className="chat-stop" title={`${t("chat.stop")} (Esc)`} onClick={stopTurn}>
+            <StopIcon className="hero-icon" /> {t("chat.stop")}
+          </button>
+        )}
         <button type="submit" disabled={!textDraft.trim()}>
           {t("chat.send")}
         </button>

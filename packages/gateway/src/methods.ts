@@ -1007,6 +1007,7 @@ function registerBuiltinMethods(): void {
     await ctx.events.emit("chat.final", {
       sessionKey: result.sessionKey,
       text: result.replyText,
+      closingText: result.closingText,
       harnessId: result.harnessId,
       usage: result.usage,
     });
@@ -1107,6 +1108,8 @@ function registerBuiltinMethods(): void {
   registerCoreMethod("chat.cancel", async (params) => {
     const sessionKey = String(params.sessionKey ?? "");
     if (!sessionKey) throw new Error("chat.cancel: sessionKey required");
+    // For clients without a queue list: stopping also drops what was sent and not yet read.
+    if (params.clearQueue === true) chatQueue.clear(sessionKey);
     const controller = turnControllers.get(sessionKey);
     if (!controller || controller.signal.aborted) return { sessionKey, cancelled: false };
     controller.abort();

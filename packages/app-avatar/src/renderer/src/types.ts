@@ -8,10 +8,15 @@ export type ChatSendResult = {
 };
 
 export type ChatDeltaPayload = { sessionKey: string; text: string };
+/** Text written before a tool call, complete on its own. */
+/** `reply`: an answer to the user, not a notice before a tool. */
+export type ChatSegmentPayload = { sessionKey: string; text: string; reply?: boolean };
 
 export type ChatFinalPayload = {
   sessionKey: string;
   text: string;
+  /** What [text] adds after the last segment already sent. */
+  closingText?: string;
   harnessId: string;
   usage?: { inputTokens?: number; outputTokens?: number };
 };

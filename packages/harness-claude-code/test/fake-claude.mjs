@@ -87,6 +87,35 @@ async function run(prompt) {
     }, 60);
     return;
   }
+  // One background agent, and when it ends a second one, during which the user says something.
+  if (prompt === "chain") {
+    const launch = (id) => {
+      emit({ type: "assistant", message: { content: [{ type: "tool_use", id, name: "Agent", input: { description: id } }] } });
+      emit({ type: "system", subtype: "task_started", task_id: id, tool_use_id: id, is_backgrounded: true });
+    };
+    const end = (id) => emit({ type: "system", subtype: "task_notification", task_id: id, tool_use_id: id, status: "completed" });
+    const turn = () => emit({ type: "system", subtype: "init", apiKeySource: "none", model: "claude-test" });
+    launch("first");
+    say("one launched");
+    finish();
+    await new Promise((r) => setTimeout(r, 30));
+    end("first");
+    await new Promise((r) => setTimeout(r, 30));
+    turn();
+    launch("second");
+    say("two launched");
+    finish();
+    const more = await new Promise((resolve) => (nextLine = resolve));
+    turn();
+    emit({ type: "user", message: { role: "user", content: more }, isReplay: true });
+    say(`Got: ${more}`);
+    finish();
+    end("second");
+    await new Promise((r) => setTimeout(r, 30));
+    turn();
+    say("both done");
+    return finish();
+  }
   if (prompt === "steer") {
     say("Working.");
     const more = await new Promise((resolve) => (nextLine = resolve));
