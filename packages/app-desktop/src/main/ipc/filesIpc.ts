@@ -147,7 +147,7 @@ export function registerFilesIpc(): void {
     if (!project) throw new Error("Unknown project");
     const result = await dialog.showOpenDialog({
       defaultPath: resolve(project.path),
-      properties: ["openFile", "openDirectory", "multiSelections"],
+      properties: ["openFile", "openDirectory", "multiSelections", "showHiddenFiles"],
     });
     return result.canceled ? [] : toAttachments(projectId, result.filePaths);
   });
@@ -162,7 +162,7 @@ export function registerFilesIpc(): void {
   // it's convenient to drag right now.
   ipcMain.handle("files:pickToImport", async () => {
     const result = await dialog.showOpenDialog({
-      properties: ["openFile", "openDirectory", "multiSelections", "treatPackageAsDirectory"],
+      properties: ["openFile", "openDirectory", "multiSelections", "treatPackageAsDirectory", "showHiddenFiles"],
     });
     return result.canceled ? [] : result.filePaths;
   });

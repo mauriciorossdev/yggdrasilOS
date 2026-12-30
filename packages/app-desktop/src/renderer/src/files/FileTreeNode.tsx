@@ -83,7 +83,7 @@ export function FileTreeNode({
     setLoading(true);
     setError(null);
     try {
-      const res = await call<FsListResult>("fs.list", { relativePath });
+      const res = await call<FsListResult>("fs.list", { relativePath, includeIgnored: true });
       setChildren(res.entries);
       setTruncated(res.truncated ?? false);
     } catch (err) {

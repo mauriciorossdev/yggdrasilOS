@@ -436,6 +436,23 @@ describe("fs.list gateway method", () => {
     ]);
   });
 
+  it("hides ignored files unless includeIgnored asks for everything", async () => {
+    await writeFile(join(workspaceRoot, ".gitignore"), ".env\n", "utf8");
+    await writeFile(join(workspaceRoot, ".env"), "KEY=fake", "utf8");
+    await mkdir(join(workspaceRoot, "node_modules"));
+    const config = mergeConfig({}, {});
+    const names = async (params: Record<string, unknown>) => {
+      const result = (await callFsMethod("fs.list", params, config, workspaceRoot)) as {
+        entries: Array<{ name: string }>;
+      };
+      return result.entries.map((e) => e.name);
+    };
+
+    expect(await names({})).not.toContain(".env");
+    expect(await names({})).not.toContain("node_modules");
+    expect(await names({ includeIgnored: true })).toEqual(expect.arrayContaining([".env", "node_modules"]));
+  });
+
   it("lists a subdirectory via relativePath", async () => {
     const config = mergeConfig({}, {});
     const result = (await callFsMethod("fs.list", { relativePath: "src" }, config, workspaceRoot)) as {

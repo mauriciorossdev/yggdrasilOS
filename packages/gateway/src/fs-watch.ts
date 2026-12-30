@@ -1,8 +1,8 @@
 import chokidar, { type FSWatcher } from "chokidar";
-import { watch as nativeWatch, type FSWatcher as NativeFSWatcher } from "node:fs";
+import { watch as nativeWatch, type FSWatcher as NativeFSWatcher, type Stats } from "node:fs";
 import { stat } from "node:fs/promises";
 import { join, relative, sep } from "node:path";
-import { loadIgnoreMatcher } from "./fs-ignore.js";
+import { changeScope, loadIgnoreMatcher } from "./fs-ignore.js";
 import type { GatewayContext } from "./methods.js";
 
 const DEBOUNCE_MS = 300;
@@ -28,9 +28,9 @@ const DEBOUNCE_MS = 300;
  * (EMFILE) when chokidar falls back to per-directory fs.watch() instead of
  * a native backend; a second independent one only makes that worse.
  *
- * Respects the same .gitignore-based matcher as fs.list, so a `git status`
- * or a build writing into node_modules/dist doesn't spam refresh events for
- * directories the tree doesn't even show.
+ * Uses the same .gitignore-based matcher as fs.list (see changeScope): a build
+ * writing into node_modules/dist stays silent, while an ignored file next to
+ * visible ones only refreshes listings.
  */
 export async function startFsWatcher(root: string, events: GatewayContext["events"]): Promise<() => Promise<void>> {
   const ig = await loadIgnoreMatcher(root);
@@ -53,8 +53,11 @@ export async function startFsWatcher(root: string, events: GatewayContext["event
   };
   const schedule = (structural: boolean, content: boolean, path: string) => {
     const rel = relative(root, path).split(sep).join("/");
+    const scope = changeScope(ig, rel);
+    const indexable = content && scope === "all";
+    if (scope === "none" || (!structural && !indexable)) return;
     if (structural) pendingStructuralPaths.add(rel);
-    if (content) pendingContentPaths.add(rel);
+    if (indexable) pendingContentPaths.add(rel);
     if (timer) clearTimeout(timer);
     timer = setTimeout(flush, DEBOUNCE_MS);
   };
@@ -71,7 +74,7 @@ export async function startFsWatcher(root: string, events: GatewayContext["event
     const native: NativeFSWatcher = nativeWatch(root, { recursive: true }, (eventType, filename) => {
       if (!filename) return;
       const rel = filename.toString().split(sep).join("/");
-      if (ig.ignores(rel)) return;
+      if (changeScope(ig, rel) === "none") return;
       const abs = join(root, rel);
       void stat(abs).then(
         (st) => {
@@ -101,9 +104,12 @@ export async function startFsWatcher(root: string, events: GatewayContext["event
 
   const watcher: FSWatcher = chokidar.watch(root, {
     ignoreInitial: true,
-    ignored: (path: string) => {
+    ignored: (path: string, stats?: Stats) => {
       const rel = relative(root, path).split(sep).join("/");
-      return rel !== "" && ig.ignores(rel);
+      if (rel === "") return false;
+      const scope = changeScope(ig, rel);
+      // Ignored folders are never walked; ignored files are only listed.
+      return scope === "none" || (scope === "listing" && stats?.isDirectory() === true);
     },
   });
 

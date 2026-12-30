@@ -65,6 +65,18 @@ export async function loadIgnoreMatcher(workspaceRoot: string): Promise<IgnoreMa
   return ig;
 }
 
+/**
+ * What a change at `rel` is worth telling others about. An ignored file that
+ * sits in a visible folder (a new .env) changes what the file tree shows, but
+ * its content stays out of indexing. Anything inside an ignored folder is noise.
+ */
+export function changeScope(ig: IgnoreMatcher, rel: string): "all" | "listing" | "none" {
+  const slash = rel.lastIndexOf("/");
+  // The trailing slash makes directory-only patterns ("dist/") match the parent.
+  if (slash > 0 && ig.ignores(rel.slice(0, slash + 1))) return "none";
+  return ig.ignores(rel) ? "listing" : "all";
+}
+
 /** `ignore()`'s matcher wants root-relative, forward-slash paths. */
 export function toIgnoreTestPath(workspaceRoot: string, absolutePath: string): string {
   return relative(workspaceRoot, absolutePath).split(sep).join("/");
