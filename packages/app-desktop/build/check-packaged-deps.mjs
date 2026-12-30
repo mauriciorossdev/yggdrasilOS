@@ -12,6 +12,11 @@ import fs from "node:fs";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 
+// Dependencies the root package.json removes on purpose ("parent>name": "-").
+// The parent's own manifest still lists them. Only the markdown server of
+// vscode-langservers-extracted loads this one, and the app never starts it.
+const REMOVED = new Set(["vscode-langservers-extracted>vscode-markdown-languageservice"]);
+
 function readJson(file) {
   try {
     return JSON.parse(fs.readFileSync(file, "utf8"));
@@ -66,7 +71,7 @@ export function findMissing(appDir) {
     if (!pkg) continue;
     const optional = new Set(Object.keys(pkg.optionalDependencies ?? {}));
     for (const name of Object.keys(pkg.dependencies ?? {})) {
-      if (optional.has(name)) continue;
+      if (optional.has(name) || REMOVED.has(`${pkg.name}>${name}`)) continue;
       if (!resolves(dir, name, appDir)) {
         missing.push({ name, neededBy: pkg.name ?? path.relative(appDir, dir) });
       }
